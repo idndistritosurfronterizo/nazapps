@@ -1,0 +1,1842 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>Nazapps — Seminario A.R. Campus Tapachula</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+<style>
+  :root{
+    --bg:#f3f5fa; --surface:#ffffff; --surface2:#e9edf6; --ink:#131a2c; --ink-soft:#5a657d;
+    --line:#dde3ef; --navy:#0a1f44; --navy2:#14315f; --gold:#0d9488; --gold-soft:#d5f0eb;
+    --ok:#1e7a46; --ok-bg:#e2f2e7; --warn:#9a6206; --warn-bg:#fbf0d3;
+    --bad:#b02a2a; --bad-bg:#fbe4e4; --info:#2456a6; --info-bg:#e2ebfa;
+    --shadow:0 10px 30px rgba(10,31,68,.10); --radius:16px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#090e1a; --surface:#131c30; --surface2:#1d2a44; --ink:#eef2fa; --ink-soft:#9ba8c4;
+      --line:#273450; --navy:#060f24; --navy2:#0d2148; --gold:#2dd4bf; --gold-soft:#0b332d;
+      --ok:#5fc98a; --ok-bg:#14301f; --warn:#e5b95c; --warn-bg:#38300f;
+      --bad:#f08a8a; --bad-bg:#3d1717; --info:#8db1ec; --info-bg:#17293f;
+      --shadow:0 10px 30px rgba(0,0,0,.5);
+    }
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:"Manrope",system-ui,sans-serif;font-size:16px;line-height:1.45}
+  h1,h2,h3,.serif{font-family:"Sora",system-ui,sans-serif;letter-spacing:-.015em}
+  button,[role="button"],select,summary,input:not([type="checkbox"],[type="radio"]){min-height:2.25rem}
+  button{font:inherit;cursor:pointer}
+  a{color:var(--info)}
+  .hidden{display:none !important}
+
+  /* ---------- Login ---------- */
+  .login-wrap{min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:1.25rem;background:linear-gradient(155deg,#060f24 0%,var(--navy2) 52%,#0b5560 100%)}
+  .login-card{background:var(--surface);border-radius:24px;box-shadow:var(--shadow);width:100%;max-width:26rem;padding:1.75rem 1.5rem 1.5rem}
+  .crest{width:4rem;height:4rem;margin:0 auto .75rem;border-radius:50%;background:var(--navy);color:var(--gold);display:flex;align-items:center;justify-content:center}
+  .crest svg{width:2.3rem;height:2.3rem}
+  .login-card h1{text-align:center;margin:.1rem 0 .15rem;font-size:2.1rem;color:var(--navy)}
+  @media (prefers-color-scheme: dark){.login-card h1{color:var(--gold)}}
+  .login-inst{text-align:center;color:var(--ink-soft);font-size:.92rem;margin:0 0 1.25rem}
+  .verse{text-align:center;font-style:italic;color:var(--ink-soft);font-size:.85rem;margin:1rem 0 0}
+  .demo-box{margin-top:1.25rem;border-top:1px solid var(--line);padding-top:1rem}
+  .demo-box p{margin:0 0 .5rem;font-size:.82rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-soft)}
+  .demo-grid{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
+  .demo-btn{background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:.5rem .6rem;text-align:left;color:var(--ink)}
+  .demo-btn b{display:block;font-size:.9rem}
+  .demo-btn span{font-size:.78rem;color:var(--ink-soft)}
+  .login-err{background:var(--bad-bg);color:var(--bad);border-radius:10px;padding:.55rem .75rem;font-size:.9rem;margin-bottom:.75rem}
+  .link-btn{background:none;border:none;color:var(--info);text-decoration:underline;padding:.5rem;min-height:2rem;font-size:.88rem}
+
+  /* ---------- Fields & buttons ---------- */
+  .field{margin-bottom:.85rem}
+  .field label{display:block;font-size:.85rem;font-weight:700;margin-bottom:.3rem}
+  .field input,.field select,.field textarea{width:100%;padding:.55rem .65rem;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit}
+  .field textarea{resize:vertical;min-height:4.5rem}
+  .field .hint{font-size:.78rem;color:var(--ink-soft);margin-top:.25rem}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:.75rem}
+  @media (max-width:560px){.row2{grid-template-columns:1fr}}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:.45rem;border-radius:12px;border:1px solid transparent;padding:.55rem 1rem;font-weight:700;font-size:.95rem;background:var(--navy);color:#fff;text-decoration:none}
+  .btn.gold{background:var(--gold);color:#ffffff}
+  .btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+  .btn.danger{background:var(--bad);color:#fff}
+  .btn.small{padding:.35rem .7rem;font-size:.85rem;min-height:2.1rem}
+  .btn.block{width:100%}
+  .btn:disabled{opacity:.55;cursor:default}
+  .icon{width:1.05em;height:1.05em;flex:none}
+
+  /* ---------- App shell ---------- */
+  .topbar{position:sticky;top:0;z-index:30;background:var(--navy);color:#fff;padding:.55rem 1rem;display:flex;align-items:center;gap:.75rem}
+  .topbar .brand{font-family:"Sora",sans-serif;font-weight:800;font-size:1.3rem;color:var(--gold);line-height:1}
+  .topbar .inst{font-size:.72rem;color:#c8d3e4;line-height:1.15;max-width:16rem}
+  .topbar .spacer{flex:1}
+  .userchip{display:flex;align-items:center;gap:.55rem}
+  .avatar{width:2.3rem;height:2.3rem;border-radius:50%;background:var(--gold);color:#ffffff;font-weight:800;display:flex;align-items:center;justify-content:center;font-size:.95rem}
+  .userchip .who{line-height:1.1}
+  .userchip .who b{display:block;font-size:.9rem}
+  .userchip .who span{font-size:.72rem;color:#c8d3e4;text-transform:capitalize}
+  .logout-btn{background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:10px;padding:.4rem .7rem;font-weight:700}
+  .layout{display:flex;min-height:calc(100dvh - 3.4rem)}
+  .sidenav{width:14.5rem;flex:none;background:var(--surface);border-right:1px solid var(--line);padding:1rem .7rem;display:flex;flex-direction:column;gap:.25rem}
+  .sidenav button{display:flex;align-items:center;gap:.6rem;background:none;border:none;border-radius:10px;padding:.6rem .7rem;color:var(--ink);font-weight:600;text-align:left;width:100%}
+  .sidenav button.active{background:var(--navy);color:#fff}
+  .sidenav button .count{margin-left:auto;background:var(--gold);color:#ffffff;border-radius:999px;font-size:.72rem;font-weight:800;padding:.05rem .45rem}
+  .main{flex:1;padding:1.1rem 1rem 6.5rem;max-width:62rem;margin:0 auto;width:100%}
+  .bottomnav{display:none}
+  @media (max-width:820px){
+    .sidenav{display:none}
+    .topbar .inst{display:none}
+    .userchip .who{display:none}
+    .bottomnav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:40;background:var(--surface);border-top:1px solid var(--line);padding:.35rem .25rem calc(.35rem + env(safe-area-inset-bottom))}
+    .bottomnav button{flex:1;background:none;border:none;color:var(--ink-soft);font-size:.68rem;font-weight:700;display:flex;flex-direction:column;align-items:center;gap:.15rem;padding:.35rem .1rem;border-radius:10px;position:relative}
+    .bottomnav button.active{color:var(--navy)}
+    @media (prefers-color-scheme: dark){.bottomnav button.active{color:var(--gold)}}
+    .bottomnav button .icon{width:1.35rem;height:1.35rem}
+    .bottomnav button .count{position:absolute;top:.1rem;right:calc(50% - 1.15rem);background:var(--gold);color:#ffffff;border-radius:999px;font-size:.65rem;font-weight:800;padding:.02rem .35rem}
+  }
+
+  /* ---------- Content ---------- */
+  .page-title{margin:.1rem 0 .25rem;font-size:1.65rem;color:var(--navy)}
+  @media (prefers-color-scheme: dark){.page-title{color:var(--gold)}}
+  .page-sub{color:var(--ink-soft);margin:0 0 1rem}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:1rem;margin-bottom:1rem;box-shadow:0 2px 10px rgba(10,31,68,.05)}
+  .card h3{margin:.1rem 0 .6rem;font-size:1.12rem}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(15rem,1fr));gap:1rem}
+  .stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5rem,1fr));gap:.75rem;margin-bottom:1rem}
+  .stat{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:.9rem}
+  .stat b{display:block;font-size:1.7rem;font-family:"Sora",sans-serif;color:var(--navy)}
+  @media (prefers-color-scheme: dark){.stat b{color:var(--gold)}}
+  .stat span{font-size:.82rem;color:var(--ink-soft);font-weight:600}
+  .class-card{cursor:pointer;text-align:left;width:100%;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:1rem;color:var(--ink);box-shadow:0 2px 10px rgba(10,31,68,.05)}
+  .class-card h3{margin:.35rem 0 .25rem;font-size:1.15rem}
+  .class-card p{margin:.1rem 0;color:var(--ink-soft);font-size:.9rem}
+  .badge{display:inline-block;border-radius:999px;padding:.12rem .55rem;font-size:.72rem;font-weight:800;letter-spacing:.02em}
+  .badge.ok{background:var(--ok-bg);color:var(--ok)} .badge.warn{background:var(--warn-bg);color:var(--warn)}
+  .badge.bad{background:var(--bad-bg);color:var(--bad)} .badge.info{background:var(--info-bg);color:var(--info)}
+  .badge.gray{background:var(--surface2);color:var(--ink-soft)} .badge.goldb{background:var(--gold-soft);color:#0b6b5f}
+  .list-row{display:flex;gap:.7rem;align-items:flex-start;padding:.7rem 0;border-bottom:1px solid var(--line)}
+  .list-row:last-child{border-bottom:none}
+  .list-row .grow{flex:1;min-width:0}
+  .list-row b{overflow-wrap:anywhere}
+  .muted{color:var(--ink-soft);font-size:.88rem}
+  .small{font-size:.85rem}
+  .actions{display:flex;gap:.45rem;flex-wrap:wrap;margin-top:.55rem}
+  .tabs{display:flex;gap:.4rem;flex-wrap:wrap;margin-bottom:1rem}
+  .tabs button{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:.45rem .95rem;font-weight:700}
+  .tabs button.active{background:var(--navy);color:#fff;border-color:var(--navy)}
+  table{width:100%;border-collapse:collapse;font-size:.92rem}
+  th,td{padding:.5rem .55rem;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+  th{font-size:.78rem;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-soft)}
+  td.num,th.num{text-align:right}
+  .table-scroll{overflow-x:auto}
+  .att-btns{display:inline-flex;gap:.3rem}
+  .att-btns button{border:1px solid var(--line);background:var(--surface);color:var(--ink-soft);border-radius:8px;min-width:2.3rem;font-weight:800;padding:.3rem .4rem}
+  .att-btns button.on-p{background:var(--ok);border-color:var(--ok);color:#fff}
+  .att-btns button.off-p{background:var(--surface);color:var(--ink-soft);opacity:.5;text-decoration:line-through}
+  .fold{border:1px solid var(--line);border-radius:12px;margin-bottom:.65rem;background:var(--surface)}
+  .fold>summary{cursor:pointer;padding:.7rem .8rem;font-weight:700;list-style:none;display:flex;gap:.5rem;align-items:center;min-height:2.6rem}
+  .fold>summary::-webkit-details-marker{display:none}
+  .fold>summary .chev{margin-left:auto;color:var(--ink-soft);font-weight:400}
+  .fold-body{padding:.35rem .8rem .8rem;border-top:1px solid var(--line)}
+  .chat{border:1px solid var(--line);border-radius:12px;padding:.6rem;margin-top:.6rem;background:var(--surface2)}
+  .chat h4{margin:.1rem 0 .5rem;font-size:.9rem}
+  .chat-msg{margin-bottom:.5rem}
+  .chat-msg .bubble{display:inline-block;padding:.45rem .65rem;border-radius:12px;background:var(--surface);border:1px solid var(--line);max-width:92%;overflow-wrap:anywhere}
+  .chat-msg.mine{text-align:right}
+  .chat-msg.mine .bubble{background:var(--info-bg)}
+  .chat-msg .who-line{font-size:.72rem;color:var(--ink-soft);margin-bottom:.1rem}
+  .chat-form{display:flex;gap:.45rem;margin-top:.45rem}
+  .chat-form input{flex:1;min-width:0;padding:.5rem .6rem;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit}
+  .alert-warn{background:var(--warn-bg);color:var(--warn);border:1px solid var(--warn);border-radius:12px;padding:.7rem .9rem;margin-bottom:1rem;font-weight:600}
+  .alert-bad{background:var(--bad-bg);color:var(--bad);border:1px solid var(--bad);border-radius:12px;padding:.7rem .9rem;margin-bottom:1rem;font-weight:700}
+  .attach{display:inline-flex;align-items:center;gap:.4rem;background:var(--surface2);border:1px solid var(--line);border-radius:9px;padding:.35rem .6rem;font-size:.85rem;font-weight:600;color:var(--ink)}
+  .empty{border:1.5px dashed var(--line);border-radius:var(--radius);padding:1.4rem;text-align:center;color:var(--ink-soft);background:var(--surface)}
+  .back-btn{background:none;border:none;color:var(--info);font-weight:700;padding:.4rem 0;display:inline-flex;gap:.35rem;align-items:center}
+
+  /* ---------- FAB & modal ---------- */
+  .fab{position:fixed;right:1.1rem;bottom:5.6rem;z-index:50;width:3.6rem;height:3.6rem;border-radius:50%;border:none;background:var(--gold);color:#ffffff;box-shadow:0 8px 22px rgba(0,0,0,.3);display:flex;align-items:center;justify-content:center}
+  .fab svg{width:1.7rem;height:1.7rem}
+  @media (min-width:821px){.fab{bottom:1.6rem}}
+  .modal-back{position:fixed;inset:0;background:rgba(8,14,24,.55);z-index:60;display:flex;align-items:flex-end;justify-content:center;padding:0}
+  @media (min-width:640px){.modal-back{align-items:center;padding:1rem}}
+  .modal{background:var(--surface);width:100%;max-width:34rem;max-height:92dvh;overflow-y:auto;border-radius:18px 18px 0 0;padding:1.25rem}
+  @media (min-width:640px){.modal{border-radius:18px}}
+  .modal-actions{position:sticky;bottom:0;background:var(--surface);padding:.75rem 0 .15rem;margin-top:1rem;border-top:1px solid var(--line)}
+  .modal h2{margin:.1rem 0 1rem;font-size:1.35rem;color:var(--navy)}
+  @media (prefers-color-scheme: dark){.modal h2{color:var(--gold)}}
+  .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:6.2rem;z-index:80;background:var(--navy);color:#fff;padding:.7rem 1.1rem;border-radius:12px;box-shadow:var(--shadow);font-weight:600;max-width:92vw;text-align:center}
+  @media (min-width:821px){.toast{bottom:2rem}}
+  .viewer-box{background:var(--surface2);border-radius:12px;padding:1rem;text-align:center}
+  .viewer-box img{max-width:100%;border-radius:10px}
+  .grade-big{font-family:"Sora",sans-serif;font-size:2rem;color:var(--navy)}
+  @media (prefers-color-scheme: dark){.grade-big{color:var(--gold)}}
+  @media (prefers-color-scheme: dark){.btn.gold,.avatar,.fab,.sidenav button .count,.bottomnav button .count{color:#04302a}.badge.goldb{color:var(--gold)}}
+  @media print{.topbar,.sidenav,.bottomnav,.fab,.no-print{display:none !important}.main{padding:0}.layout{min-height:0}}
+</style>
+</head>
+<body>
+
+<!-- ================= LOGIN ================= -->
+<div id="loginView" class="login-wrap">
+  <div class="login-card">
+    <div class="crest" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M7 8h10M5 21h14"/><path d="M12 3c-2 0-3-1.2-3-1.2M12 3c2 0 3-1.2 3-1.2"/></svg>
+    </div>
+    <h1>Nazapps</h1>
+    <p class="login-inst">Iglesia del Nazareno en México<br><strong>Seminario A.R. · Campus Tapachula</strong></p>
+    <div id="loginError" class="login-err hidden"></div>
+    <form id="loginForm">
+      <div class="field"><label for="loginUser">Usuario</label><input id="loginUser" autocomplete="username" required placeholder="Escribe tu usuario" /></div>
+      <div class="field"><label for="loginPass">Contraseña</label><input id="loginPass" type="password" autocomplete="current-password" required placeholder="Escribe tu contraseña" /></div>
+      <button class="btn gold block" type="submit" style="min-height:2.9rem;font-size:1.05rem">Entrar</button>
+    </form>
+    <div class="demo-box">
+      <p>Cuentas de demostración — toca una para entrar (la primera vez crearás tu contraseña)</p>
+      <div class="demo-grid" id="demoGrid"></div>
+      <div style="text-align:center;margin-top:.5rem"><button class="link-btn" id="resetDemo" type="button">Restablecer datos de demostración</button></div>
+    </div>
+    <p class="verse">«Procura con diligencia presentarte a Dios aprobado, como obrero que no tiene de qué avergonzarse, que usa bien la palabra de verdad.» — 2 Timoteo 2:15</p>
+  </div>
+</div>
+
+<!-- ================= APP ================= -->
+<div id="appView" class="hidden">
+  <header class="topbar">
+    <div>
+      <div class="brand">Nazapps</div>
+      <div class="inst">Seminario A.R. · Campus Tapachula</div>
+    </div>
+    <div class="spacer"></div>
+    <div class="userchip">
+      <div class="avatar" id="avatarInit">N</div>
+      <div class="who"><b id="whoName">—</b><span id="whoRole">—</span></div>
+      <button class="logout-btn" id="pwBtn" type="button">Contraseña</button>
+      <button class="logout-btn" id="logoutBtn" type="button">Salir</button>
+    </div>
+  </header>
+  <div class="layout">
+    <nav class="sidenav" id="sideNav" aria-label="Navegación principal"></nav>
+    <main class="main" id="viewRoot"></main>
+  </div>
+  <nav class="bottomnav" id="bottomNav" aria-label="Navegación principal"></nav>
+  <button class="fab hidden" id="fabBtn" type="button" aria-label="Acción rápida: crear o entregar">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+  </button>
+</div>
+
+<div id="modalRoot"></div>
+<div id="toastRoot"></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+"use strict";
+/* =====================================================================
+   Nazapps — plataforma escolar del Seminario A.R. Campus Tapachula
+   Un solo archivo. Los datos se guardan en el navegador (localStorage)
+   y se sincronizan con Firebase Firestore (proyecto
+   videoconferencia-bf1a6, colección "nazapps") para compartirlos entre
+   el celular y la computadora. Sin internet la app sigue funcionando
+   con los datos del navegador y sincroniza al volver la conexión.
+   ===================================================================== */
+var DB_KEY = "nazapps_db_v5";
+var SESSION_KEY = "nazapps_session_v5";
+var db = null;
+var session = null; // user id
+var ui = { view:"inicio", classId:null, classTab:"unidades", editType:null, editId:null, adminTab:"materias", carnetStudent:null, attDate:null, attClass:null, expanded:{}, statusStudent:null };
+
+function uid(p){ return (p||"id") + "_" + Math.random().toString(36).slice(2,9) + Date.now().toString(36).slice(-4); }
+function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
+function todayISO(){ var d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+function fmtDate(iso){ if(!iso) return "—"; var p=String(iso).slice(0,10).split("-"); if(p.length<3) return esc(iso); var meses=["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"]; return p[2]+" "+meses[parseInt(p[1],10)-1]+" "+p[0]; }
+function fmtDateTime(iso){ if(!iso) return "—"; var parts=String(iso).split("T"); var t=parts[1]?parts[1].slice(0,5):""; return fmtDate(parts[0])+(t?", "+t+" h":""); }
+function initials(name){ return String(name||"?").split(" ").filter(Boolean).slice(0,2).map(function(w){return w[0];}).join("").toUpperCase(); }
+
+/* ---------------- Seed (datos de demostración) ---------------- */
+function seed(){
+  var U = {
+    super:{id:"u_super",username:"sadireccion",password:"",name:"Dirección General",role:"super",email:"direccion@seminarioar.edu",phone1:"962 000 0001",phone2:""},
+    admin:{id:"u_admin",username:"adcabrera",password:"",name:"Lic. Ruth Cabrera Fuentes",role:"admin",email:"ruth.cabrera@seminarioar.edu",phone1:"962 000 0002",phone2:"962 000 0012"},
+    m1:{id:"u_m1",username:"maortega",password:"",name:"Pr. Daniel Ortega Salazar",role:"maestro",email:"daniel.ortega@seminarioar.edu",phone1:"962 111 2233",phone2:"962 111 2244"},
+    m2:{id:"u_m2",username:"maluna",password:"",name:"Mtra. Sara Luna Villatoro",role:"maestro",email:"sara.luna@seminarioar.edu",phone1:"962 222 3344",phone2:""},
+    m3:{id:"u_m3",username:"mareyes",password:"",name:"Pr. Josué Reyes Camacho",role:"maestro",email:"josue.reyes@seminarioar.edu",phone1:"962 333 4455",phone2:"962 333 4466"},
+    a1:{id:"u_a1",username:"almendez",password:"",name:"Ana Lucía Méndez Ríos",role:"alumno",email:"ana.mendez@correo.com",phone1:"962 444 5566",phone2:"962 444 5577",church:"Iglesia del Nazareno Ignacio Zaragoza",entryDate:"2025-08-18",status:"Activo"},
+    a2:{id:"u_a2",username:"alcruz",password:"",name:"Pedro Cruz Hernández",role:"alumno",email:"pedro.cruz@correo.com",phone1:"962 555 6677",phone2:"",church:"Iglesia del Nazareno Ignacio Zaragoza",entryDate:"2025-08-18",status:"Activo"},
+    a3:{id:"u_a3",username:"algomez",password:"",name:"María Gómez Pérez",role:"alumno",email:"maria.gomez@correo.com",phone1:"962 666 7788",phone2:"962 666 7799",church:"Iglesia del Nazareno Central Tapachula",entryDate:"2026-01-12",status:"Activo"},
+    a4:{id:"u_a4",username:"alvazquez",password:"",name:"Juan Vázquez López",role:"alumno",email:"juan.vazquez@correo.com",phone1:"962 777 8899",phone2:"",church:"Iglesia del Nazareno Ignacio Zaragoza",entryDate:"2024-08-19",status:"Licencia"},
+    a5:{id:"u_a5",username:"altorres",password:"",name:"Ester Torres Díaz",role:"alumno",email:"ester.torres@correo.com",phone1:"962 888 9900",phone2:"",church:"Iglesia del Nazareno Central Tapachula",entryDate:"2025-08-18",status:"Activo"},
+    a6:{id:"u_a6",username:"almorales",password:"",name:"Samuel Morales Ruiz",role:"alumno",email:"samuel.morales@correo.com",phone1:"962 999 0011",phone2:"962 999 0022",church:"Iglesia del Nazareno Ignacio Zaragoza",entryDate:"2024-08-19",status:"Activo"},
+    a7:{id:"u_a7",username:"alrojas",password:"",name:"Diego Rojas Paz",role:"alumno",email:"diego.rojas@correo.com",phone1:"962 101 2020",phone2:"",church:"Iglesia del Nazareno Central Tapachula",entryDate:"2023-08-21",status:"Inactivo"},
+    a8:{id:"u_a8",username:"alcampos",password:"",name:"Lucía Campos León",role:"alumno",email:"lucia.campos@correo.com",phone1:"962 303 4040",phone2:"",church:"Iglesia del Nazareno Ignacio Zaragoza",entryDate:"2022-08-15",status:"Graduado"}
+  };
+  var S = {
+    pneu:{id:"s_pneu",name:"Pneumatología",code:"TEO-301",year:"3° año",category:"Teología"},
+    herm:{id:"s_herm",name:"Hermenéutica Bíblica",code:"BIB-201",year:"2° año",category:"Biblia"},
+    teo:{id:"s_teo",name:"Teología Sistemática I",code:"TEO-101",year:"1° año",category:"Teología"},
+    hist:{id:"s_hist",name:"Historia de la Iglesia",code:"HIS-210",year:"2° año",category:"Historia"},
+    homi:{id:"s_homi",name:"Homilética",code:"MIN-305",year:"3° año",category:"Ministerio"},
+    at:{id:"s_at",name:"Introducción al Antiguo Testamento",code:"BIB-105",year:"1° año",category:"Biblia"}
+  };
+  var C = {
+    pneu:{id:"c_pneu",subjectId:S.pneu.id,teacherId:U.m1.id,name:"Licenciatura · Grupo A",startDate:"2026-09-07",endDate:"2026-12-12",status:"activa",studentIds:[U.a1.id,U.a2.id,U.a3.id,U.a4.id,U.a5.id,U.a6.id]},
+    herm:{id:"c_herm",subjectId:S.herm.id,teacherId:U.m2.id,name:"Licenciatura · Grupo A",startDate:"2026-09-07",endDate:"2026-12-12",status:"activa",studentIds:[U.a1.id,U.a2.id,U.a3.id,U.a5.id]},
+    teo:{id:"c_teo",subjectId:S.teo.id,teacherId:U.m1.id,name:"Licenciatura · Grupo A",startDate:"2026-02-02",endDate:"2026-06-13",status:"finalizada",studentIds:[U.a1.id,U.a2.id,U.a4.id,U.a6.id]}
+  };
+  var UN = [
+    {id:"un_p1",classId:C.pneu.id,title:"Unidad 1 · La persona del Espíritu Santo"},
+    {id:"un_p2",classId:C.pneu.id,title:"Unidad 2 · Los dones del Espíritu"},
+    {id:"un_h1",classId:C.herm.id,title:"Unidad 1 · Principios de interpretación"},
+    {id:"un_h2",classId:C.herm.id,title:"Unidad 2 · Géneros literarios"},
+    {id:"un_t1",classId:C.teo.id,title:"Unidad 1 · La revelación de Dios"},
+    {id:"un_t2",classId:C.teo.id,title:"Unidad 2 · Los atributos de Dios"}
+  ];
+  var AS = [
+    {id:"as_p1",classId:C.pneu.id,unitId:"un_p1",type:"tarea",title:"Ensayo: la obra del Espíritu en el libro de los Hechos",desc:"Ensayo de 3 a 5 cuartillas sobre la obra del Espíritu Santo en Hechos, con citas bíblicas.",points:100,due:"2026-11-20T23:59",status:"publicada",attachment:{kind:"link",name:"Guía de formato (ejemplo)",url:"https://www.biblegateway.com"}},
+    {id:"as_p2",classId:C.pneu.id,unitId:"un_p2",type:"tarea",title:"Reporte de lectura",desc:"Reporte de lectura de la unidad 2: resumen, tres ideas principales y una aplicación personal.",points:100,due:"2026-12-05T23:59",status:"publicada",attachment:null},
+    {id:"as_p3",classId:C.pneu.id,unitId:"un_p2",type:"material",title:"Material: tabla de los dones espirituales",desc:"Material de apoyo para estudiar en clase.",points:0,due:"",status:"publicada",attachment:{kind:"link",name:"Romanos 12 en línea",url:"https://www.biblegateway.com/passage/?search=Romanos%2012"}},
+    {id:"as_p4",classId:C.pneu.id,unitId:"un_p1",type:"pregunta",title:"Pregunta de reflexión: ¿quién es el Espíritu Santo?",desc:"Borrador en preparación.",points:50,due:"",status:"borrador",attachment:null,forum:[]},
+    {id:"as_p5",classId:C.pneu.id,unitId:"un_p1",type:"pregunta",title:"Foro: ¿cómo reconoces la obra del Espíritu Santo en tu iglesia?",desc:"Participa en el foro: comparte un ejemplo y comenta la participación de un compañero. Tu participación vale puntos.",points:20,due:"",status:"publicada",attachment:null,forum:[
+      {by:U.a2.id,text:"En mi iglesia lo reconozco cuando alguien que estaba alejado vuelve y busca reconciliarse con su familia.",at:"2026-11-21"},
+      {by:U.a1.id,text:"De acuerdo, Pedro. Yo lo veo también en la oración: cuando oramos por un enfermo y hay paz en medio de la prueba.",at:"2026-11-21"},
+      {by:U.m1.id,text:"Buenas participaciones. Procuren apoyar su comentario con un pasaje bíblico.",at:"2026-11-22"}
+    ]},
+    {id:"as_h1",classId:C.herm.id,unitId:"un_h1",type:"tarea",title:"Análisis de un pasaje: contexto histórico",desc:"Elige un pasaje y analiza su contexto histórico y cultural.",points:100,due:"2026-12-02T23:59",status:"publicada",attachment:null},
+    {id:"as_t1",classId:C.teo.id,unitId:"un_t1",type:"tarea",title:"Resumen: la revelación general y especial",desc:"",points:100,due:"2026-03-20T23:59",status:"publicada",attachment:null},
+    {id:"as_t2",classId:C.teo.id,unitId:"un_t2",type:"tarea",title:"Ensayo: los atributos comunicables de Dios",desc:"",points:100,due:"2026-05-15T23:59",status:"publicada",attachment:null}
+  ];
+  var SUB = [
+    {id:"sub_1",assignmentId:"as_p1",studentId:U.a1.id,date:"2026-11-19",attachment:{kind:"pdf",name:"Ensayo_Hechos_AnaMendez.pdf",url:""},status:"calificada",grade:95,comment:"Excelente análisis de Hechos 2. Cuida la redacción en la conclusión.",messages:[{by:U.m1.id,text:"Excelente análisis de Hechos 2. Cuida la redacción en la conclusión.",at:"2026-11-20"}]},
+    {id:"sub_2",assignmentId:"as_p1",studentId:U.a2.id,date:"2026-11-20",attachment:{kind:"word",name:"Ensayo Pedro Cruz.docx",url:""},status:"entregada",grade:null,comment:"",messages:[{by:U.m1.id,text:"Pedro, te faltó la justificación en la segunda parte del ensayo. Revísala, por favor.",at:"2026-11-21"},{by:U.a2.id,text:"Ok, maestro, lo checo y le aviso.",at:"2026-11-21"}]},
+    {id:"sub_3",assignmentId:"as_p1",studentId:U.a3.id,date:"2026-11-20",attachment:{kind:"link",name:"Documento en línea",url:"https://docs.google.com"},status:"entregada",grade:null,comment:"",messages:[]},
+    {id:"sub_4",assignmentId:"as_h1",studentId:U.a1.id,date:"2026-11-28",attachment:{kind:"pdf",name:"Analisis_contexto_Ana.pdf",url:""},status:"rechazada",grade:null,comment:"Falta el análisis del contexto cultural. Complétalo y vuelve a entregarlo.",messages:[{by:U.m2.id,text:"Ana, falta el análisis del contexto cultural. Complétalo y vuelve a entregarlo.",at:"2026-11-29"}]},
+    {id:"sub_5",assignmentId:"as_t1",studentId:U.a1.id,date:"2026-03-19",attachment:{kind:"pdf",name:"Resumen_revelacion.pdf",url:""},status:"calificada",grade:92,comment:"Muy buen trabajo.",messages:[{by:U.m1.id,text:"Muy buen trabajo.",at:"2026-03-21"}]},
+    {id:"sub_6",assignmentId:"as_t2",studentId:U.a1.id,date:"2026-05-14",attachment:{kind:"pdf",name:"Ensayo_atributos.pdf",url:""},status:"calificada",grade:88,comment:"Bien sustentado.",messages:[{by:U.m1.id,text:"Bien sustentado.",at:"2026-05-16"}]},
+    {id:"sub_7",assignmentId:"as_t1",studentId:U.a2.id,date:"2026-03-20",attachment:{kind:"word",name:"Resumen.docx",url:""},status:"calificada",grade:85,comment:"",messages:[]},
+    {id:"sub_8",assignmentId:"as_t2",studentId:U.a2.id,date:"2026-05-15",attachment:{kind:"pdf",name:"Ensayo.pdf",url:""},status:"calificada",grade:90,comment:"",messages:[]}
+  ];
+  var ATT = [];
+  var pneuDates = ["2026-11-02","2026-11-05","2026-11-09","2026-11-12","2026-11-16","2026-11-19","2026-11-23","2026-11-26"];
+  pneuDates.forEach(function(d,i){
+    var rec = {};
+    C.pneu.studentIds.forEach(function(sid,j){ rec[sid] = ((i+j)%7===3) ? "ausente" : "presente"; });
+    ATT.push({id:"att_p"+i,classId:C.pneu.id,date:d,records:rec});
+  });
+  var teoDates = ["2026-02-09","2026-02-23","2026-03-09","2026-03-23","2026-04-13","2026-04-27","2026-05-11","2026-05-25"];
+  teoDates.forEach(function(d,i){
+    var rec = {};
+    C.teo.studentIds.forEach(function(sid,j){ rec[sid] = ((i+j)%6===2) ? "ausente" : "presente"; });
+    ATT.push({id:"att_t"+i,classId:C.teo.id,date:d,records:rec});
+  });
+  return { users:Object.values(U), subjects:Object.values(S), classes:Object.values(C), units:UN, assignments:AS, submissions:SUB, attendance:ATT };
+}
+function persistLocal(){ try{ localStorage.setItem(DB_KEY, JSON.stringify(db)); }catch(e){ toast("No se pudo guardar en este navegador."); } }
+function saveDB(){ persistLocal(); markLocalChange(); }
+function loadDB(){
+  try{ var raw = localStorage.getItem(DB_KEY); if(raw){ db = JSON.parse(raw); return; } }catch(e){}
+  db = seed(); persistLocal();
+}
+
+/* ---------------- Sincronización con Firestore (colección "nazapps") ----------------
+   Todo el estado de la app — materias, maestros, alumnos, clases y
+   asignaciones, unidades, tareas, materiales, preguntas y sus foros,
+   entregas y calificaciones, asistencia, avisos (que se calculan de las
+   entregas) y las salas virtuales guardadas en este dispositivo — vive
+   en el objeto db. Ese mismo objeto se respalda completo en Firestore,
+   colección "nazapps", documento "estado", del proyecto
+   videoconferencia-bf1a6 (la misma configuración FS_CONFIG de abajo).
+   Cada guardado local sube el estado a la nube; cada cambio que llega
+   de otro dispositivo se aplica y se refleja en pantalla. Sin internet
+   se sigue trabajando con localStorage y al volver la conexión se
+   suben los cambios pendientes (gana siempre la versión más reciente). */
+var SYNC_META_KEY = "nazapps_syncmeta_v5";
+var syncDocRef = null;
+var syncPushTimer = null;
+var syncMeta = { updatedAt:"", writeId:"" };
+function loadSyncMeta(){ try{ var raw = localStorage.getItem(SYNC_META_KEY); if(raw){ var m = JSON.parse(raw); if(m && typeof m.updatedAt === "string") syncMeta = m; } }catch(e){} }
+function saveSyncMeta(){ try{ localStorage.setItem(SYNC_META_KEY, JSON.stringify(syncMeta)); }catch(e){} }
+function markLocalChange(){
+  syncMeta.updatedAt = new Date().toISOString();
+  syncMeta.writeId = uid("w");
+  saveSyncMeta();
+  scheduleCloudPush();
+}
+function scheduleCloudPush(){
+  if(!syncDocRef) return; /* aún sin conexión a la nube: initCloudSync sube lo pendiente al conectar */
+  if(syncPushTimer) clearTimeout(syncPushTimer);
+  syncPushTimer = setTimeout(pushCloud, 600);
+}
+function pushCloud(){
+  if(!syncDocRef || !db) return;
+  if(!syncMeta.updatedAt){ syncMeta.updatedAt = new Date().toISOString(); syncMeta.writeId = uid("w"); saveSyncMeta(); }
+  syncDocRef.set({ data: JSON.stringify(db), updatedAt: syncMeta.updatedAt, writeId: syncMeta.writeId })
+    .catch(function(){ /* sin conexión: queda pendiente y se reintenta al volver internet */ });
+}
+function applyRemoteDB(remote){
+  var newDb = null;
+  try{ newDb = JSON.parse(remote.data); }catch(e){}
+  if(!newDb || !newDb.users || !newDb.classes) return;
+  db = newDb;
+  syncMeta.updatedAt = remote.updatedAt || "";
+  syncMeta.writeId = remote.writeId || "";
+  saveSyncMeta();
+  persistLocal();
+  if(session && !userById(session)){ session = null; try{ sessionStorage.removeItem(SESSION_KEY); }catch(e){} }
+  renderDemoButtons();
+  render();
+}
+/* Si la app se abre sin conexión, los scripts de Firebase no cargan y
+   typeof firebase es "undefined". En ese caso la inicialización no se
+   abandona: queda armado un reintento que, al volver internet (evento
+   "online"), vuelve a cargar los scripts y a inicializar Firebase, para
+   que los cambios guardados en el navegador durante esa sesión se suban
+   sin tener que recargar la app. */
+var firebaseRetryArmed = false;
+function armFirebaseRetry(){
+  if(firebaseRetryArmed) return;
+  firebaseRetryArmed = true;
+  window.addEventListener("online", retryFirebaseInit);
+}
+function retryFirebaseInit(){
+  loadFirebaseScripts(function(){
+    initCloudSync();
+    initSalas();
+  });
+}
+function loadFirebaseScripts(done){
+  if(typeof firebase !== "undefined" && firebase.firestore){ done(); return; }
+  var urls = [
+    "https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js",
+    "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"
+  ];
+  var i = 0;
+  (function next(){
+    if(i >= urls.length){ done(); return; }
+    var s = document.createElement("script");
+    s.src = urls[i]; i++;
+    s.onload = next;
+    s.onerror = function(){ /* sigue sin conexión útil: el próximo evento "online" lo vuelve a intentar */ };
+    document.head.appendChild(s);
+  })();
+}
+function initCloudSync(){
+  loadSyncMeta();
+  if(typeof firebase === "undefined" || !firebase.firestore){ armFirebaseRetry(); return; }
+  if(syncDocRef) return; /* ya inicializada (p. ej. tras un reintento exitoso) */
+  try{
+    if(!firebase.apps.length) firebase.initializeApp(FS_CONFIG);
+    syncDocRef = firebase.firestore().collection("nazapps").doc("estado");
+    syncDocRef.onSnapshot(function(snap){
+      if(!snap.exists){ pushCloud(); return; } /* primera vez: sube el estado de este dispositivo */
+      var remote = snap.data();
+      if(!remote || !remote.data) return;
+      if(remote.writeId && remote.writeId === syncMeta.writeId) return; /* es nuestro propio guardado */
+      if(remote.updatedAt && remote.updatedAt > syncMeta.updatedAt){ applyRemoteDB(remote); return; }
+      if(syncMeta.updatedAt && syncMeta.updatedAt > (remote.updatedAt || "")) pushCloud(); /* lo local es más nuevo (cambios hechos sin conexión) */
+    }, function(err){ /* sin conexión o sin permiso: se sigue con los datos locales */ });
+    window.addEventListener("online", function(){ pushCloud(); });
+  }catch(e){ syncDocRef = null; armFirebaseRetry(); }
+}
+
+/* ---------------- Lookups ---------------- */
+function userById(id){ return db.users.find(function(u){return u.id===id;}); }
+function subjectById(id){ return db.subjects.find(function(s){return s.id===id;}); }
+function classById(id){ return db.classes.find(function(c){return c.id===id;}); }
+function unitById(id){ return db.units.find(function(u){return u.id===id;}); }
+function assignmentById(id){ return db.assignments.find(function(a){return a.id===id;}); }
+function me(){ return session ? userById(session) : null; }
+function roleName(r){ return {"super":"Super administrador",admin:"Administrador",maestro:"Maestro",alumno:"Alumno"}[r]||r; }
+function classLabel(c){ var s=subjectById(c.subjectId); return (s?s.name:"Materia")+" — "+c.name; }
+function unitsOf(classId){ return db.units.filter(function(u){return u.classId===classId;}); }
+function assignmentsOf(classId, onlyPublished){
+  return db.assignments.filter(function(a){ return a.classId===classId && (!onlyPublished || a.status==="publicada"); });
+}
+function submissionOf(assignmentId, studentId){ return db.submissions.find(function(s){return s.assignmentId===assignmentId && s.studentId===studentId;}); }
+function finalGrade(classId, studentId){
+  var tasks = assignmentsOf(classId,true).filter(function(a){return a.type==="tarea" && a.points>0;});
+  var got=0, possible=0;
+  tasks.forEach(function(a){ var s=submissionOf(a.id,studentId); if(s && s.status==="calificada" && s.grade!=null){ got+=Number(s.grade); possible+=Number(a.points); } });
+  if(!possible) return null;
+  return Math.round(got/possible*100);
+}
+function attendanceSummary(classId, studentId){
+  var sessions = db.attendance.filter(function(a){return a.classId===classId;});
+  var p=0, ab=0; sessions.forEach(function(s){ if(s.records[studentId]==="presente") p++; else if(s.records[studentId]==="ausente") ab++; });
+  return {total:sessions.length, present:p, absent:ab};
+}
+function absencesOf(classId, studentId){ return attendanceSummary(classId, studentId).absent; }
+function studentStatusBadge(st){
+  return {"Activo":'<span class="badge ok">Activo</span>',"Inactivo":'<span class="badge gray">Inactivo</span>',
+    "Licencia":'<span class="badge warn">Licencia</span>',"Graduado":'<span class="badge info">Graduado</span>'}[st] || '<span class="badge ok">Activo</span>';
+}
+function chatHtml(sub){
+  var viewer = me();
+  var msgs = (sub.messages||[]).map(function(m){
+    var by = userById(m.by);
+    var mine = viewer && m.by===viewer.id;
+    return '<div class="chat-msg'+(mine?" mine":"")+'"><div class="who-line">'+esc(by?by.name:"Usuario")+" · "+roleName(by?by.role:"")+" · "+fmtDate(m.at)+'</div><span class="bubble">'+esc(m.text)+"</span></div>";
+  }).join("");
+  return '<div class="chat"><h4>Conversación sobre esta tarea</h4>'+
+    (msgs || '<p class="muted small" style="margin:.2rem 0">Sin mensajes todavía. Escribe el primero.</p>')+
+    '<div class="chat-form"><input id="chatIn_'+sub.id+'" placeholder="Escribe un mensaje…" /><button class="btn small gold" data-chat-send="'+sub.id+'">Enviar</button></div></div>';
+}
+function forumHtml(a){
+  var viewer = me();
+  var posts = (a.forum||[]).map(function(m){
+    var by = userById(m.by);
+    var mine = viewer && m.by===viewer.id;
+    return '<div class="chat-msg'+(mine?" mine":"")+'"><div class="who-line">'+esc(by?by.name:"Usuario")+" · "+roleName(by?by.role:"")+" · "+fmtDate(m.at)+'</div><span class="bubble">'+esc(m.text)+"</span></div>";
+  }).join("");
+  return '<div class="chat"><h4>Foro de la pregunta · Participación: '+a.points+' pts</h4>'+
+    (posts || '<p class="muted small" style="margin:.2rem 0">Todavía no hay participaciones. Sé el primero en participar.</p>')+
+    '<div class="chat-form"><input id="forumIn_'+a.id+'" placeholder="Escribe tu participación…" /><button class="btn small gold" data-forum-send="'+a.id+'">Participar</button></div></div>';
+}
+function pendingGradingCount(teacherId){
+  var myClasses = db.classes.filter(function(c){return c.teacherId===teacherId;}).map(function(c){return c.id;});
+  return db.submissions.filter(function(s){ var a=assignmentById(s.assignmentId); return a && myClasses.indexOf(a.classId)>=0 && s.status==="entregada"; }).length;
+}
+function studentNotices(studentId){
+  var myClasses = db.classes.filter(function(c){return c.studentIds.indexOf(studentId)>=0 && c.status==="activa";});
+  var pend=[], del=[], rej=[], grad=[];
+  myClasses.forEach(function(c){
+    assignmentsOf(c.id,true).forEach(function(a){
+      if(a.type!=="tarea") return;
+      var s = submissionOf(a.id, studentId);
+      var item = {assignment:a, cls:c, sub:s||null};
+      if(!s) pend.push(item);
+      else if(s.status==="entregada") del.push(item);
+      else if(s.status==="rechazada") rej.push(item);
+      else if(s.status==="calificada") grad.push(item);
+    });
+  });
+  return {pendientes:pend, entregadas:del, rechazadas:rej, calificadas:grad};
+}
+
+/* ---------------- UI helpers ---------------- */
+function toast(msg){
+  var t=document.createElement("div"); t.className="toast"; t.textContent=msg;
+  document.getElementById("toastRoot").appendChild(t);
+  setTimeout(function(){ t.remove(); }, 3400);
+}
+function openModal(html){ document.getElementById("modalRoot").innerHTML = '<div class="modal-back" id="modalBack"><div class="modal" role="dialog" aria-modal="true">'+html+"</div></div>";
+  document.getElementById("modalBack").addEventListener("click", function(e){ if(e.target.id==="modalBack") closeModal(); });
+}
+function closeModal(){ document.getElementById("modalRoot").innerHTML=""; }
+function attachBadge(att){
+  if(!att) return "";
+  var kinds={pdf:"PDF",word:"Word",imagen:"Imagen",video:"Video",link:"Enlace",otro:"Archivo"};
+  return '<span class="attach"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.4 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.2-9.19a4 4 0 115.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48"/></svg>'+esc(kinds[att.kind]||"Archivo")+": "+esc(att.name||"adjunto")+"</span>";
+}
+function statusBadge(st){
+  return {"publicada":'<span class="badge ok">Publicada</span>',"borrador":'<span class="badge warn">Borrador</span>',
+    "entregada":'<span class="badge info">Entregada</span>',"calificada":'<span class="badge ok">Calificada</span>',
+    "rechazada":'<span class="badge bad">Rechazada</span>',"activa":'<span class="badge ok">Activa</span>',
+    "finalizada":'<span class="badge gray">Finalizada</span>',"presente":'<span class="badge ok">P · Presente</span>',
+    "ausente":'<span class="badge bad">Ausente (falta)</span>'}[st] || '<span class="badge gray">'+esc(st)+"</span>";
+}
+function viewAttachment(att){
+  if(!att){ toast("Esta entrega no tiene adjunto."); return; }
+  var body;
+  if(att.kind==="link" && att.url){
+    body = '<p class="muted">Este adjunto es un enlace externo:</p><p style="overflow-wrap:anywhere"><a href="'+esc(att.url)+'" target="_blank" rel="noopener">'+esc(att.url)+"</a></p>";
+  } else if(att.kind==="imagen" && att.url){
+    body = '<div class="viewer-box"><img src="'+esc(att.url)+'" alt="Imagen adjunta" /></div>';
+  } else {
+    body = '<div class="viewer-box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="width:2.6rem;height:2.6rem;color:var(--gold)"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg><p><b>'+esc(att.name||"Archivo adjunto")+'</b></p><p class="muted">Vista previa no disponible para este tipo de archivo en la demostración. El archivo quedó registrado con la entrega.</p></div>';
+  }
+  openModal("<h2>Adjunto</h2>"+body+'<div class="actions modal-actions"><button class="btn block" onclick="closeModal()">Cerrar</button></div>');
+}
+function readAttachment(formPrefix){
+  var kind = document.getElementById(formPrefix+"Kind").value;
+  var nameEl = document.getElementById(formPrefix+"Name");
+  var fileEl = document.getElementById(formPrefix+"File");
+  var url = "", name = nameEl ? nameEl.value.trim() : "";
+  if(fileEl && fileEl.files && fileEl.files.length){ name = fileEl.files[0].name; }
+  if(kind==="link"){ url = name; if(url && !/^https?:\/\//i.test(url)) url = "https://"+url; name = name || "Enlace"; }
+  if(!name && kind!=="link") return null;
+  if(kind==="link" && !url) return null;
+  return {kind:kind, name:name, url:url};
+}
+function attachFields(prefix){
+  return '<div class="field"><label>Adjunto (opcional)</label>'+
+    '<select id="'+prefix+'Kind"><option value="pdf">Archivo PDF</option><option value="word">Documento Word</option><option value="imagen">Imagen</option><option value="video">Video</option><option value="link">Enlace (link)</option><option value="otro">Otro archivo</option></select></div>'+
+    '<div class="row2"><div class="field"><label>Archivo</label><input type="file" id="'+prefix+'File" /></div>'+
+    '<div class="field"><label>Nombre o enlace</label><input id="'+prefix+'Name" placeholder="Nombre del archivo o https://…" /></div></div>';
+}
+/* ---------------- Navegación ---------------- */
+var ICONS = {
+  inicio:'<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>',
+  clases:'<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 016.5 17H20V3H6.5A2.5 2.5 0 004 5.5v14z"/><path d="M4 19.5A2.5 2.5 0 006.5 22H20v-5"/></svg>',
+  historial:'<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>',
+  calif:'<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15a7 7 0 100-14 7 7 0 000 14z"/><path d="M8.5 14L7 22l5-3 5 3-1.5-8"/></svg>',
+  video:'<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>',
+  avisos:'<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 10-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M13.7 20a2 2 0 01-3.4 0"/></svg>',
+  admin:'<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09a1.65 1.65 0 00-1-1.51 1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09a1.65 1.65 0 001.51-1 1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33h0a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09a1.65 1.65 0 001 1.51h0a1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82v0a1.65 1.65 0 001.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>',
+  carnet:'<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M2 10h20M6 15h4"/></svg>',
+  cuenta:'<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg>'
+};
+function navItems(){
+  var u = me(); if(!u) return [];
+  if(u.role==="admin" || u.role==="super"){
+    return [
+      {view:"inicio",label:"Inicio",icon:ICONS.inicio},
+      {view:"administrar",label:"Administrar",icon:ICONS.admin},
+      {view:"alumnos-estatus",label:"Alumnos por estatus",icon:ICONS.cuenta},
+      {view:"clases",label:"Clases",icon:ICONS.clases},
+      {view:"carnet",label:"Carnet",icon:ICONS.carnet}
+    ];
+  }
+  if(u.role==="maestro"){
+    return [
+      {view:"inicio",label:"Mis clases",icon:ICONS.clases},
+      {view:"salas",label:"Salas virtuales",icon:ICONS.video},
+      {view:"historial",label:"Historial",icon:ICONS.historial},
+      {view:"porcalificar",label:"Calificaciones",icon:ICONS.calif,count:pendingGradingCount(u.id)}
+    ];
+  }
+  var n = studentNotices(u.id);
+  return [
+    {view:"inicio",label:"Mis clases",icon:ICONS.clases},
+    {view:"salas",label:"Clase virtual",icon:ICONS.video},
+    {view:"avisos",label:"Avisos",icon:ICONS.avisos,count:n.pendientes.length+n.rechazadas.length},
+    {view:"historial",label:"Historial",icon:ICONS.historial}
+  ];
+}
+function renderNav(){
+  var items = navItems();
+  var active = ui.view==="clase" ? (me().role==="maestro"||me().role==="alumno" ? "inicio":"clases") : ui.view;
+  var html = items.map(function(it){
+    return '<button type="button" data-nav="'+it.view+'" class="'+(active===it.view?"active":"")+'">'+it.icon+"<span>"+it.label+"</span>"+(it.count?'<span class="count">'+it.count+"</span>":"")+"</button>";
+  }).join("");
+  document.getElementById("sideNav").innerHTML = html;
+  document.getElementById("bottomNav").innerHTML = html;
+  ["sideNav","bottomNav"].forEach(function(id){
+    document.getElementById(id).querySelectorAll("[data-nav]").forEach(function(b){
+      b.addEventListener("click", function(){ go(b.getAttribute("data-nav")); });
+    });
+  });
+  var fab = document.getElementById("fabBtn");
+  if(me() && (me().role==="maestro" || me().role==="alumno")) fab.classList.remove("hidden"); else fab.classList.add("hidden");
+}
+function go(view){ ui.view = view; ui.classId = null; render(); window.scrollTo(0,0); }
+function openClass(classId, tab){ ui.view="clase"; ui.classId=classId; ui.classTab=tab||"unidades"; ui.attDate=null; render(); window.scrollTo(0,0); }
+
+/* ---------------- Render principal ---------------- */
+function render(){
+  var u = me();
+  if(!u){ document.getElementById("loginView").classList.remove("hidden"); document.getElementById("appView").classList.add("hidden"); return; }
+  document.getElementById("loginView").classList.add("hidden");
+  document.getElementById("appView").classList.remove("hidden");
+  document.getElementById("avatarInit").textContent = initials(u.name);
+  document.getElementById("whoName").textContent = u.name;
+  document.getElementById("whoRole").textContent = roleName(u.role);
+  renderNav();
+  var root = document.getElementById("viewRoot");
+  if(ui.view==="inicio") root.innerHTML = viewInicio();
+  else if(ui.view==="administrar") root.innerHTML = viewAdministrar();
+  else if(ui.view==="alumnos-estatus") root.innerHTML = viewAlumnosEstatus();
+  else if(ui.view==="clases") root.innerHTML = viewClasesAdmin();
+  else if(ui.view==="carnet") root.innerHTML = viewCarnet();
+  else if(ui.view==="historial") root.innerHTML = viewHistorial();
+  else if(ui.view==="porcalificar") root.innerHTML = viewPorCalificar();
+  else if(ui.view==="avisos") root.innerHTML = viewAvisos();
+  else if(ui.view==="salas") root.innerHTML = viewSalas();
+  else if(ui.view==="clase") root.innerHTML = viewClase();
+  bindView();
+}
+function bindView(){
+  document.querySelectorAll("[data-open-class]").forEach(function(el){
+    el.addEventListener("click", function(){ openClass(el.getAttribute("data-open-class"), el.getAttribute("data-tab")||"unidades"); });
+  });
+  var v = ui.view;
+  if(v==="inicio") bindInicio();
+  if(v==="administrar") bindAdministrar();
+  if(v==="alumnos-estatus") bindAlumnosEstatus();
+  if(v==="clases") bindClasesAdmin();
+  if(v==="carnet") bindCarnet();
+  if(v==="porcalificar") bindGradingList(document);
+  if(v==="avisos") document.querySelectorAll("[data-submit-for]").forEach(function(b){ b.addEventListener("click", function(){ openSubmitModal(b.getAttribute("data-submit-for")); }); });
+  if(v==="clase") bindClase();
+  if(v==="salas") bindSalas();
+  bindSalaButtons(document);
+}
+
+/* ---------------- Vistas compartidas ---------------- */
+function classCard(c, showTeacher){
+  var s = subjectById(c.subjectId); var t = userById(c.teacherId);
+  var units = unitsOf(c.id).length;
+  var mine = me();
+  var extra = "";
+  if(mine.role==="alumno"){ var g = finalGrade(c.id, mine.id); if(g!=null) extra = '<p>Calificación parcial: <b>'+g+'</b></p>'; }
+  return '<button type="button" class="class-card" data-open-class="'+c.id+'">'+
+    statusBadge(c.status)+
+    "<h3>"+esc(s?s.name:"Materia")+"</h3>"+
+    '<p>'+esc(c.name)+"</p>"+
+    (showTeacher ? '<p>Maestro: '+esc(t?t.name:"—")+"</p>" : '<p>'+c.studentIds.length+" alumnos · "+units+" unidades</p>")+
+    '<p class="small">'+fmtDate(c.startDate)+" — "+fmtDate(c.endDate)+"</p>"+extra+"</button>";
+}
+function viewInicio(){
+  var u = me();
+  if(u.role==="admin" || u.role==="super"){
+    var teachers = db.users.filter(function(x){return x.role==="maestro";}).length;
+    var students = db.users.filter(function(x){return x.role==="alumno";}).length;
+    var active = db.classes.filter(function(c){return c.status==="activa";}).length;
+    return '<h1 class="page-title">Panel '+(u.role==="super"?"del super administrador":"de administración")+'</h1>'+
+      '<p class="page-sub">Iglesia del Nazareno en México · Seminario A.R. Campus Tapachula</p>'+
+      '<div class="stat-grid">'+
+      '<div class="stat"><b>'+db.subjects.length+'</b><span>Materias</span></div>'+
+      '<div class="stat"><b>'+db.classes.length+'</b><span>Clases ('+active+' activas)</span></div>'+
+      '<div class="stat"><b>'+teachers+'</b><span>Maestros</span></div>'+
+      '<div class="stat"><b>'+students+'</b><span>Alumnos</span></div></div>'+
+      '<div class="card"><h3>Clases activas</h3>'+ (db.classes.filter(function(c){return c.status==="activa";}).map(function(c){
+        var s=subjectById(c.subjectId), t=userById(c.teacherId);
+        return '<div class="list-row"><div class="grow"><b>'+esc(s?s.name:"")+'</b> · '+esc(c.name)+'<div class="muted">Maestro: '+esc(t?t.name:"—")+" · "+c.studentIds.length+' alumnos</div></div><button class="btn small ghost" data-open-class="'+c.id+'">Abrir</button></div>';
+      }).join("") || '<p class="muted">Sin clases activas.</p>') + "</div>"+
+      '<div class="card"><h3>Accesos frecuentes</h3><div class="actions">'+
+      '<button class="btn" data-goto="administrar">Dar de alta y asignar</button>'+
+      '<button class="btn gold" data-goto="carnet">Crear carnet de calificaciones</button>'+
+      "</div></div>";
+  }
+  if(u.role==="maestro"){
+    var mine = db.classes.filter(function(c){return c.teacherId===u.id && c.status==="activa";});
+    var pend = pendingGradingCount(u.id);
+    var attAlerts = [];
+    mine.forEach(function(c){ var subj=subjectById(c.subjectId); c.studentIds.forEach(function(sid){ var ab=absencesOf(c.id,sid); if(ab>=1){ var st=userById(sid); attAlerts.push({name:st?st.name:"Alumno", subject:subj?subj.name:"", ab:ab, classId:c.id}); } }); });
+    var attAlertHtml = attAlerts.map(function(al){
+      if(al.ab>=2) return '<div class="alert-bad">⚠ '+esc(al.name)+' acumuló '+al.ab+' faltas en '+esc(al.subject)+' y <b>reprobó la clase por faltas</b>.</div>';
+      return '<div class="alert-warn">⚠ '+esc(al.name)+' tiene su <b>primera falta</b> en '+esc(al.subject)+'. Si falta una vez más, reprueba la clase.</div>';
+    }).join("");
+    return '<h1 class="page-title">Mis clases</h1><p class="page-sub">Hola, '+esc(u.name)+'. Estas son tus materias asignadas en curso.</p>'+
+      attAlertHtml+
+      salasBannerHtml()+
+      (pend ? '<div class="card" style="border-color:var(--gold)"><b>Tienes '+pend+' entrega(s) por calificar.</b><div class="actions"><button class="btn gold small" data-goto="porcalificar">Revisar ahora</button></div></div>' : "")+
+      (mine.length ? '<div class="grid">'+mine.map(function(c){return classCard(c,false);}).join("")+"</div>" : '<div class="empty">Todavía no tienes clases activas asignadas.</div>')+
+      '<p class="muted" style="margin-top:1rem">Usa el botón <b>+</b> para crear rápido una tarea, material o pregunta.</p>';
+  }
+  // alumno
+  var myActive = db.classes.filter(function(c){return c.studentIds.indexOf(u.id)>=0 && c.status==="activa";});
+  var n = studentNotices(u.id);
+  var myAttAlerts = myActive.map(function(c){ var ab=absencesOf(c.id,u.id); var subj=subjectById(c.subjectId); return {ab:ab, subject:subj?subj.name:""}; }).filter(function(x){return x.ab>=1;});
+  var myAttHtml = myAttAlerts.map(function(al){
+    if(al.ab>=2) return '<div class="alert-bad">⚠ Tienes '+al.ab+' faltas en '+esc(al.subject)+': <b>reprobaste esta clase por faltas</b>. Habla con tu maestro y con administración.</div>';
+    return '<div class="alert-warn">⚠ Tienes tu <b>primera falta</b> en '+esc(al.subject)+'. Cuidado: <b>una segunda falta significa clase reprobada</b>.</div>';
+  }).join("");
+  return '<h1 class="page-title">Mis clases</h1><p class="page-sub">Hola, '+esc(u.name)+'. Estas son las clases que llevas en este momento.</p>'+
+    myAttHtml+
+    salasBannerHtml()+
+    (n.pendientes.length||n.rechazadas.length ? '<div class="card" style="border-color:var(--gold)"><b>Tienes '+n.pendientes.length+' tarea(s) pendiente(s)'+(n.rechazadas.length ? " y "+n.rechazadas.length+" rechazada(s) por corregir":"")+'.</b><div class="actions"><button class="btn gold small" data-goto="avisos">Ver avisos</button></div></div>' : "")+
+    (myActive.length ? '<div class="grid">'+myActive.map(function(c){return classCard(c,true);}).join("")+"</div>" : '<div class="empty">Todavía no estás inscrito en clases activas.</div>')+
+    '<p class="muted" style="margin-top:1rem">Usa el botón <b>+</b> para entregar rápido una tarea.</p>';
+}
+function bindInicio(){
+  document.querySelectorAll("[data-goto]").forEach(function(b){ b.addEventListener("click", function(){ go(b.getAttribute("data-goto")); }); });
+}
+function viewHistorial(){
+  var u = me();
+  var list = [];
+  if(u.role==="maestro") list = db.classes.filter(function(c){return c.teacherId===u.id && c.status==="finalizada";});
+  else if(u.role==="alumno") list = db.classes.filter(function(c){return c.studentIds.indexOf(u.id)>=0 && c.status==="finalizada";});
+  else list = db.classes.filter(function(c){return c.status==="finalizada";});
+  var rows = list.map(function(c){
+    var s=subjectById(c.subjectId);
+    var extra = "";
+    if(u.role==="alumno"){ var g=finalGrade(c.id,u.id); extra = '<div class="grow" style="text-align:right"><div class="muted small">Calificación final</div><div class="grade-big">'+(g==null?"—":g)+"</div></div>"; }
+    return '<div class="list-row"><div class="grow"><b>'+esc(s?s.name:"")+'</b> · '+esc(c.name)+'<div class="muted">'+fmtDate(c.startDate)+" — "+fmtDate(c.endDate)+'</div></div>'+extra+'<button class="btn small ghost" data-open-class="'+c.id+'">Ver</button></div>';
+  }).join("");
+  return '<h1 class="page-title">Historial</h1><p class="page-sub">Registro de clases ya impartidas / ya llevadas.</p>'+
+    '<div class="card">'+(rows || '<p class="muted">Aún no hay clases finalizadas en el registro.</p>')+"</div>";
+}
+/* ---------------- Administrar (admin / super) ---------------- */
+function viewAdministrar(){
+  var tab = ui.adminTab;
+  var tabs = [["materias","Materias"],["maestros","Maestros"],["alumnos","Alumnos"],["clases","Clases y asignación"]];
+  var html = '<h1 class="page-title">Administrar</h1><p class="page-sub">Da de alta materias, maestros, alumnos y clases, y asigna cada clase a su maestro y a sus alumnos.</p>'+
+    '<div class="tabs">'+tabs.map(function(t){return '<button type="button" data-atab="'+t[0]+'" class="'+(tab===t[0]?"active":"")+'">'+t[1]+"</button>";}).join("")+"</div>";
+  if(tab==="materias") html += adminMaterias();
+  if(tab==="maestros") html += adminPeople("maestro");
+  if(tab==="alumnos") html += adminPeople("alumno");
+  if(tab==="clases") html += adminClases();
+  return html;
+}
+function viewAlumnosEstatus(){
+  return '<h1 class="page-title">Alumnos por estatus</h1><p class="page-sub">Los alumnos divididos por estatus: Activo, Inactivo, Licencia y Graduado. Toca un alumno para ver sus materias y crear su carnet.</p>' + adminEstatus();
+}
+function bindAlumnosEstatus(){
+  document.querySelectorAll("[data-student-detail]").forEach(function(b){ b.addEventListener("click", function(){ ui.statusStudent = b.getAttribute("data-student-detail") || null; render(); window.scrollTo(0,0); }); });
+  document.querySelectorAll("[data-carnet-open]").forEach(function(b){ b.addEventListener("click", function(){ openCarnetModal(b.getAttribute("data-carnet-open")); }); });
+  document.querySelectorAll("[data-dl-word]").forEach(function(b){ b.addEventListener("click", function(){ downloadCarnetWord(b.getAttribute("data-dl-word")); }); });
+  document.querySelectorAll("[data-dl-xls]").forEach(function(b){ b.addEventListener("click", function(){ exportCarnet(b.getAttribute("data-dl-xls")); }); });
+}
+function adminMaterias(){
+  var editing = ui.editType==="subject" ? subjectById(ui.editId) : null;
+  var years = ["1° año","2° año","3° año","4° año"];
+  var cats = ["Biblia","Teología","Historia","Ministerio","Lenguas bíblicas","General"];
+  var yearOpts = years.map(function(y){return '<option value="'+y+'"'+(editing&&editing.year===y?" selected":"")+">"+y+"</option>";}).join("");
+  var catOpts = cats.map(function(ct){return '<option value="'+ct+'"'+(editing&&editing.category===ct?" selected":"")+">"+ct+"</option>";}).join("");
+  var list = db.subjects.map(function(s){
+    var n = db.classes.filter(function(c){return c.subjectId===s.id;}).length;
+    return '<div class="list-row"><div class="grow"><b>'+esc(s.name)+'</b> <span class="badge gray">'+esc(s.code)+'</span> <span class="badge info">'+esc(s.year||"—")+'</span> <span class="badge goldb">'+esc(s.category||"General")+'</span><div class="muted">'+n+' clase(s)</div></div>'+
+      '<button class="btn small ghost" data-edit-subject="'+s.id+'">Editar</button><button class="btn small danger" data-del-subject="'+s.id+'">Borrar</button></div>';
+  }).join("");
+  return '<div class="card"><h3>'+(editing?"Editar materia":"Nueva materia")+'</h3>'+
+    '<div class="row2"><div class="field"><label>Nombre de la materia</label><input id="subName" value="'+esc(editing?editing.name:"")+'" placeholder="Ej. Teología Pastoral" /></div>'+
+    '<div class="field"><label>Clave</label><input id="subCode" value="'+esc(editing?editing.code:"")+'" placeholder="Ej. TEO-401" /></div></div>'+
+    '<div class="row2"><div class="field"><label>¿De qué año es?</label><select id="subYear">'+yearOpts+'</select></div>'+
+    '<div class="field"><label>Categoría</label><select id="subCategory">'+catOpts+'</select></div></div>'+
+    '<div class="actions"><button class="btn gold" id="subSave">'+(editing?"Guardar cambios":"Agregar materia")+"</button>"+
+    (editing?'<button class="btn ghost" id="subCancel">Cancelar</button>':"")+"</div></div>"+
+    '<div class="card"><h3>Materias registradas</h3>'+(list||'<p class="muted">Sin materias.</p>')+"</div>";
+}
+var ROLE_PREFIX = {alumno:"al", maestro:"ma", admin:"ad", super:"sa"};
+function adminPeople(role){
+  var editing = ui.editType==="user" ? userById(ui.editId) : null;
+  var people = db.users.filter(function(u){return u.role===role;});
+  var prefix = ROLE_PREFIX[role];
+  var list = people.map(function(p){
+    var n = role==="maestro" ? db.classes.filter(function(c){return c.teacherId===p.id;}).length+" clase(s)"
+                             : db.classes.filter(function(c){return c.studentIds.indexOf(p.id)>=0;}).length+" clase(s)";
+    var detail = "Usuario: <b>"+esc(p.username)+"</b> · Contraseña: <b>"+(p.password ? esc(p.password) : "sin crear (primer ingreso)")+"</b> · "+n;
+    if(p.email) detail += '<br>Correo: '+esc(p.email);
+    var tels = [p.phone1,p.phone2].filter(Boolean).join(" · ");
+    if(tels) detail += "<br>Tel: "+esc(tels);
+    if(role==="alumno"){
+      detail += "<br>"+studentStatusBadge(p.status||"Activo")+" Iglesia: "+esc(p.church||"—")+" · Ingreso: "+fmtDate(p.entryDate);
+    }
+    return '<div class="list-row"><div class="avatar" style="width:2.1rem;height:2.1rem;font-size:.8rem">'+initials(p.name)+'</div><div class="grow"><b>'+esc(p.name)+'</b><div class="muted">'+detail+'</div></div>'+
+      '<button class="btn small ghost" data-edit-user="'+p.id+'">Editar</button><button class="btn small danger" data-del-user="'+p.id+'">Borrar</button></div>';
+  }).join("");
+  var extra = '<div class="row2"><div class="field"><label>Correo electrónico</label><input id="pEmail" type="email" value="'+esc(editing?editing.email||"":"")+'" placeholder="nombre@correo.com" /></div>'+
+    '<div class="field"><label>Teléfono 1</label><input id="pPhone1" value="'+esc(editing?editing.phone1||"":"")+'" placeholder="Ej. 962 000 0000" /></div></div>'+
+    '<div class="row2"><div class="field"><label>Teléfono 2</label><input id="pPhone2" value="'+esc(editing?editing.phone2||"":"")+'" placeholder="Opcional" /></div>';
+  if(role==="alumno"){
+    var sts = ["Activo","Inactivo","Licencia","Graduado"];
+    extra += '<div class="field"><label>Iglesia</label><input id="pChurch" value="'+esc(editing?editing.church||"":"")+'" placeholder="Ej. Iglesia del Nazareno Ignacio Zaragoza" /></div></div>'+
+      '<div class="row2"><div class="field"><label>Fecha de ingreso</label><input type="date" id="pEntry" value="'+esc(editing?editing.entryDate||todayISO():todayISO())+'" /></div>'+
+      '<div class="field"><label>Estatus</label><select id="pStatus">'+sts.map(function(s){return '<option value="'+s+'"'+(editing&&editing.status===s?" selected":"")+">"+s+"</option>";}).join("")+"</select></div></div>";
+  } else {
+    extra += '<div class="field"><label>&nbsp;</label><p class="hint" style="margin:0">El usuario lleva la clave del rol: <b>'+prefix+'</b> + apellido (ej. '+prefix+'herrera).</p></div></div>';
+  }
+  return '<div class="card"><h3>'+(editing?"Editar ":"Nuevo ")+(role==="maestro"?"maestro":"alumno")+'</h3>'+
+    '<div class="field"><label>Nombre completo</label><input id="pName" value="'+esc(editing?editing.name:"")+'" /></div>'+
+    '<div class="row2"><div class="field"><label>Usuario (clave de rol: '+prefix+' + apellido)</label><input id="pUser" value="'+esc(editing?editing.username:"")+'" placeholder="Ej. '+prefix+'herrera" /><p class="hint">'+(role==="alumno"?"al = alumno":"ma = maestro")+". Si no empieza con la clave, se agrega automáticamente.</p></div>"+
+    '<div class="field"><label>Contraseña</label><input id="pPass" value="'+esc(editing?editing.password:"")+'" /></div></div>'+
+    extra+
+    '<div class="actions"><button class="btn gold" id="pSave" data-role="'+role+'">'+(editing?"Guardar cambios":"Dar de alta")+"</button>"+
+    (editing?'<button class="btn ghost" id="pCancel">Cancelar</button>':"")+"</div></div>"+
+    '<div class="card"><h3>'+(role==="maestro"?"Maestros":"Alumnos")+" registrados</h3>"+(list||'<p class="muted">Sin registros.</p>')+"</div>";
+}
+function adminEstatus(){
+  var groups = ["Activo","Inactivo","Licencia","Graduado"];
+  var students = db.users.filter(function(u){return u.role==="alumno";});
+  var html = "";
+  var sel = ui.statusStudent ? userById(ui.statusStudent) : null;
+  if(sel){
+    var myClasses = db.classes.filter(function(c){return c.studentIds.indexOf(sel.id)>=0;});
+    var rows = myClasses.map(function(c){
+      var s=subjectById(c.subjectId), t=userById(c.teacherId), g=finalGrade(c.id,sel.id);
+      return "<tr><td><b>"+esc(s?s.name:"")+"</b><br><span class='muted small'>"+esc(c.name)+"</span></td><td>"+esc(t?t.name:"—")+"</td><td class='num'><b>"+(g==null?"—":g)+"</b></td></tr>";
+    }).join("");
+    html += '<div class="card"><button class="back-btn" data-student-detail="">← Volver a la lista por estatus</button>'+
+      '<h3 style="margin-top:.4rem">'+esc(sel.name)+'</h3>'+
+      '<p class="muted" style="margin-top:-.3rem">Usuario: <b>'+esc(sel.username)+'</b> · Contraseña: <b>'+(sel.password ? esc(sel.password) : "sin crear (primer ingreso)")+'</b> · '+studentStatusBadge(sel.status||"Activo")+'</p>'+
+      '<p class="muted">Correo: '+esc(sel.email||"—")+' · Tel: '+esc([sel.phone1,sel.phone2].filter(Boolean).join(" · ")||"—")+'<br>Iglesia: '+esc(sel.church||"—")+' · Fecha de ingreso: '+fmtDate(sel.entryDate)+'</p>'+
+      '<div class="table-scroll"><table><thead><tr><th>Materia</th><th>Maestro</th><th class="num">Calificación</th></tr></thead><tbody>'+
+      (rows || '<tr><td colspan="3" class="muted">El alumno no tiene materias asignadas.</td></tr>')+"</tbody></table></div>"+
+      '<div class="actions" style="margin-top:.8rem"><button class="btn gold" data-carnet-open="'+sel.id+'">Crear carnet</button>'+
+      '<button class="btn ghost" data-dl-word="'+sel.id+'">Descargar Word</button>'+
+      '<button class="btn ghost" data-dl-xls="'+sel.id+'">Descargar Excel</button></div></div>';
+  }
+  groups.forEach(function(g){
+    var inGroup = students.filter(function(s){return (s.status||"Activo")===g;});
+    var rowsHtml = inGroup.map(function(s){
+      var n = db.classes.filter(function(c){return c.studentIds.indexOf(s.id)>=0;}).length;
+      return '<div class="list-row"><div class="avatar" style="width:2.1rem;height:2.1rem;font-size:.8rem">'+initials(s.name)+'</div><div class="grow"><b>'+esc(s.name)+'</b><div class="muted">Usuario: '+esc(s.username)+" · "+n+' materia(s) · '+esc(s.church||"")+'</div></div><button class="btn small" data-student-detail="'+s.id+'">Ver materias</button></div>';
+    }).join("");
+    var plural = {"Activo":"Activos","Inactivo":"Inactivos","Licencia":"En licencia","Graduado":"Graduados"}[g];
+    html += '<div class="card"><h3>'+plural+' ('+inGroup.length+")</h3>"+(rowsHtml || '<p class="muted">Sin alumnos en este estatus.</p>')+"</div>";
+  });
+  return html;
+}
+function adminClases(){
+  var editing = ui.editType==="class" ? classById(ui.editId) : null;
+  var teachers = db.users.filter(function(u){return u.role==="maestro";});
+  var students = db.users.filter(function(u){return u.role==="alumno";});
+  var subjOpts = db.subjects.map(function(s){return '<option value="'+s.id+'"'+(editing&&editing.subjectId===s.id?" selected":"")+">"+esc(s.name)+" ("+esc(s.code)+")</option>";}).join("");
+  var teachOpts = teachers.map(function(t){return '<option value="'+t.id+'"'+(editing&&editing.teacherId===t.id?" selected":"")+">"+esc(t.name)+"</option>";}).join("");
+  var studChecks = students.map(function(st){
+    var chk = editing && editing.studentIds.indexOf(st.id)>=0 ? " checked" : "";
+    return '<label style="display:flex;gap:.55rem;align-items:center;padding:.5rem .25rem;min-height:2.5rem"><input type="checkbox" class="clsStudent" value="'+st.id+'"'+chk+' style="width:1.15rem;height:1.15rem" /> '+esc(st.name)+"</label>";
+  }).join("");
+  var list = db.classes.map(function(c){
+    var s=subjectById(c.subjectId), t=userById(c.teacherId);
+    return '<div class="list-row"><div class="grow"><b>'+esc(s?s.name:"")+'</b> · '+esc(c.name)+" "+statusBadge(c.status)+
+      '<div class="muted">Maestro: '+esc(t?t.name:"—")+" · "+c.studentIds.length+" alumnos · "+fmtDate(c.startDate)+" — "+fmtDate(c.endDate)+'</div></div>'+
+      '<button class="btn small" data-open-class="'+c.id+'">Abrir</button><button class="btn small ghost" data-edit-class="'+c.id+'">Editar</button><button class="btn small danger" data-del-class="'+c.id+'">Borrar</button></div>';
+  }).join("");
+  return '<div class="card"><h3>'+(editing?"Editar clase":"Nueva clase")+'</h3>'+
+    '<div class="row2"><div class="field"><label>Materia</label><select id="clsSubject">'+subjOpts+'</select></div>'+
+    '<div class="field"><label>Maestro asignado</label><select id="clsTeacher">'+teachOpts+"</select></div></div>"+
+    '<div class="row2"><div class="field"><label>Grupo / nombre de la clase</label><input id="clsName" value="'+esc(editing?editing.name:"")+'" placeholder="Ej. Licenciatura · Grupo A" /></div>'+
+    '<div class="field"><label>Estado</label><select id="clsStatus"><option value="activa"'+(editing&&editing.status==="activa"?" selected":"")+'>Activa</option><option value="finalizada"'+(editing&&editing.status==="finalizada"?" selected":"")+">Finalizada</option></select></div></div>"+
+    '<div class="row2"><div class="field"><label>Fecha de inicio</label><input type="date" id="clsStart" value="'+esc(editing?editing.startDate:todayISO())+'" /></div>'+
+    '<div class="field"><label>Fecha final</label><input type="date" id="clsEnd" value="'+esc(editing?editing.endDate:todayISO())+'" /></div></div>'+
+    '<div class="field"><label>Alumnos asignados a la clase</label><div style="border:1px solid var(--line);border-radius:10px;padding:.25rem .6rem">'+(studChecks||'<p class="muted">Primero da de alta alumnos.</p>')+"</div></div>"+
+    '<div class="actions"><button class="btn gold" id="clsSave">'+(editing?"Guardar cambios":"Crear clase")+"</button>"+
+    (editing?'<button class="btn ghost" id="clsCancel">Cancelar</button>':"")+"</div></div>"+
+    '<div class="card"><h3>Clases registradas</h3>'+(list||'<p class="muted">Sin clases.</p>')+"</div>";
+}
+function bindAdministrar(){
+  document.querySelectorAll("[data-atab]").forEach(function(b){ b.addEventListener("click", function(){ ui.adminTab=b.getAttribute("data-atab"); ui.editType=null; render(); }); });
+  var subSave = document.getElementById("subSave");
+  if(subSave) subSave.addEventListener("click", function(){
+    var name=document.getElementById("subName").value.trim(), code=document.getElementById("subCode").value.trim();
+    var year=document.getElementById("subYear").value, category=document.getElementById("subCategory").value;
+    if(!name||!code){ toast("Escribe el nombre y la clave de la materia."); return; }
+    if(ui.editType==="subject"){ var s=subjectById(ui.editId); s.name=name; s.code=code; s.year=year; s.category=category; toast("Materia actualizada."); }
+    else { db.subjects.push({id:uid("s"),name:name,code:code,year:year,category:category}); toast("Materia agregada."); }
+    ui.editType=null; saveDB(); render();
+  });
+  var subCancel=document.getElementById("subCancel"); if(subCancel) subCancel.addEventListener("click", function(){ ui.editType=null; render(); });
+  document.querySelectorAll("[data-edit-subject]").forEach(function(b){ b.addEventListener("click", function(){ ui.editType="subject"; ui.editId=b.getAttribute("data-edit-subject"); render(); window.scrollTo(0,0); }); });
+  document.querySelectorAll("[data-del-subject]").forEach(function(b){ b.addEventListener("click", function(){
+    var id=b.getAttribute("data-del-subject");
+    if(db.classes.some(function(c){return c.subjectId===id;})){ toast("No se puede borrar: la materia tiene clases registradas."); return; }
+    db.subjects = db.subjects.filter(function(s){return s.id!==id;}); saveDB(); render(); toast("Materia borrada.");
+  }); });
+  var pSave=document.getElementById("pSave");
+  if(pSave) pSave.addEventListener("click", function(){
+    var role=pSave.getAttribute("data-role");
+    var name=document.getElementById("pName").value.trim(), usr=document.getElementById("pUser").value.trim(), pw=document.getElementById("pPass").value.trim();
+    if(!name||!usr){ toast("Completa el nombre y el usuario. La contraseña puede quedar vacía: el usuario la crea en su primer ingreso."); return; }
+    var prefix = ROLE_PREFIX[role] || "";
+    var prefixed = false;
+    if(prefix && usr.toLowerCase().indexOf(prefix)!==0){ usr = prefix + usr.replace(/^(al|ma|ad|sa)/i,""); prefixed = true; }
+    if(db.users.some(function(u){return u.username.toLowerCase()===usr.toLowerCase() && u.id!==ui.editId;})){ toast("Ese usuario ya existe."); return; }
+    var extra = { email:document.getElementById("pEmail").value.trim(), phone1:document.getElementById("pPhone1").value.trim(), phone2:document.getElementById("pPhone2").value.trim() };
+    if(role==="alumno"){
+      extra.church = document.getElementById("pChurch").value.trim();
+      extra.entryDate = document.getElementById("pEntry").value;
+      extra.status = document.getElementById("pStatus").value;
+    }
+    if(ui.editType==="user"){ var p=userById(ui.editId); p.name=name; p.username=usr; p.password=pw; Object.assign(p, extra); toast("Datos actualizados."); }
+    else { var nu = {id:uid("u"),username:usr,password:pw,name:name,role:role}; Object.assign(nu, extra); db.users.push(nu); toast("Alta registrada."); }
+    if(prefixed) setTimeout(function(){ toast("El usuario quedó como "+usr+" (clave de rol "+prefix+")."); }, 600);
+    ui.editType=null; saveDB(); render();
+  });
+  var pCancel=document.getElementById("pCancel"); if(pCancel) pCancel.addEventListener("click", function(){ ui.editType=null; render(); });
+  document.querySelectorAll("[data-edit-user]").forEach(function(b){ b.addEventListener("click", function(){ ui.editType="user"; ui.editId=b.getAttribute("data-edit-user"); render(); window.scrollTo(0,0); }); });
+  document.querySelectorAll("[data-del-user]").forEach(function(b){ b.addEventListener("click", function(){
+    var id=b.getAttribute("data-del-user");
+    db.users=db.users.filter(function(u){return u.id!==id;});
+    db.classes.forEach(function(c){ c.studentIds=c.studentIds.filter(function(s){return s!==id;}); });
+    saveDB(); render(); toast("Usuario borrado.");
+  }); });
+  var clsSave=document.getElementById("clsSave");
+  if(clsSave) clsSave.addEventListener("click", function(){
+    var students = Array.prototype.map.call(document.querySelectorAll(".clsStudent:checked"), function(x){return x.value;});
+    var data = { subjectId:document.getElementById("clsSubject").value, teacherId:document.getElementById("clsTeacher").value,
+      name:document.getElementById("clsName").value.trim()||"Grupo único", status:document.getElementById("clsStatus").value,
+      startDate:document.getElementById("clsStart").value, endDate:document.getElementById("clsEnd").value, studentIds:students };
+    if(ui.editType==="class"){ var c=classById(ui.editId); Object.assign(c,data); toast("Clase actualizada."); }
+    else { data.id=uid("c"); db.classes.push(data); toast("Clase creada y asignada."); }
+    ui.editType=null; saveDB(); render();
+  });
+  var clsCancel=document.getElementById("clsCancel"); if(clsCancel) clsCancel.addEventListener("click", function(){ ui.editType=null; render(); });
+  document.querySelectorAll("[data-edit-class]").forEach(function(b){ b.addEventListener("click", function(){ ui.editType="class"; ui.editId=b.getAttribute("data-edit-class"); render(); window.scrollTo(0,0); }); });
+  document.querySelectorAll("[data-del-class]").forEach(function(b){ b.addEventListener("click", function(){
+    var id=b.getAttribute("data-del-class");
+    db.classes=db.classes.filter(function(c){return c.id!==id;});
+    db.units=db.units.filter(function(u){return u.classId!==id;});
+    db.assignments=db.assignments.filter(function(a){return a.classId!==id;});
+    db.attendance=db.attendance.filter(function(a){return a.classId!==id;});
+    saveDB(); render(); toast("Clase borrada.");
+  }); });
+}
+function viewClasesAdmin(){
+  var cards = db.classes.map(function(c){ return classCard(c,true); }).join("");
+  return '<h1 class="page-title">Clases</h1><p class="page-sub">Toca una clase para ver sus unidades, tareas, calificaciones y asistencia.</p>'+
+    (cards ? '<div class="grid">'+cards+"</div>" : '<div class="empty">Sin clases registradas.</div>');
+}
+function bindClasesAdmin(){}
+
+/* ---------------- Carnet (super administrador) ---------------- */
+function viewCarnet(){
+  var students = db.users.filter(function(u){return u.role==="alumno";});
+  var sel = ui.carnetStudent || (students[0] && students[0].id);
+  var html = '<h1 class="page-title">Carnet de calificaciones</h1><p class="page-sub">Elige un alumno para generar su carnet con todas sus clases y calificaciones.</p>'+
+    '<div class="card"><div class="field" style="margin-bottom:0"><label>Alumno</label><select id="carnetSel">'+
+    students.map(function(s){return '<option value="'+s.id+'"'+(s.id===sel?" selected":"")+">"+esc(s.name)+"</option>";}).join("")+"</select></div></div>";
+  if(sel){
+    var st = userById(sel);
+    var myClasses = db.classes.filter(function(c){return c.studentIds.indexOf(sel)>=0;});
+    var rows = myClasses.map(function(c){
+      var s=subjectById(c.subjectId), t=userById(c.teacherId), g=finalGrade(c.id,sel);
+      return "<tr><td><b>"+esc(s?s.name:"")+"</b><br><span class='muted small'>"+esc(c.name)+"</span></td><td>"+esc(t?t.name:"—")+"</td><td class='num'><b>"+(g==null?"—":g)+"</b></td></tr>";
+    }).join("");
+    var graded = myClasses.map(function(c){return finalGrade(c.id,sel);}).filter(function(g){return g!=null;});
+    var avg = graded.length ? Math.round(graded.reduce(function(a,b){return a+b;},0)/graded.length) : null;
+    html += '<div class="card" id="carnetCard"><div style="text-align:center;border-bottom:2px solid var(--gold);padding-bottom:.7rem;margin-bottom:.8rem">'+
+      '<div class="crest" style="width:3.2rem;height:3.2rem;margin-bottom:.4rem" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M7 8h10M5 21h14"/><path d="M12 3c-2 0-3-1.2-3-1.2M12 3c2 0 3-1.2 3-1.2"/></svg></div>'+
+      '<div style="font-family:Sora,sans-serif;font-weight:800;font-size:1.25rem">Nazapps</div>'+
+      '<div class="muted">Iglesia del Nazareno en México<br><strong>Seminario A.R. · Campus Tapachula</strong></div></div>'+
+      '<h3>Carnet de calificaciones</h3>'+
+      '<p class="muted" style="margin-top:-.3rem">Alumno: <b style="color:var(--ink)">'+esc(st.name)+'</b> · Usuario: '+esc(st.username)+' · Estatus: '+(st.status||"Activo")+' · Iglesia: '+esc(st.church||"—")+'</p>'+
+      '<div class="table-scroll"><table><thead><tr><th>Materia</th><th>Maestro</th><th class="num">Calificación</th></tr></thead><tbody>'+
+      (rows || '<tr><td colspan="3" class="muted">El alumno no tiene clases asignadas.</td></tr>')+"</tbody></table></div>"+
+      '<p style="margin-top:.8rem">Promedio general: <span class="grade-big">'+(avg==null?"—":avg)+"</span></p>"+
+      '<div class="actions no-print"><button class="btn gold" id="carnetWord">Descargar Word</button><button class="btn ghost" id="carnetXls">Descargar Excel</button></div></div>';
+  }
+  return html;
+}
+function bindCarnet(){
+  var selEl = document.getElementById("carnetSel");
+  if(selEl) selEl.addEventListener("change", function(){ ui.carnetStudent = selEl.value; render(); });
+  var sid = function(){ return ui.carnetStudent || (selEl && selEl.value); };
+  var xls = document.getElementById("carnetXls");
+  if(xls) xls.addEventListener("click", function(){ exportCarnet(sid()); });
+  var w = document.getElementById("carnetWord");
+  if(w) w.addEventListener("click", function(){ downloadCarnetWord(sid()); });
+}
+function carnetData(studentId){
+  var st = userById(studentId); if(!st) return null;
+  var myClasses = db.classes.filter(function(c){return c.studentIds.indexOf(studentId)>=0;});
+  var rows = myClasses.map(function(c){
+    var s=subjectById(c.subjectId), t=userById(c.teacherId), g=finalGrade(c.id,studentId);
+    return {subject:s?s.name:"", className:c.name, code:s?s.code:"", teacher:t?t.name:"", grade:g};
+  });
+  var graded = rows.map(function(r){return r.grade;}).filter(function(g){return g!=null;});
+  var avg = graded.length ? Math.round(graded.reduce(function(a,b){return a+b;},0)/graded.length) : null;
+  return {student:st, rows:rows, avg:avg};
+}
+function downloadBlob(filename, blob){
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = filename;
+  document.body.appendChild(a); a.click();
+  setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 400);
+}
+function downloadCarnetWord(studentId){
+  var d = carnetData(studentId); if(!d) return;
+  var st = d.student;
+  var rows = d.rows.map(function(r){
+    return "<tr><td>"+esc(r.subject)+"</td><td>"+esc(r.className)+"</td><td>"+esc(r.teacher)+"</td><td><b>"+(r.grade==null?"—":r.grade)+"</b></td></tr>";
+  }).join("");
+  var html = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>Carnet</title></head><body>'+
+    '<div style="text-align:center;border-bottom:3px solid #0d9488;padding-bottom:10px"><h1 style="margin:0;font-family:Arial">Nazapps</h1>'+
+    '<p style="margin:2px 0">Iglesia del Nazareno en México<br><b>Seminario A.R. · Campus Tapachula</b></p></div>'+
+    '<h2 style="font-family:Arial">Carnet de calificaciones</h2>'+
+    '<p>Alumno: <b>'+esc(st.name)+'</b><br>Usuario: '+esc(st.username)+' · Estatus: '+esc(st.status||"Activo")+'<br>Iglesia: '+esc(st.church||"—")+' · Fecha de ingreso: '+fmtDate(st.entryDate)+'</p>'+
+    "<table border='1' cellspacing='0' cellpadding='6' style='border-collapse:collapse;font-family:Arial;font-size:11pt'><tr><th>Materia</th><th>Clase</th><th>Maestro</th><th>Calificación</th></tr>"+rows+"</table>"+
+    '<p style="font-family:Arial">Promedio general: <b>'+(d.avg==null?"—":d.avg)+"</b></p>"+
+    '<p style="font-family:Arial;font-size:9pt;color:#666">Documento generado por Nazapps · Seminario A.R. Campus Tapachula</p></body></html>';
+  downloadBlob("Carnet_"+st.name.replace(/\s+/g,"_")+".doc", new Blob(["\ufeff"+html], {type:"application/msword"}));
+  toast("Carnet descargado en formato Word.");
+}
+function openCarnetModal(studentId){
+  var d = carnetData(studentId); if(!d) return;
+  var st = d.student;
+  var rows = d.rows.map(function(r){
+    return "<tr><td><b>"+esc(r.subject)+"</b><br><span class='muted small'>"+esc(r.className)+"</span></td><td>"+esc(r.teacher)+"</td><td class='num'><b>"+(r.grade==null?"—":r.grade)+"</b></td></tr>";
+  }).join("");
+  openModal('<div style="text-align:center;border-bottom:2px solid var(--gold);padding-bottom:.6rem;margin-bottom:.7rem">'+
+    '<div style="font-family:Sora,sans-serif;font-weight:800;font-size:1.2rem">Nazapps</div>'+
+    '<div class="muted small">Iglesia del Nazareno en México<br><strong>Seminario A.R. · Campus Tapachula</strong></div></div>'+
+    '<h2 style="text-align:left">Carnet de calificaciones</h2>'+
+    '<p class="muted" style="margin-top:-.6rem">Alumno: <b style="color:var(--ink)">'+esc(st.name)+'</b> · Estatus: '+esc(st.status||"Activo")+' · Iglesia: '+esc(st.church||"—")+'</p>'+
+    '<div class="table-scroll"><table><thead><tr><th>Materia</th><th>Maestro</th><th class="num">Calificación</th></tr></thead><tbody>'+
+    (rows || '<tr><td colspan="3" class="muted">El alumno no tiene materias asignadas.</td></tr>')+"</tbody></table></div>"+
+    '<p style="margin-top:.7rem">Promedio general: <span class="grade-big">'+(d.avg==null?"—":d.avg)+"</span></p>"+
+    '<div class="actions modal-actions"><button class="btn gold" id="cmWord">Word</button><button class="btn ghost" id="cmXls">Excel</button><button class="btn ghost" onclick="closeModal()">Cerrar</button></div>');
+  document.getElementById("cmWord").addEventListener("click", function(){ downloadCarnetWord(studentId); });
+  document.getElementById("cmXls").addEventListener("click", function(){ exportCarnet(studentId); });
+}
+
+/* ---------------- Exportar a Excel (.xls) ---------------- */
+function downloadXLS(filename, tableHtml, titleRows){
+  var head = '<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8"></head><body>'+
+    (titleRows||"") + tableHtml + "</body></html>";
+  var blob = new Blob(["\ufeff"+head], {type:"application/vnd.ms-excel"});
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = filename;
+  document.body.appendChild(a); a.click();
+  setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 400);
+}
+function exportCarnet(studentId){
+  var st = userById(studentId); if(!st) return;
+  var myClasses = db.classes.filter(function(c){return c.studentIds.indexOf(studentId)>=0;});
+  var rows = myClasses.map(function(c){
+    var s=subjectById(c.subjectId), t=userById(c.teacherId), g=finalGrade(c.id,studentId);
+    return "<tr><td>"+esc(s?s.name:"")+"</td><td>"+esc(c.name)+"</td><td>"+esc(t?t.name:"")+"</td><td>"+(g==null?"—":g)+"</td></tr>";
+  }).join("");
+  var title = "<h3>Iglesia del Nazareno en México — Seminario A.R. Campus Tapachula</h3><p><b>Carnet de calificaciones</b></p><p>Alumno: <b>"+esc(st.name)+"</b></p>";
+  downloadXLS("Carnet_"+st.name.replace(/\s+/g,"_")+".xls",
+    "<table border='1'><tr><th>Materia</th><th>Clase</th><th>Maestro</th><th>Calificación</th></tr>"+rows+"</table>", title);
+  toast("Carnet descargado en formato Excel.");
+}
+function exportConstancia(classId){
+  var c = classById(classId); if(!c) return;
+  var s = subjectById(c.subjectId), t = userById(c.teacherId);
+  var sessions = db.attendance.filter(function(a){return a.classId===classId;}).sort(function(a,b){return a.date<b.date?-1:1;}).slice(0,8);
+  var tasks = assignmentsOf(classId,true).filter(function(a){return a.type==="tarea" && a.points>0;}).slice(0,6);
+  var head = "<tr><th>Alumno</th>";
+  for(var i=0;i<8;i++) head += "<th>Asist. "+(i+1)+(sessions[i]?"<br>"+fmtDate(sessions[i].date):"")+"</th>";
+  tasks.forEach(function(a,i){ head += "<th>Tarea "+(i+1)+"<br>"+esc(a.title)+"</th>"; });
+  for(var j=tasks.length;j<6;j++) head += "<th>Tarea "+(j+1)+"</th>";
+  head += "<th>Faltas</th><th>Calificación final</th></tr>";
+  var rows = c.studentIds.map(function(sid){
+    var st = userById(sid); var row = "<tr><td>"+esc(st?st.name:"")+"</td>";
+    for(var i=0;i<8;i++){ var rec = sessions[i] ? sessions[i].records[sid] : null; row += "<td>"+(rec==="presente"?"P":rec==="ausente"?"F":"—")+"</td>"; }
+    tasks.forEach(function(a){ var sub=submissionOf(a.id,sid); row += "<td>"+(sub&&sub.status==="calificada"&&sub.grade!=null?sub.grade:"—")+"</td>"; });
+    for(var j=tasks.length;j<6;j++) row += "<td>—</td>";
+    var faltas = absencesOf(classId, sid);
+    var g = finalGrade(classId,sid);
+    row += "<td>"+faltas+"</td><td><b>"+(faltas>=2 ? "Reprobado por faltas" : (g==null?"—":g))+"</b></td></tr>";
+    return row;
+  }).join("");
+  var title = "<h3>Iglesia del Nazareno en México — Seminario A.R. Campus Tapachula</h3>"+
+    "<p><b>Constancia de calificaciones</b></p>"+
+    "<p>Clase: <b>"+esc(c.name)+"</b> &nbsp; Materia: <b>"+esc(s?s.name:"")+"</b> &nbsp; Maestro: <b>"+esc(t?t.name:"")+"</b></p>"+
+    "<p>Fecha de inicio: <b>"+fmtDate(c.startDate)+"</b> &nbsp; Fecha final: <b>"+fmtDate(c.endDate)+"</b></p>"+
+    "<p>Asistencia: P = presente, F = falta (ausente). Con 2 faltas el alumno reprueba la clase.</p>";
+  downloadXLS("Constancia_"+(s?s.name.replace(/\s+/g,"_"):"clase")+".xls", "<table border='1'>"+head+rows+"</table>", title);
+  toast("Constancia descargada en formato Excel.");
+}
+/* ---------------- Detalle de clase ---------------- */
+function viewClase(){
+  var c = classById(ui.classId);
+  if(!c) return '<div class="empty">Esta clase ya no existe.</div>';
+  var u = me();
+  var s = subjectById(c.subjectId), t = userById(c.teacherId);
+  var isTeacherSide = (u.role==="maestro" && c.teacherId===u.id) || u.role==="admin" || u.role==="super";
+  var isStudent = u.role==="alumno";
+  var tabs = [["unidades", isStudent?"Unidades y tareas":"Unidades"]];
+  if(isTeacherSide) tabs.push(["calificaciones","Calificaciones"]);
+  if(isStudent) tabs.push(["misentregas","Mis entregas"]);
+  tabs.push(["foro","Foro"]);
+  tabs.push(["asistencia","Asistencia"]);
+  var html = '<button class="back-btn" id="backBtn">← Volver</button>'+
+    '<h1 class="page-title">'+esc(s?s.name:"Materia")+'</h1>'+
+    '<p class="page-sub">'+esc(c.name)+" · Maestro: "+esc(t?t.name:"—")+" · "+fmtDate(c.startDate)+" — "+fmtDate(c.endDate)+" · "+statusBadge(c.status)+"</p>"+
+    '<div class="tabs">'+tabs.map(function(tb){return '<button type="button" data-ctab="'+tb[0]+'" class="'+(ui.classTab===tb[0]?"active":"")+'">'+tb[1]+"</button>";}).join("");
+  if(isTeacherSide) html += '<button type="button" id="exportBtn" style="margin-left:auto">Constancia Excel</button>';
+  html += "</div>";
+  var classRooms = currentSalas().filter(function(r){ return r.claseId === c.id; });
+  if(classRooms.length){
+    html += '<div class="card" style="border-color:var(--gold)"><b>Clase virtual en vivo de esta materia:</b> '+classRooms.map(function(r){
+      return '<span style="display:inline-block;margin:.25rem .3rem 0 0"><button class="btn small gold" data-join-room="'+esc(r.id)+'">Unirse: '+esc(r.titulo)+"</button></span>";
+    }).join("")+"</div>";
+  }
+  if(ui.classTab==="unidades") html += tabUnidades(c, isTeacherSide, isStudent);
+  if(ui.classTab==="foro") html += tabForo(c, isTeacherSide, isStudent);
+  if(ui.classTab==="calificaciones") html += tabCalificaciones(c);
+  if(ui.classTab==="misentregas") html += tabMisEntregas(c);
+  if(ui.classTab==="asistencia") html += tabAsistencia(c, isTeacherSide, isStudent);
+  return html;
+}
+function assignmentRow(a, c, isTeacherSide, isStudent){
+  var u = me();
+  var unit = unitById(a.unitId);
+  var html = '<div class="list-row"><div class="grow"><b>'+esc(a.title)+"</b> "+
+    '<span class="badge '+(a.type==="tarea"?"info":a.type==="material"?"goldb":"gray")+'">'+a.type+"</span> "+statusBadge(a.status)+
+    (a.desc?'<div class="muted">'+esc(a.desc)+"</div>":"")+
+    '<div class="muted small">'+(a.type==="material" ? "Material de apoyo o referencia para la clase" : a.type==="pregunta" ? "Pregunta · Participación en el foro: "+a.points+" pts" : "Valor: "+a.points+" pts · Entrega: "+fmtDateTime(a.due))+"</div>"+
+    (a.attachment?'<div style="margin-top:.35rem">'+attachBadge(a.attachment)+' <button class="btn small ghost" data-view-att="'+a.id+'">Ver</button></div>':"");
+  if(a.type==="pregunta") html += '<div class="muted small" style="margin-top:.4rem">El foro de esta pregunta está en la sección <b>Foro</b> de la clase, indicado con su unidad y su pregunta.</div>';
+  if(isStudent && a.type==="tarea"){
+    var sub = submissionOf(a.id, u.id);
+    if(!sub) html += '<div style="margin-top:.4rem"><span class="badge warn">Pendiente</span></div><div class="actions"><button class="btn small gold" data-submit-for="'+a.id+'">Entregar tarea</button></div>';
+    else if(sub.status==="entregada") html += '<div style="margin-top:.4rem"><span class="badge info">Entregada el '+fmtDate(sub.date)+' · En revisión</span></div>'+chatHtml(sub);
+    else if(sub.status==="rechazada") html += '<div style="margin-top:.4rem"><span class="badge bad">Rechazada</span>'+(sub.comment?' <span class="muted">“'+esc(sub.comment)+'”</span>':"")+'</div><div class="actions"><button class="btn small gold" data-submit-for="'+a.id+'">Corregir y entregar</button></div>'+chatHtml(sub);
+    else if(sub.status==="calificada") html += '<div style="margin-top:.4rem"><span class="badge ok">Calificada: '+sub.grade+" / "+a.points+"</span>"+(sub.comment?' <span class="muted">“'+esc(sub.comment)+'”</span>':"")+"</div>"+chatHtml(sub);
+  }
+  if(isTeacherSide){
+    var count = db.submissions.filter(function(x){return x.assignmentId===a.id;}).length;
+    html += '<div class="actions">';
+    if(a.status==="borrador") html += '<button class="btn small gold" data-publish="'+a.id+'">Publicar</button>';
+    html += '<span class="muted small" style="align-self:center">'+count+' entrega(s)</span>';
+    html += '<button class="btn small ghost" data-del-assignment="'+a.id+'">Borrar</button></div>';
+  }
+  html += "</div></div>";
+  return html;
+}
+function tabUnidades(c, isTeacherSide, isStudent){
+  var units = unitsOf(c.id);
+  var html = "";
+  if(isTeacherSide){
+    html += '<div class="card"><h3>Nueva unidad</h3><div style="display:flex;gap:.5rem;flex-wrap:wrap"><input id="newUnitTitle" placeholder="Ej. Unidad 3 · El fruto del Espíritu" style="flex:1;min-width:12rem;padding:.55rem .65rem;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit" /><button class="btn gold" id="addUnitBtn">Crear unidad</button></div></div>';
+  }
+  if(!units.length) html += '<div class="empty">Esta clase aún no tiene unidades. '+(isTeacherSide?"Crea la primera con el formulario de arriba.":"")+"</div>";
+  units.forEach(function(un){
+    var items = db.assignments.filter(function(a){return a.unitId===un.id;});
+    if(isStudent) items = items.filter(function(a){return a.status==="publicada";});
+    if(isStudent){
+      var sBody = items.length ? items.map(function(a){return assignmentRow(a,c,isTeacherSide,isStudent);}).join("") : '<p class="muted">Sin contenido en esta unidad todavía.</p>';
+      html += foldHtml("unit_"+un.id, "<span>"+esc(un.title)+'</span> <span class="badge info">'+items.length+" elemento(s)</span>", sBody, false);
+      return;
+    }
+    var unitBtns = isTeacherSide ? '<span style="display:flex;gap:.4rem;flex:none"><button class="btn small ghost" data-edit-unit="'+un.id+'">Editar</button><button class="btn small danger" data-del-unit="'+un.id+'">Borrar</button></span>' : "";
+    html += '<div class="card"><div style="display:flex;gap:.6rem;align-items:flex-start"><h3 style="flex:1;margin-top:0">'+esc(un.title)+"</h3>"+unitBtns+"</div>"+
+      (items.length ? items.map(function(a){return assignmentRow(a,c,isTeacherSide,isStudent);}).join("") : '<p class="muted">Sin contenido en esta unidad todavía.</p>')+"</div>";
+  });
+  return html;
+}
+function tabForo(c, isTeacherSide, isStudent){
+  var units = unitsOf(c.id);
+  var html = '<div class="card"><h3>Foro de participación</h3><p class="muted small">Cada foro pertenece a una pregunta: aquí se indica de qué unidad y de qué pregunta es. Toca una pregunta para expandir su foro, participar y comentar las participaciones de los demás.</p>';
+  var any = false;
+  units.forEach(function(un){
+    var qs = db.assignments.filter(function(a){return a.unitId===un.id && a.type==="pregunta";});
+    if(!isTeacherSide) qs = qs.filter(function(a){return a.status==="publicada";});
+    qs.forEach(function(a){
+      any = true;
+      var title = "<span>"+esc(un.title)+"</span> · <span>"+esc(a.title)+'</span> <span class="badge gray">pregunta</span> <span class="badge goldb">'+a.points+' pts por participación</span> '+statusBadge(a.status);
+      var body = (a.desc?'<p class="muted">'+esc(a.desc)+"</p>":"") +
+        (a.status==="publicada" ? forumHtml(a) : '<p class="muted">Esta pregunta está en borrador: publícala desde la pestaña de unidades para abrir su foro.</p>');
+      html += foldHtml("foro_"+a.id, title, body, false);
+    });
+  });
+  if(!any) html += '<p class="muted">Todavía no hay preguntas con foro en esta clase.</p>';
+  html += "</div>";
+  return html;
+}
+function gradingItem(sub, showTask){
+  var a = assignmentById(sub.assignmentId); if(!a) return "";
+  var st = userById(sub.studentId); var c = classById(a.classId); var s = c?subjectById(c.subjectId):null;
+  return '<div class="list-row"><div class="grow"><b>'+esc(st?st.name:"Alumno")+'</b>'+(showTask?" — "+esc(a.title):"")+
+    '<div class="muted small">'+(showTask?esc(s?s.name:"")+" · ":"")+"Entregada el "+fmtDate(sub.date)+" · Valor: "+a.points+" pts · "+statusBadge(sub.status)+(sub.grade!=null?" · Nota: <b>"+sub.grade+"</b>":"")+"</div>"+
+    (sub.attachment?'<div style="margin-top:.35rem">'+attachBadge(sub.attachment)+' <button class="btn small ghost" data-view-sub-att="'+sub.id+'">Ver documento</button></div>':"")+
+    '<div style="display:flex;gap:.5rem;align-items:flex-end;flex-wrap:wrap;margin-top:.6rem"><div class="field" style="margin:0;max-width:10rem"><label>Calificación (0–'+a.points+')</label><input type="number" min="0" max="'+a.points+'" id="grade_'+sub.id+'" value="'+(sub.grade!=null?sub.grade:"")+'" /></div>'+
+    '<button class="btn small gold" data-grade="'+sub.id+'">Calificar</button>'+
+    '<button class="btn small danger" data-reject="'+sub.id+'">Rechazar</button></div>'+
+    chatHtml(sub)+
+    "</div></div>";
+}
+function foldHtml(key, titleHtml, bodyHtml, defaultOpen){
+  var open = ui.expanded[key]!=null ? ui.expanded[key] : defaultOpen;
+  return '<details class="fold" data-fold="'+key+'"'+(open?" open":"")+'><summary>'+titleHtml+'<span class="chev">▾ expandir / recoger</span></summary><div class="fold-body">'+bodyHtml+"</div></details>";
+}
+function unitTaskTree(c, onlyWithSubs, includeQuestions){
+  var units = unitsOf(c.id);
+  if(!units.length) return '<p class="muted">Esta clase aún no tiene unidades.</p>';
+  return units.map(function(un){
+    var tasks = db.assignments.filter(function(a){return a.unitId===un.id && a.type==="tarea";});
+    var taskHtml = tasks.map(function(a){
+      var subs = db.submissions.filter(function(s){return s.assignmentId===a.id;})
+        .sort(function(x,y){ return (x.status==="entregada"?0:1)-(y.status==="entregada"?0:1); });
+      if(onlyWithSubs && !subs.length) return "";
+      var body = subs.length ? subs.map(function(s){return gradingItem(s,false);}).join("") : '<p class="muted">Ningún alumno ha enviado esta tarea todavía.</p>';
+      return foldHtml("task_"+a.id, "<span>"+esc(a.title)+'</span> <span class="badge info">'+subs.length+" entrega(s)</span>", body, false);
+    }).join("");
+    if(includeQuestions){
+      var qs = db.assignments.filter(function(a){return a.unitId===un.id && a.type==="pregunta";});
+      taskHtml += qs.map(function(a){
+        return '<div class="list-row"><div class="grow"><b>'+esc(a.title)+'</b> <span class="badge gray">pregunta</span> '+statusBadge(a.status)+
+          (a.desc?'<div class="muted">'+esc(a.desc)+"</div>":"")+
+          '<div class="muted small">Puntos por participación: <b>'+a.points+'</b> · Su foro está en la sección Foro de la clase.</div></div></div>';
+      }).join("");
+    }
+    if(onlyWithSubs && !taskHtml) return "";
+    return foldHtml("unit_"+un.id, "<span>"+esc(un.title)+"</span>", taskHtml || '<p class="muted">Sin tareas en esta unidad.</p>', true);
+  }).join("");
+}
+function tabCalificaciones(c){
+  return '<div class="card"><h3>Calificaciones por unidad y tarea</h3>'+
+    '<p class="muted small">Orden: primero la unidad, luego la tarea y dentro la lista de alumnos que la enviaron. En cada entrega puedes calificar, rechazar y conversar con el alumno en su chat. Las preguntas aparecen solo con sus parámetros y sus puntos por participación; su foro está en la sección Foro. Toca una unidad o tarea para expandirla o recogerla.</p>'+
+    unitTaskTree(c, false, true)+"</div>";
+}
+function tabMisEntregas(c){
+  var u = me();
+  var subs = db.submissions.filter(function(s){ var a=assignmentById(s.assignmentId); return a && a.classId===c.id && s.studentId===u.id; });
+  var rows = subs.map(function(sub){
+    var a = assignmentById(sub.assignmentId);
+    return '<div class="list-row"><div class="grow"><b>'+esc(a?a.title:"Tarea")+"</b> "+statusBadge(sub.status)+
+      '<div class="muted small">Entregada el '+fmtDate(sub.date)+(sub.grade!=null?" · Calificación: <b>"+sub.grade+" / "+(a?a.points:"")+"</b>":"")+"</div>"+
+      (sub.comment?'<div class="muted">Comentario del maestro: “'+esc(sub.comment)+'”</div>':"")+
+      (sub.attachment?'<div style="margin-top:.35rem">'+attachBadge(sub.attachment)+"</div>":"")+chatHtml(sub)+"</div></div>";
+  }).join("");
+  return '<div class="card"><h3>Mis entregas en esta clase</h3>'+(rows||'<p class="muted">Aún no has entregado tareas en esta clase. Usa el botón + para entregar.</p>')+"</div>";
+}
+function tabAsistencia(c, isTeacherSide, isStudent){
+  var u = me();
+  if(isStudent){
+    var sessions = db.attendance.filter(function(a){return a.classId===c.id;}).sort(function(a,b){return a.date<b.date?-1:1;});
+    var rows = sessions.map(function(s){ return "<tr><td>"+fmtDate(s.date)+"</td><td>"+statusBadge(s.records[u.id]==="presente"?"presente":"ausente")+"</td></tr>"; }).join("");
+    var sum = attendanceSummary(c.id, u.id);
+    var alert = "";
+    if(sum.absent===1) alert = '<div class="alert-warn">⚠ Tienes tu <b>primera falta</b> en esta clase. Atención: <b>una segunda falta significa clase reprobada</b>.</div>';
+    if(sum.absent>=2) alert = '<div class="alert-bad">⚠ Tienes '+sum.absent+' faltas en esta clase: <b>clase reprobada por faltas</b>. Habla con tu maestro y con administración.</div>';
+    return alert+'<div class="card"><h3>Mi asistencia</h3><p class="muted">Has asistido a '+sum.present+" de "+sum.total+' sesiones registradas · Faltas: <b>'+sum.absent+'</b> (con 2 faltas se reprueba la clase).</p>'+
+      (sessions.length? '<div class="table-scroll"><table><thead><tr><th>Fecha</th><th>Estado</th></tr></thead><tbody>'+rows+"</tbody></table></div>" : '<p class="muted">Aún no se ha pasado lista en esta clase.</p>')+"</div>";
+  }
+  // Maestro / admin: tomar asistencia (solo P = Presente; sin marcar = Ausente)
+  var date = ui.attDate || todayISO();
+  var existing = db.attendance.find(function(a){return a.classId===c.id && a.date===date;});
+  var draft = ui.attDraft || {};
+  var alertRows = c.studentIds.map(function(sid){
+    var st = userById(sid); if(!st) return "";
+    var ab = absencesOf(c.id, sid);
+    if(ab>=2) return '<div class="alert-bad">⚠ '+esc(st.name)+' lleva '+ab+' faltas: <b>clase reprobada por faltas</b>.</div>';
+    if(ab===1) return '<div class="alert-warn">⚠ '+esc(st.name)+' tiene su <b>primera falta</b>. Una segunda falta significa clase reprobada.</div>';
+    return "";
+  }).join("");
+  var rows = c.studentIds.map(function(sid){
+    var st = userById(sid); if(!st) return "";
+    var val = draft[sid] || (existing ? existing.records[sid] : "presente") || "presente";
+    var ab = absencesOf(c.id, sid);
+    var faltaTxt = ab===0 ? "" : ab===1 ? ' <span class="badge warn">1 falta</span>' : ' <span class="badge bad">'+ab+' faltas · reprobado</span>';
+    return '<div class="list-row"><div class="grow"><b>'+esc(st.name)+'</b>'+faltaTxt+'</div><div style="display:flex;gap:.45rem;align-items:center"><span class="muted small">'+(val==="presente"?"Presente":"Ausente")+'</span><div class="att-btns">'+
+      '<button type="button" data-att-toggle="'+sid+'" title="Toca para cambiar entre Presente y Ausente" class="'+(val==="presente"?"on-p":"off-p")+'">P</button></div></div></div>';
+  }).join("");
+  var pastSessions = db.attendance.filter(function(a){return a.classId===c.id;}).sort(function(a,b){return a.date>b.date?-1:1;});
+  var past = pastSessions.map(function(s){
+    var p = Object.values(s.records).filter(function(v){return v==="presente";}).length;
+    var f = Object.values(s.records).filter(function(v){return v==="ausente";}).length;
+    return '<div class="list-row"><div class="grow"><b>'+fmtDate(s.date)+'</b><div class="muted">'+p+" presentes · "+f+' faltas</div></div><button class="btn small ghost" data-att-load="'+s.date+'">Ver / editar</button></div>';
+  }).join("");
+  return alertRows+'<div class="card"><h3>Tomar asistencia</h3>'+
+    '<div class="field"><label>Fecha de la clase</label><input type="date" id="attDate" value="'+esc(date)+'" /></div>'+
+    (c.studentIds.length ? rows : '<p class="muted">Esta clase no tiene alumnos asignados.</p>')+
+    '<div class="actions"><button class="btn gold" id="attSave">Guardar asistencia</button></div>'+
+    '<p class="muted small">Solo hay un botón: <b>P = Presente</b>. Tócalo para quitar la P y el alumno queda como <b>Ausente</b>. Con <b>2 faltas</b> el alumno reprueba la clase; a la primera falta se genera la alerta.</p></div>'+
+    '<div class="card"><h3>Sesiones registradas ('+pastSessions.length+')</h3>'+(past||'<p class="muted">Sin sesiones todavía.</p>')+"</div>";
+}
+function bindGradingList(scope){
+  scope.querySelectorAll("[data-grade]").forEach(function(b){ b.addEventListener("click", function(){
+    var sub = db.submissions.find(function(s){return s.id===b.getAttribute("data-grade");}); if(!sub) return;
+    var a = assignmentById(sub.assignmentId);
+    var g = document.getElementById("grade_"+sub.id).value;
+    var gv = Number(g);
+    if(g==="" || isNaN(gv) || gv<0 || gv>a.points){ toast("Escribe una calificación válida entre 0 y "+a.points+"."); return; }
+    sub.grade = gv; sub.status="calificada";
+    saveDB(); render(); toast("Tarea calificada.");
+  }); });
+  scope.querySelectorAll("[data-reject]").forEach(function(b){ b.addEventListener("click", function(){
+    var sub = db.submissions.find(function(s){return s.id===b.getAttribute("data-reject");}); if(!sub) return;
+    sub.status="rechazada"; sub.grade=null;
+    saveDB(); render(); toast("Entrega rechazada. Explícale el motivo en el chat de su tarea.");
+  }); });
+  scope.querySelectorAll("[data-view-sub-att]").forEach(function(b){ b.addEventListener("click", function(){
+    var sub = db.submissions.find(function(s){return s.id===b.getAttribute("data-view-sub-att");});
+    if(sub) viewAttachment(sub.attachment);
+  }); });
+  scope.querySelectorAll("[data-chat-send]").forEach(function(b){ b.addEventListener("click", function(){
+    var sub = db.submissions.find(function(s){return s.id===b.getAttribute("data-chat-send");}); if(!sub) return;
+    var input = document.getElementById("chatIn_"+sub.id);
+    var text = input ? input.value.trim() : "";
+    if(!text){ toast("Escribe un mensaje primero."); return; }
+    if(!sub.messages) sub.messages = [];
+    sub.messages.push({by:me().id, text:text, at:todayISO()});
+    ui.expanded["task_"+sub.assignmentId] = true;
+    var a = assignmentById(sub.assignmentId); if(a) ui.expanded["unit_"+a.unitId] = true;
+    saveDB(); render(); toast("Mensaje enviado en el chat de la tarea.");
+  }); });
+  scope.querySelectorAll("[data-forum-send]").forEach(function(b){ b.addEventListener("click", function(){
+    var a = assignmentById(b.getAttribute("data-forum-send")); if(!a) return;
+    var input = document.getElementById("forumIn_"+a.id);
+    var text = input ? input.value.trim() : "";
+    if(!text){ toast("Escribe tu participación primero."); return; }
+    if(!a.forum) a.forum = [];
+    a.forum.push({by:me().id, text:text, at:todayISO()});
+    saveDB(); render(); toast("Participación publicada en el foro.");
+  }); });
+  scope.querySelectorAll("details.fold").forEach(function(d){
+    d.addEventListener("toggle", function(){ ui.expanded[d.getAttribute("data-fold")] = d.open; });
+  });
+}
+function bindClase(){
+  var c = classById(ui.classId); if(!c) return;
+  var back = document.getElementById("backBtn");
+  if(back) back.addEventListener("click", function(){ var u=me(); go(u.role==="admin"||u.role==="super" ? "clases" : "inicio"); });
+  document.querySelectorAll("[data-ctab]").forEach(function(b){ b.addEventListener("click", function(){ ui.classTab=b.getAttribute("data-ctab"); ui.attDraft=null; render(); }); });
+  var exp = document.getElementById("exportBtn");
+  if(exp) exp.addEventListener("click", function(){ exportConstancia(c.id); });
+  var addUnit = document.getElementById("addUnitBtn");
+  if(addUnit) addUnit.addEventListener("click", function(){
+    var title = document.getElementById("newUnitTitle").value.trim();
+    if(!title){ toast("Escribe el nombre de la unidad."); return; }
+    db.units.push({id:uid("un"),classId:c.id,title:title}); saveDB(); render(); toast("Unidad creada.");
+  });
+  document.querySelectorAll("[data-publish]").forEach(function(b){ b.addEventListener("click", function(){
+    var a = assignmentById(b.getAttribute("data-publish")); if(a){ a.status="publicada"; saveDB(); render(); toast("Publicado. Ya lo ven los alumnos."); }
+  }); });
+  document.querySelectorAll("[data-del-assignment]").forEach(function(b){ b.addEventListener("click", function(){
+    var id=b.getAttribute("data-del-assignment");
+    db.assignments = db.assignments.filter(function(a){return a.id!==id;});
+    db.submissions = db.submissions.filter(function(s){return s.assignmentId!==id;});
+    saveDB(); render(); toast("Contenido borrado.");
+  }); });
+  document.querySelectorAll("[data-view-att]").forEach(function(b){ b.addEventListener("click", function(){
+    var a = assignmentById(b.getAttribute("data-view-att")); if(a) viewAttachment(a.attachment);
+  }); });
+  document.querySelectorAll("[data-submit-for]").forEach(function(b){ b.addEventListener("click", function(){
+    openSubmitModal(b.getAttribute("data-submit-for"));
+  }); });
+  bindGradingList(document);
+  // Asistencia
+  var attDate = document.getElementById("attDate");
+  if(attDate) attDate.addEventListener("change", function(){ ui.attDate = attDate.value; ui.attDraft=null; render(); });
+  document.querySelectorAll("[data-att-toggle]").forEach(function(btn){ btn.addEventListener("click", function(){
+    var sid = btn.getAttribute("data-att-toggle");
+    if(!ui.attDraft){ ui.attDraft = {}; var d = ui.attDate||todayISO(); var ex = db.attendance.find(function(a){return a.classId===c.id && a.date===d;}); c.studentIds.forEach(function(x){ ui.attDraft[x] = ex ? (ex.records[x]||"presente") : "presente"; }); }
+    ui.attDraft[sid] = ui.attDraft[sid]==="presente" ? "ausente" : "presente";
+    render();
+  }); });
+  document.querySelectorAll("[data-edit-unit]").forEach(function(b){ b.addEventListener("click", function(){
+    var un = unitById(b.getAttribute("data-edit-unit")); if(!un) return;
+    openModal('<h2>Editar unidad</h2><div class="field"><label>Nombre de la unidad</label><input id="euTitle" value="'+esc(un.title)+'" /></div>'+
+      '<div class="actions modal-actions"><button class="btn gold" id="euSave" style="flex:1">Guardar</button><button class="btn ghost" onclick="closeModal()">Cancelar</button></div>');
+    document.getElementById("euSave").addEventListener("click", function(){
+      var t = document.getElementById("euTitle").value.trim();
+      if(!t){ toast("Escribe el nombre de la unidad."); return; }
+      un.title = t; saveDB(); closeModal(); render(); toast("Unidad actualizada.");
+    });
+  }); });
+  document.querySelectorAll("[data-del-unit]").forEach(function(b){ b.addEventListener("click", function(){
+    var un = unitById(b.getAttribute("data-del-unit")); if(!un) return;
+    openModal('<h2>Borrar unidad</h2><p>Se borrará la unidad <b>'+esc(un.title)+'</b> junto con sus tareas, materiales, preguntas y las entregas de los alumnos. Esta acción no se puede deshacer.</p>'+
+      '<div class="actions modal-actions"><button class="btn danger" id="duConfirm" style="flex:1">Sí, borrar</button><button class="btn ghost" onclick="closeModal()">Cancelar</button></div>');
+    document.getElementById("duConfirm").addEventListener("click", function(){
+      var aids = db.assignments.filter(function(a){return a.unitId===un.id;}).map(function(a){return a.id;});
+      db.submissions = db.submissions.filter(function(s){return aids.indexOf(s.assignmentId)<0;});
+      db.assignments = db.assignments.filter(function(a){return a.unitId!==un.id;});
+      db.units = db.units.filter(function(x){return x.id!==un.id;});
+      saveDB(); closeModal(); render(); toast("Unidad borrada.");
+    });
+  }); });
+  var attSave = document.getElementById("attSave");
+  if(attSave) attSave.addEventListener("click", function(){
+    var d = document.getElementById("attDate").value || todayISO();
+    var records = {};
+    c.studentIds.forEach(function(sid){ records[sid] = (ui.attDraft && ui.attDraft[sid]) || "presente"; });
+    var ex = db.attendance.find(function(a){return a.classId===c.id && a.date===d;});
+    if(ex) ex.records = records; else db.attendance.push({id:uid("att"),classId:c.id,date:d,records:records});
+    ui.attDate = d; ui.attDraft = null; saveDB(); render(); toast("Asistencia guardada para el "+fmtDate(d)+".");
+  });
+  document.querySelectorAll("[data-att-load]").forEach(function(b){ b.addEventListener("click", function(){ ui.attDate=b.getAttribute("data-att-load"); ui.attDraft=null; render(); window.scrollTo(0,0); }); });
+}
+
+/* ---------------- Por calificar (maestro) ---------------- */
+function viewPorCalificar(){
+  var u = me();
+  var myClasses = db.classes.filter(function(c){return c.teacherId===u.id;});
+  var pend = pendingGradingCount(u.id);
+  var html = '<h1 class="page-title">Calificaciones</h1><p class="page-sub">'+pend+' entrega(s) esperando calificación. Ordenado por materia, unidad y tarea; en cada entrega hablas con el alumno en su chat.</p>';
+  if(!myClasses.length) return html + '<div class="empty">No tienes clases asignadas.</div>';
+  myClasses.forEach(function(c){
+    var s = subjectById(c.subjectId);
+    var tree = unitTaskTree(c, true);
+    html += '<div class="card"><h3>'+esc(s?s.name:"Materia")+' <span class="muted small" style="font-weight:400">'+esc(c.name)+'</span></h3>'+(tree || '<p class="muted">Sin entregas todavía en esta clase.</p>')+"</div>";
+  });
+  return html;
+}
+
+/* ---------------- Avisos (alumno) ---------------- */
+function noticeItem(item, kind){
+  var a=item.assignment, c=item.cls, s=subjectById(c.subjectId), sub=item.sub;
+  var right = "";
+  if(kind==="pend") right = '<button class="btn small gold" data-submit-for="'+a.id+'">Entregar</button>';
+  if(kind==="rej") right = '<button class="btn small gold" data-submit-for="'+a.id+'">Corregir</button>';
+  if(kind==="grad" && sub) right = '<span class="grade-big">'+sub.grade+'</span>';
+  return '<div class="list-row"><div class="grow"><b>'+esc(a.title)+'</b><div class="muted">'+esc(s?s.name:"")+" · "+esc(unitById(a.unitId)?unitById(a.unitId).title:"")+'</div>'+
+    '<div class="muted small">'+(kind==="pend" ? "Entrega límite: "+fmtDateTime(a.due) : kind==="del" ? "Entregada el "+fmtDate(sub.date) : kind==="rej" ? "Rechazada"+(sub.comment?": “"+esc(sub.comment)+"”":"") : "Calificada"+(sub.comment?": “"+esc(sub.comment)+"”":""))+'</div></div>'+right+"</div>";
+}
+function viewAvisos(){
+  var u = me(); var n = studentNotices(u.id);
+  function group(title, items, kind, emptyMsg){
+    return '<div class="card"><h3>'+title+' ('+items.length+')</h3>'+(items.length ? items.map(function(it){return noticeItem(it,kind);}).join("") : '<p class="muted">'+emptyMsg+"</p>")+"</div>";
+  }
+  return '<h1 class="page-title">Avisos</h1><p class="page-sub">El estado de todas tus tareas en tus clases activas.</p>'+
+    group("Pendientes", n.pendientes, "pend", "No tienes tareas pendientes. ¡Bien!")+
+    group("Entregadas (en revisión)", n.entregadas, "del", "Sin entregas en revisión.")+
+    group("Rechazadas (por corregir)", n.rechazadas, "rej", "Ninguna tarea rechazada.")+
+    group("Calificadas", n.calificadas, "grad", "Aún no tienes calificaciones.");
+}
+/* ---------------- Botón + : acceso rápido ---------------- */
+function classOptions(classes, selectedId){
+  return classes.map(function(c){ return '<option value="'+c.id+'"'+(c.id===selectedId?" selected":"")+">"+esc(classLabel(c))+"</option>"; }).join("");
+}
+function unitOptions(classId, selectedId){
+  return unitsOf(classId).map(function(un){ return '<option value="'+un.id+'"'+(un.id===selectedId?" selected":"")+">"+esc(un.title)+"</option>"; }).join("");
+}
+function openCreateAssignmentModal(){
+  var u = me();
+  var classes = db.classes.filter(function(c){return c.teacherId===u.id && c.status==="activa";});
+  if(u.role==="admin"||u.role==="super") classes = db.classes.filter(function(c){return c.status==="activa";});
+  if(!classes.length){ toast("No tienes clases activas para agregar contenido."); return; }
+  var firstUnits = unitsOf(classes[0].id);
+  openModal('<h2>Nueva tarea, material o pregunta</h2>'+
+    '<div class="field"><label>Clase / materia</label><select id="caClass">'+classOptions(classes)+"</select></div>"+
+    '<div class="field"><label>Unidad</label><select id="caUnit">'+(firstUnits.length?unitOptions(classes[0].id):'<option value="">(Primero crea una unidad dentro de la clase)</option>')+"</select></div>"+
+    '<div class="field"><label>Tipo</label><select id="caType"><option value="tarea">Tarea</option><option value="material">Material (apoyo o referencia, sin calificación)</option><option value="pregunta">Pregunta (con foro de participación)</option></select></div>'+
+    '<div class="field"><label>Título</label><input id="caTitle" placeholder="Ej. Reporte de lectura" /></div>'+
+    '<div class="field"><label>Descripción / instrucciones</label><textarea id="caDesc" placeholder="Explica en qué consiste…"></textarea></div>'+
+    '<div class="row2"><div class="field" id="caPointsWrap"><label id="caPointsLabel">Calificación (puntos)</label><input type="number" id="caPoints" value="100" min="0" /></div>'+
+    '<div class="field" id="caDueWrap"><label>Fecha y hora de entrega</label><input type="datetime-local" id="caDue" /></div></div>'+
+    '<p class="hint" id="caTypeHint" style="margin:-.3rem 0 .7rem"></p>'+
+    attachFields("ca")+
+    '<div class="field"><label>¿Publicar ahora o guardar en borrador?</label><select id="caStatus"><option value="publicada">Publicar ahora</option><option value="borrador">Guardar en borrador</option></select></div>'+
+    '<div class="actions modal-actions"><button class="btn gold" id="caSave" style="flex:1">Guardar</button><button class="btn ghost" onclick="closeModal()">Cancelar</button></div>');
+  document.getElementById("caClass").addEventListener("change", function(){
+    document.getElementById("caUnit").innerHTML = unitOptions(this.value) || '<option value="">(Primero crea una unidad dentro de la clase)</option>';
+  });
+  function applyCaType(){
+    var t = document.getElementById("caType").value;
+    document.getElementById("caPointsWrap").style.display = t==="material" ? "none" : "";
+    document.getElementById("caDueWrap").style.display = t==="tarea" ? "" : "none";
+    document.getElementById("caPointsLabel").textContent = t==="pregunta" ? "Puntos por participación" : "Calificación (puntos)";
+    if(t==="pregunta") document.getElementById("caPoints").value = 20;
+    document.getElementById("caTypeHint").textContent =
+      t==="material" ? "El material es de apoyo o referencia para la clase: no lleva calificación ni fecha de entrega." :
+      t==="pregunta" ? "La pregunta abre un foro donde los alumnos participan entre ellos y contigo; los puntos son por participación." : "";
+  }
+  document.getElementById("caType").addEventListener("change", applyCaType);
+  applyCaType();
+  document.getElementById("caSave").addEventListener("click", function(){
+    var classId = document.getElementById("caClass").value;
+    var unitId = document.getElementById("caUnit").value;
+    var title = document.getElementById("caTitle").value.trim();
+    var type = document.getElementById("caType").value;
+    if(!unitId){ toast("Esta clase no tiene unidades. Crea una unidad dentro de la clase primero."); return; }
+    if(!title){ toast("Escribe el título."); return; }
+    db.assignments.push({ id:uid("as"), classId:classId, unitId:unitId,
+      type:type, title:title,
+      desc:document.getElementById("caDesc").value.trim(),
+      points: type==="material" ? 0 : (Number(document.getElementById("caPoints").value)||0),
+      due: type==="tarea" ? document.getElementById("caDue").value : "",
+      status:document.getElementById("caStatus").value,
+      attachment:readAttachment("ca"), forum:[] });
+    saveDB(); closeModal(); toast("Guardado en la unidad indicada.");
+    openClass(classId, "unidades");
+  });
+}
+function openSubmitModal(preselectAssignmentId){
+  var u = me();
+  var classes = db.classes.filter(function(c){return c.studentIds.indexOf(u.id)>=0 && c.status==="activa";});
+  if(!classes.length){ toast("No tienes clases activas."); return; }
+  var startClass = classes[0];
+  if(preselectAssignmentId){ var pa = assignmentById(preselectAssignmentId); if(pa) startClass = classById(pa.classId) || startClass; }
+  function assignmentOptions(classId, unitId){
+    return assignmentsOf(classId,true).filter(function(a){
+        if(a.unitId!==unitId || a.type!=="tarea") return false;
+        var s = submissionOf(a.id, u.id);
+        return !s || s.status==="rechazada"; // solo pendientes o rechazadas; las entregadas y calificadas ya no son opción
+      })
+      .map(function(a){ return '<option value="'+a.id+'"'+(a.id===preselectAssignmentId?" selected":"")+">"+esc(a.title)+"</option>"; }).join("");
+  }
+  var startUnit = preselectAssignmentId && assignmentById(preselectAssignmentId) ? assignmentById(preselectAssignmentId).unitId : (unitsOf(startClass.id)[0]||{}).id;
+  openModal('<h2>Entregar tarea</h2>'+
+    '<div class="field"><label>Clase</label><select id="sbClass">'+classOptions(classes, startClass.id)+"</select></div>"+
+    '<div class="field"><label>Unidad</label><select id="sbUnit">'+unitOptions(startClass.id, startUnit)+"</select></div>"+
+    '<div class="field"><label>Tarea</label><select id="sbAssignment">'+assignmentOptions(startClass.id, startUnit)+'</select><p class="hint">Solo aparecen las tareas pendientes o rechazadas por corregir; las ya entregadas o calificadas ya no se pueden volver a subir.</p></div>'+
+    attachFields("sb")+
+    '<div class="field"><label>Comentario (opcional)</label><input id="sbNote" placeholder="Ej. Profe, aquí va mi tarea corregida" /></div>'+
+    '<div class="actions modal-actions"><button class="btn gold" id="sbSave" style="flex:1">Entregar</button><button class="btn ghost" onclick="closeModal()">Cancelar</button></div>');
+  var sbClass=document.getElementById("sbClass"), sbUnit=document.getElementById("sbUnit"), sbAsg=document.getElementById("sbAssignment");
+  function refreshUnits(){ sbUnit.innerHTML = unitOptions(sbClass.value); refreshAssignments(); }
+  function refreshAssignments(){ sbAsg.innerHTML = assignmentOptions(sbClass.value, sbUnit.value) || '<option value="">(Sin tareas pendientes o rechazadas en esta unidad)</option>'; }
+  sbClass.addEventListener("change", refreshUnits);
+  sbUnit.addEventListener("change", refreshAssignments);
+  refreshAssignments();
+  document.getElementById("sbSave").addEventListener("click", function(){
+    var asgId = sbAsg.value;
+    if(!asgId){ toast("Elige la tarea a entregar."); return; }
+    var att = readAttachment("sb");
+    if(!att){ toast("Adjunta un archivo o pega un enlace para entregar."); return; }
+    var existing = submissionOf(asgId, u.id);
+    if(existing){ existing.attachment = att; existing.date = todayISO(); existing.status="entregada"; existing.grade=null; }
+    else db.submissions.push({id:uid("sub"), assignmentId:asgId, studentId:u.id, date:todayISO(), attachment:att, status:"entregada", grade:null, comment:""});
+    saveDB(); closeModal(); render(); toast("Tarea entregada. El maestro la revisará.");
+  });
+}
+function onFab(){
+  var u = me(); if(!u) return;
+  if(u.role==="maestro" || u.role==="admin" || u.role==="super") openCreateAssignmentModal();
+  else if(u.role==="alumno") openSubmitModal(null);
+}
+
+/* ---------------- Salas virtuales (VDO.Ninja + Firestore) ----------------
+   Misma lógica del Centro de Conferencias del Distrito Sur Fronterizo:
+   las salas se guardan en Firestore, colección "salas", con título, id de
+   sala y fecha de creación; la lista se actualiza en tiempo real y la
+   conferencia se abre en VDO.Ninja (WebRTC, tiempo ilimitado). */
+var FS_CONFIG = {
+  apiKey: "AIzaSyDefoT18tEWUZm5elMlS9XoS8KULEMQW9o",
+  authDomain: "videoconferencia-bf1a6.firebaseapp.com",
+  projectId: "videoconferencia-bf1a6",
+  storageBucket: "videoconferencia-bf1a6.firebasestorage.app",
+  messagingSenderId: "449587586923",
+  appId: "1:449587586923:web:e594c0bb281252b6084e2e",
+  measurementId: "G-E6L78BXYDS"
+};
+var fsSalasCol = null;
+var salasState = { mode:"connecting", ready:false, list:[] };
+function initSalas(){
+  if(typeof firebase === "undefined" || !firebase.firestore){
+    salasState.mode = "local"; salasState.ready = true; refreshSalasUI(); return;
+  }
+  if(fsSalasCol) return; /* ya inicializada (p. ej. tras un reintento exitoso) */
+  try{
+    if(!firebase.apps.length) firebase.initializeApp(FS_CONFIG);
+    fsSalasCol = firebase.firestore().collection("salas");
+    salasState.mode = "cloud";
+    fsSalasCol.onSnapshot(function(snap){
+      var list = [];
+      snap.forEach(function(docSnap){
+        var d = docSnap.data();
+        list.push({ docId:docSnap.id, titulo:d.titulo||"Sala virtual", id:d.id||"",
+          creado:(d.creado && d.creado.toDate) ? d.creado.toDate().toISOString() : null,
+          claseId:d.claseId||"", clase:d.clase||"", maestroId:d.maestroId||"", maestro:d.maestro||"" });
+      });
+      list.sort(function(a,b){ return (a.creado||"") < (b.creado||"") ? 1 : -1; });
+      salasState.list = list; salasState.ready = true; refreshSalasUI();
+    }, function(err){
+      salasState.mode = "local"; salasState.ready = true; refreshSalasUI();
+    });
+  }catch(e){
+    salasState.mode = "local"; salasState.ready = true; refreshSalasUI();
+  }
+}
+function currentSalas(){
+  if(salasState.mode === "cloud") return salasState.list;
+  return (db && db.salas) ? db.salas : [];
+}
+function salasStatusText(){
+  if(!salasState.ready) return "Conectando con el servicio de salas…";
+  return salasState.mode === "cloud" ? "Conectado · La lista se actualiza en tiempo real." : "Sin conexión con el servicio de salas: se muestran las salas guardadas en este dispositivo.";
+}
+function salasForUser(){
+  var u = me(); if(!u) return [];
+  var list = currentSalas();
+  if(u.role === "maestro") return list.filter(function(s){ return s.maestroId === u.id; });
+  if(u.role === "alumno"){
+    var myClassIds = db.classes.filter(function(c){ return c.studentIds.indexOf(u.id) >= 0; }).map(function(c){ return c.id; });
+    return list.filter(function(s){ return !s.claseId || myClassIds.indexOf(s.claseId) >= 0; });
+  }
+  return list;
+}
+function salaItemHtml(s, canDelete){
+  return '<div class="list-row" style="display:block"><div><b style="font-size:1.08rem">'+esc(s.titulo)+'</b><br>'+
+    '<span class="badge ok" style="margin-top:.3rem">Tiempo Ilimitado (WebRTC)</span>'+
+    (s.clase ? '<div class="muted small" style="margin-top:.3rem">'+esc(s.clase)+'</div>' : "")+
+    (s.maestro ? '<div class="muted small">Anfitrión: '+esc(s.maestro)+'</div>' : "")+
+    (s.creado ? '<div class="muted small">Creada: '+fmtDateTime(s.creado)+'</div>' : "")+
+    '</div><div class="actions">'+
+    '<button class="btn small gold" data-join-room="'+esc(s.id)+'">Unirse a la Conferencia</button>'+
+    (canDelete ? '<button class="btn small danger" data-del-room="'+esc(s.docId)+'">Eliminar</button>' : "")+
+    "</div></div>";
+}
+function salasListHtml(){
+  var u = me(); if(!u) return "";
+  if(!salasState.ready && salasState.mode !== "local") return '<p class="muted">Cargando salas activas…</p>';
+  var list = salasForUser();
+  if(!list.length) return '<p class="muted">No hay salas activas en este momento.</p>';
+  var canManage = u.role === "maestro";
+  return list.map(function(s){ return salaItemHtml(s, canManage && s.maestroId === u.id); }).join("");
+}
+function refreshSalasUI(){
+  var el = document.getElementById("salasList");
+  if(el){ el.innerHTML = salasListHtml(); bindSalaButtons(el); }
+  var st = document.getElementById("salasStatus");
+  if(st) st.textContent = salasStatusText();
+  var banner = document.getElementById("salasBanner");
+  if(banner){ banner.innerHTML = salasBannerInner(); bindSalaButtons(banner); }
+}
+function salasBannerInner(){
+  var u = me(); if(!u || (u.role !== "maestro" && u.role !== "alumno")) return "";
+  var list = salasForUser();
+  if(!list.length) return "";
+  return '<b>Clase virtual en vivo:</b> '+list.map(function(s){
+    return '<span style="display:inline-block;margin:.25rem .3rem 0 0"><button class="btn small gold" data-join-room="'+esc(s.id)+'">Unirse: '+esc(s.titulo)+"</button></span>";
+  }).join("");
+}
+function salasBannerHtml(){
+  var inner = salasBannerInner();
+  if(!inner) return "";
+  return '<div class="card" id="salasBanner" style="border-color:var(--gold)">'+inner+"</div>";
+}
+function viewSalas(){
+  var u = me();
+  if(u.role === "maestro"){
+    var myClasses = db.classes.filter(function(c){ return c.teacherId === u.id; });
+    var opts = '<option value="">Sala general (sin clase)</option>' + myClasses.map(function(c){ return '<option value="'+c.id+'">'+esc(classLabel(c))+"</option>"; }).join("");
+    return '<h1 class="page-title">Salas virtuales</h1>'+
+      '<p class="page-sub">Crea una sala para tu clase virtual con tiempo 100% ilimitado (WebRTC, VDO.Ninja). Tus alumnos inscritos en la clase la verán y podrán unirse.</p>'+
+      '<p class="muted small" id="salasStatus">'+esc(salasStatusText())+'</p>'+
+      '<div class="card"><h3>Crear sala ilimitada</h3>'+
+      '<div class="field"><label>Clase</label><select id="salaClass">'+opts+'</select></div>'+
+      '<div class="field"><label>Nombre o tema de la clase</label><input id="salaName" placeholder="Ej. Clase de Pneumatología · Unidad 2" /></div>'+
+      '<button class="btn gold" id="salaCreate">Crear Sala Ilimitada</button></div>'+
+      '<div class="card"><h3>Mis salas activas</h3><div id="salasList">'+salasListHtml()+"</div></div>";
+  }
+  return '<h1 class="page-title">Clase virtual</h1>'+
+    '<p class="page-sub">Salas virtuales de tus clases. Cuando tu maestro cree una sala, aparecerá aquí para que te unas a la conferencia.</p>'+
+    '<p class="muted small" id="salasStatus">'+esc(salasStatusText())+'</p>'+
+    '<div class="card"><h3>Salas activas</h3><div id="salasList">'+salasListHtml()+"</div></div>";
+}
+function bindSalas(){
+  var btn = document.getElementById("salaCreate");
+  if(btn) btn.addEventListener("click", crearSalaVirtual);
+}
+function bindSalaButtons(scope){
+  scope.querySelectorAll("[data-join-room]").forEach(function(b){
+    if(b.getAttribute("data-bound")) return; b.setAttribute("data-bound","1");
+    b.addEventListener("click", function(){ unirseASalaVirtual(b.getAttribute("data-join-room")); });
+  });
+  scope.querySelectorAll("[data-del-room]").forEach(function(b){
+    if(b.getAttribute("data-bound")) return; b.setAttribute("data-bound","1");
+    b.addEventListener("click", function(){ confirmarEliminarSala(b.getAttribute("data-del-room")); });
+  });
+}
+function unirseASalaVirtual(roomId){
+  if(!roomId){ toast("Esta sala no tiene un id válido."); return; }
+  window.open("https://vdo.ninja/?room=" + encodeURIComponent(roomId) + "&showgrid", "_blank");
+}
+function crearSalaVirtual(){
+  var u = me(); if(!u) return;
+  var nameEl = document.getElementById("salaName");
+  var roomName = nameEl ? nameEl.value.trim() : "";
+  if(!roomName){ toast("Escribe el nombre o tema de la sala."); return; }
+  var classSel = document.getElementById("salaClass");
+  var claseId = classSel ? classSel.value : "";
+  var cls = claseId ? classById(claseId) : null;
+  var cleanName = roomName.replace(/[^a-zA-Z0-9]/g, "");
+  var roomId = "Nazapps_" + cleanName + "_" + Math.floor(Math.random() * 100000);
+  var sala = { titulo:roomName, id:roomId, creado:new Date().toISOString(),
+    claseId:claseId, clase:cls ? classLabel(cls) : "", maestroId:u.id, maestro:u.name };
+  if(salasState.mode === "cloud" && fsSalasCol){
+    var btn = document.getElementById("salaCreate"); if(btn) btn.disabled = true;
+    fsSalasCol.add({ titulo:sala.titulo, id:sala.id, creado:new Date(), claseId:sala.claseId, clase:sala.clase, maestroId:sala.maestroId, maestro:sala.maestro })
+      .then(function(){
+        if(btn) btn.disabled = false;
+        if(nameEl) nameEl.value = "";
+        toast("Sala creada. Entrando a la conferencia…");
+        unirseASalaVirtual(roomId);
+      })
+      .catch(function(){
+        if(btn) btn.disabled = false;
+        toast("No se pudo crear la sala. Revisa tu conexión e inténtalo de nuevo.");
+      });
+  } else {
+    if(!db.salas) db.salas = [];
+    sala.docId = uid("sala");
+    db.salas.unshift(sala); saveDB();
+    if(nameEl) nameEl.value = "";
+    refreshSalasUI();
+    toast("Sala creada. Entrando a la conferencia…");
+    unirseASalaVirtual(roomId);
+  }
+}
+function confirmarEliminarSala(docId){
+  var s = currentSalas().find(function(x){ return x.docId === docId; });
+  if(!s) return;
+  openModal('<h2>Eliminar sala</h2><p>Se eliminará la sala <b>'+esc(s.titulo)+'</b> y se quitará para todos los alumnos. ¿Continuar?</p>'+
+    '<div class="actions modal-actions"><button class="btn danger" id="dsConfirm" style="flex:1">Sí, eliminar</button><button class="btn ghost" onclick="closeModal()">Cancelar</button></div>');
+  document.getElementById("dsConfirm").addEventListener("click", function(){
+    closeModal();
+    if(salasState.mode === "cloud" && fsSalasCol){
+      fsSalasCol.doc(docId).delete().then(function(){ toast("Sala eliminada."); }).catch(function(){ toast("No se pudo eliminar la sala."); });
+    } else {
+      db.salas = (db.salas || []).filter(function(x){ return x.docId !== docId; });
+      saveDB(); refreshSalasUI(); toast("Sala eliminada.");
+    }
+  });
+}
+
+/* ---------------- Sesión / arranque ---------------- */
+function openSetupPassword(user){
+  openModal('<h2>Crea tu contraseña</h2>'+
+    '<p class="muted">Es el primer ingreso de <b>'+esc(user.name)+'</b> (usuario <b>'+esc(user.username)+'</b>). Crea la contraseña de tu cuenta: la necesitarás en tus próximos ingresos y podrás cambiarla con el botón «Contraseña» de la barra superior.</p>'+
+    '<div class="field"><label for="spNew">Contraseña nueva</label><input type="password" id="spNew" autocomplete="new-password" placeholder="Escribe tu contraseña nueva" /></div>'+
+    '<div class="field"><label for="spNew2">Confirmar contraseña</label><input type="password" id="spNew2" autocomplete="new-password" placeholder="Confirma tu contraseña" /></div>'+
+    '<div class="actions modal-actions"><button class="btn gold" id="spSave" style="flex:1">Guardar y entrar</button><button class="btn ghost" onclick="closeModal()">Cancelar</button></div>');
+  document.getElementById("spSave").addEventListener("click", function(){
+    var a = document.getElementById("spNew").value, b = document.getElementById("spNew2").value;
+    if(a.length < 6){ toast("La contraseña debe tener al menos 6 caracteres."); return; }
+    if(a !== b){ toast("Las contraseñas no coinciden."); return; }
+    user.password = a; saveDB(); closeModal();
+    session = user.id;
+    try{ sessionStorage.setItem(SESSION_KEY, session); }catch(e){}
+    ui.view = "inicio"; ui.classId = null; render();
+    toast("Bienvenido, "+user.name+".");
+  });
+}
+function openChangePassword(){
+  var u = me(); if(!u) return;
+  openModal('<h2>Cambiar contraseña</h2>'+
+    '<div class="field"><label for="cpNow">Contraseña actual</label><input type="password" id="cpNow" autocomplete="current-password" placeholder="Escribe tu contraseña actual" /></div>'+
+    '<div class="field"><label for="cpNew">Contraseña nueva</label><input type="password" id="cpNew" autocomplete="new-password" placeholder="Escribe tu contraseña nueva" /></div>'+
+    '<div class="actions modal-actions"><button class="btn gold" id="cpSave" style="flex:1">Guardar</button><button class="btn ghost" onclick="closeModal()">Cancelar</button></div>');
+  document.getElementById("cpSave").addEventListener("click", function(){
+    if(document.getElementById("cpNow").value !== u.password){ toast("La contraseña actual no coincide."); return; }
+    var nw = document.getElementById("cpNew").value;
+    if(nw.length < 6){ toast("La contraseña nueva debe tener al menos 6 caracteres."); return; }
+    u.password = nw; saveDB(); closeModal(); toast("Contraseña actualizada.");
+  });
+}
+function doLogout(){
+  session = null;
+  try{ sessionStorage.removeItem(SESSION_KEY); }catch(e){}
+  ui.view="inicio"; ui.classId=null;
+  document.getElementById("loginPass").value="";
+  render();
+}
+function fillDemo(username, password){
+  document.getElementById("loginUser").value = username;
+  document.getElementById("loginPass").value = password;
+  document.getElementById("loginError").classList.add("hidden");
+  document.getElementById("loginForm").requestSubmit();
+}
+function renderDemoButtons(){
+  var defs = [["super","Super administrador"],["admin","Administrador"],["maestro","Maestro"],["alumno","Alumno"]];
+  document.getElementById("demoGrid").innerHTML = defs.map(function(d){
+    var usr = db.users.find(function(x){return x.role===d[0];});
+    if(!usr) return "";
+    return '<button type="button" class="demo-btn" data-demo="'+usr.username+'"><b>'+d[1]+"</b><span>usuario: "+usr.username+"</span></button>";
+  }).join("");
+  document.querySelectorAll("[data-demo]").forEach(function(b){
+    b.addEventListener("click", function(){
+      var usr = db.users.find(function(x){return x.username===b.getAttribute("data-demo");});
+      if(!usr) return;
+      if(!usr.password){ document.getElementById("loginUser").value = usr.username; openSetupPassword(usr); }
+      else fillDemo(usr.username, usr.password);
+    });
+  });
+}
+function init(){
+  loadDB();
+  try{ var s = sessionStorage.getItem(SESSION_KEY); if(s && userById(s)) session = s; }catch(e){}
+  renderDemoButtons();
+  document.getElementById("loginForm").addEventListener("submit", function(e){
+    e.preventDefault();
+    var usr = document.getElementById("loginUser").value.trim();
+    var pw = document.getElementById("loginPass").value;
+    var found = db.users.find(function(x){return x.username.toLowerCase()===usr.toLowerCase();});
+    var err = document.getElementById("loginError");
+    if(!found || (found.password && found.password!==pw)){ err.textContent = "Usuario o contraseña incorrectos. Revisa los datos e inténtalo de nuevo."; err.classList.remove("hidden"); return; }
+    err.classList.add("hidden");
+    if(!found.password){ openSetupPassword(found); return; }
+    session = found.id;
+    try{ sessionStorage.setItem(SESSION_KEY, session); }catch(e2){}
+    ui.view="inicio"; ui.classId=null;
+    render();
+    toast("Bienvenido, "+found.name+".");
+  });
+  document.getElementById("resetDemo").addEventListener("click", function(){
+    try{ localStorage.removeItem(DB_KEY); }catch(e){}
+    db = seed(); saveDB(); renderDemoButtons();
+    toast("Datos de demostración restablecidos.");
+  });
+  document.getElementById("logoutBtn").addEventListener("click", doLogout);
+  document.getElementById("pwBtn").addEventListener("click", openChangePassword);
+  document.getElementById("fabBtn").addEventListener("click", onFab);
+  initCloudSync();
+  initSalas();
+  render();
+}
+document.addEventListener("DOMContentLoaded", init);
+</script>
+</body>
+</html>
