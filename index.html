@@ -152,6 +152,10 @@
   .subpoints{margin:.35rem 0 .6rem;padding:.55rem .75rem;background:var(--surface2);border-radius:10px;font-size:.92rem}
   .subpoints div{padding:.12rem 0}
   .points-info{background:var(--info-bg);color:var(--info);border-radius:10px;padding:.55rem .75rem;font-size:.88rem;font-weight:600;margin-bottom:.85rem}
+  .points-info .pi-row{display:flex;flex-wrap:wrap;gap:.3rem 1.1rem}
+  .points-info .pi-row b{font-weight:800}
+  .points-info.done{background:var(--ok-bg);color:var(--ok)}
+  .points-done-msg{margin-top:.35rem;font-weight:800}
   .attach{display:inline-flex;align-items:center;gap:.4rem;background:var(--surface2);border:1px solid var(--line);border-radius:9px;padding:.35rem .6rem;font-size:.85rem;font-weight:600;color:var(--ink)}
   .empty{border:1.5px dashed var(--line);border-radius:var(--radius);padding:1.4rem;text-align:center;color:var(--ink-soft);background:var(--surface)}
   .back-btn{background:none;border:none;color:var(--info);font-weight:700;padding:.4rem 0;display:inline-flex;gap:.35rem;align-items:center}
@@ -464,6 +468,17 @@ var MAX_POINTS = 100;
 function classPointsUsed(classId, excludeId){
   return db.assignments.filter(function(a){ return a.classId===classId && a.id!==excludeId && (a.type==="tarea" || a.type==="pregunta"); })
     .reduce(function(sum,a){ return sum + (Number(a.points)||0); }, 0);
+}
+/* Desglose de puntos ya asignados en la clase, separado por tipo:
+   cuántos puntos suman las tareas creadas y cuántos los foros creados. */
+function classPointsBreakdown(classId, excludeId){
+  var tareas = 0, foros = 0;
+  db.assignments.forEach(function(a){
+    if(a.classId!==classId || a.id===excludeId) return;
+    if(a.type==="tarea") tareas += Number(a.points)||0;
+    else if(a.type==="pregunta") foros += Number(a.points)||0;
+  });
+  return { tareas:tareas, foros:foros };
 }
 function typeLabel(t){ return {"tarea":"Tarea","pregunta":"Foro","material":"Material"}[t] || t; }
 /* Número visible de cada tarea y foro dentro de su clase, en el orden en que se crearon:
@@ -1728,7 +1743,7 @@ function openCreateAssignmentModal(editId){
     '<div class="field" id="caUnitWrap"><label>Unidad</label><select id="caUnit">'+(firstUnits.length?unitOptions(startClassId, editing?editing.unitId:""):'<option value="">(Primero crea una unidad dentro de la clase)</option>')+"</select></div>"+
     '<div class="field"><label id="caTitleLabel">Título</label><input id="caTitle" placeholder="Ej. Reporte de lectura" value="'+(editing?esc(editing.title||""):"")+'" /></div>'+
     '<div class="field"><label id="caDescLabel">Descripción</label><textarea id="caDesc" placeholder="Explica en qué consiste…">'+(editing?esc(editing.desc||""):"")+'</textarea></div>'+
-    '<div class="field" id="caPointsWrap"><label id="caPointsLabel">Calificación (puntos)</label><input type="number" id="caPoints" value="'+(editing?(Number(editing.points)||0):10)+'" min="0" /></div>'+
+    '<div class="field" id="caPointsWrap"><label id="caPointsLabel">Calificación (puntos)</label><input type="number" id="caPoints" value="'+(editing?(Number(editing.points)||0):0)+'" min="0" /></div>'+
     '<div class="points-info" id="caPointsInfo"></div>'+
     '<div class="alert-bad hidden" id="caPointsAlert" style="margin-bottom:.85rem"></div>'+
     '<div class="field" id="caDueWrap"><label>Fecha y hora de entrega</label><input type="datetime-local" id="caDue" /></div>'+
@@ -1742,12 +1757,22 @@ function openCreateAssignmentModal(editId){
     var info = document.getElementById("caPointsInfo"), alertBox = document.getElementById("caPointsAlert");
     if(caType.value==="material"){ info.style.display="none"; alertBox.classList.add("hidden"); return; }
     info.style.display="";
-    var used = classPointsUsed(caClass.value, editing ? editing.id : undefined);
+    var bd = classPointsBreakdown(caClass.value, editing ? editing.id : undefined);
     var pts = Number(caPoints.value)||0;
-    var restan = MAX_POINTS - ATTENDANCE_POINTS - used;
-    info.textContent = "Puntos de la clase (máximo "+MAX_POINTS+"): asistencia "+ATTENDANCE_POINTS+" (2 por clase × 8 clases) + tareas y foros ya creados: "+used+" pts. Te quedan "+Math.max(0,restan)+" puntos para repartir entre tareas y foros.";
+    /* El desglose incluye en vivo los puntos que se están escribiendo en
+       esta misma ventana: si es tarea suman a Tareas, si es foro a Foros. */
+    var tareas = bd.tareas + (caType.value==="tarea" ? pts : 0);
+    var foros = bd.foros + (caType.value==="pregunta" ? pts : 0);
+    var faltan = MAX_POINTS - ATTENDANCE_POINTS - tareas - foros;
+    info.classList.toggle("done", faltan===0);
+    info.innerHTML = '<div class="pi-row"><span>Asistencia: <b>'+ATTENDANCE_POINTS+'</b></span>'+
+      '<span>Tareas: <b>'+tareas+'</b></span>'+
+      '<span>Foros: <b>'+foros+'</b></span>'+
+      '<span>Faltan: <b>'+Math.max(0,faltan)+'</b></span></div>'+
+      (faltan===0 ? '<div class="points-done-msg">Terminó de asignar los '+MAX_POINTS+' puntos.</div>' : "");
+    var restan = MAX_POINTS - ATTENDANCE_POINTS - bd.tareas - bd.foros;
     if(pts > 0 && pts > restan){
-      alertBox.textContent = "⚠ Alerta: esos "+pts+" puntos rebasan los "+Math.max(0,restan)+" que te quedan. La suma de asistencia (16) + tareas + foros no puede pasar de "+MAX_POINTS+" puntos.";
+      alertBox.textContent = "⚠ Alerta: esos "+pts+" puntos rebasan los "+Math.max(0,restan)+" que faltan por asignar. La suma de asistencia (16) + tareas + foros no puede pasar de "+MAX_POINTS+" puntos.";
       alertBox.classList.remove("hidden");
     } else {
       alertBox.classList.add("hidden");
