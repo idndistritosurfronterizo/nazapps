@@ -769,7 +769,7 @@ function bindAlumnosEstatus(){
 }
 function adminMaterias(){
   var editing = ui.editType==="subject" ? subjectById(ui.editId) : null;
-  var years = ["1° año","2° año","3° año","4° año"];
+  var years = ["Propedeutico","1er Cuatrimestre","2do Cuatrimestre","3er Cuatrimestre","4to Cuatrimestre","5to Cuatrimestre","6to Cuatrimestre","7mo Cuatrimestre","8vo Cuatrimestre","9no Cuatrimestre"];
   var cats = ["Biblia","Teología","Historia","Ministerio","Lenguas bíblicas","General"];
   var yearOpts = years.map(function(y){return '<option value="'+y+'"'+(editing&&editing.year===y?" selected":"")+">"+y+"</option>";}).join("");
   var catOpts = cats.map(function(ct){return '<option value="'+ct+'"'+(editing&&editing.category===ct?" selected":"")+">"+ct+"</option>";}).join("");
@@ -781,7 +781,7 @@ function adminMaterias(){
   return '<div class="card"><h3>'+(editing?"Editar materia":"Nueva materia")+'</h3>'+
     '<div class="row2"><div class="field"><label>Nombre de la materia</label><input id="subName" value="'+esc(editing?editing.name:"")+'" placeholder="Ej. Teología Pastoral" /></div>'+
     '<div class="field"><label>Clave</label><input id="subCode" value="'+esc(editing?editing.code:"")+'" placeholder="Ej. TEO-401" /></div></div>'+
-    '<div class="row2"><div class="field"><label>¿De qué año es?</label><select id="subYear">'+yearOpts+'</select></div>'+
+    '<div class="row2"><div class="field"><label>Cuatrimestre</label><select id="subYear">'+yearOpts+'</select></div>'+
     '<div class="field"><label>Categoría</label><select id="subCategory">'+catOpts+'</select></div></div>'+
     '<div class="actions"><button class="btn gold" id="subSave">'+(editing?"Guardar cambios":"Agregar materia")+"</button>"+
     (editing?'<button class="btn ghost" id="subCancel">Cancelar</button>':"")+"</div></div>"+
