@@ -149,6 +149,9 @@
   .chat-form input{flex:1;min-width:0;padding:.5rem .6rem;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit}
   .alert-warn{background:var(--warn-bg);color:var(--warn);border:1px solid var(--warn);border-radius:12px;padding:.7rem .9rem;margin-bottom:1rem;font-weight:600}
   .alert-bad{background:var(--bad-bg);color:var(--bad);border:1px solid var(--bad);border-radius:12px;padding:.7rem .9rem;margin-bottom:1rem;font-weight:700}
+  .subpoints{margin:.35rem 0 .6rem;padding:.55rem .75rem;background:var(--surface2);border-radius:10px;font-size:.92rem}
+  .subpoints div{padding:.12rem 0}
+  .points-info{background:var(--info-bg);color:var(--info);border-radius:10px;padding:.55rem .75rem;font-size:.88rem;font-weight:600;margin-bottom:.85rem}
   .attach{display:inline-flex;align-items:center;gap:.4rem;background:var(--surface2);border:1px solid var(--line);border-radius:9px;padding:.35rem .6rem;font-size:.85rem;font-weight:600;color:var(--ink)}
   .empty{border:1.5px dashed var(--line);border-radius:var(--radius);padding:1.4rem;text-align:center;color:var(--ink-soft);background:var(--surface)}
   .back-btn{background:none;border:none;color:var(--info);font-weight:700;padding:.4rem 0;display:inline-flex;gap:.35rem;align-items:center}
@@ -168,6 +171,8 @@
   @media (min-width:821px){.toast{bottom:2rem}}
   .viewer-box{background:var(--surface2);border-radius:12px;padding:1rem;text-align:center}
   .viewer-box img{max-width:100%;border-radius:10px}
+  .viewer-box iframe{width:100%;height:65vh;min-height:340px;border:0;border-radius:10px;background:#fff}
+  .viewer-box video{max-width:100%;border-radius:10px}
   .grade-big{font-family:"Sora",sans-serif;font-size:2rem;color:var(--navy)}
   @media (prefers-color-scheme: dark){.grade-big{color:var(--gold)}}
   @media (prefers-color-scheme: dark){.btn.gold,.avatar,.fab,.sidenav button .count,.bottomnav button .count{color:#04302a}.badge.goldb{color:var(--gold)}}
@@ -203,7 +208,6 @@
     <div class="userchip">
       <div class="avatar" id="avatarInit">N</div>
       <div class="who"><b id="whoName">—</b><span id="whoRole">—</span></div>
-      <button class="logout-btn" id="pwBtn" type="button">Contraseña</button>
       <button class="logout-btn" id="logoutBtn" type="button">Salir</button>
     </div>
   </header>
@@ -222,6 +226,7 @@
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
 <script>
 "use strict";
 /* =====================================================================
@@ -231,6 +236,12 @@
    videoconferencia-bf1a6, colección "nazapps") para compartirlos entre
    el celular y la computadora. Sin internet la app sigue funcionando
    con los datos del navegador y sincroniza al volver la conexión.
+   Los archivos adjuntos (entregas de los alumnos y materiales del
+   maestro) se suben a Firebase Storage del mismo proyecto y su enlace
+   de descarga se guarda con la entrega o el material, para que el
+   maestro pueda abrirlos y verlos (por ejemplo un PDF) desde la app.
+   Storage requiere el plan Blaze: mientras no esté activo, la entrega
+   se guarda igual con el nombre del archivo, sin perder datos.
    ===================================================================== */
 var DB_KEY = "nazapps_db_v5";
 var SESSION_KEY = "nazapps_session_v5";
@@ -279,7 +290,7 @@ function seed(){
     teo:{id:"c_teo",subjectId:S.teo.id,teacherId:U.m1.id,name:"Licenciatura · Grupo A",startDate:"2026-02-02",endDate:"2026-06-13",status:"finalizada",studentIds:[U.a1.id,U.a2.id,U.a4.id,U.a6.id]}
   };
   var UN = [
-    {id:"un_p1",classId:C.pneu.id,title:"Unidad 1 · La persona del Espíritu Santo"},
+    {id:"un_p1",classId:C.pneu.id,title:"Unidad 1 · La persona del Espíritu Santo",subpoints:["Quién es el Espíritu Santo: su persona y su deidad.","Los nombres y símbolos del Espíritu Santo.","La obra del Espíritu en el Antiguo Testamento."]},
     {id:"un_p2",classId:C.pneu.id,title:"Unidad 2 · Los dones del Espíritu"},
     {id:"un_h1",classId:C.herm.id,title:"Unidad 1 · Principios de interpretación"},
     {id:"un_h2",classId:C.herm.id,title:"Unidad 2 · Géneros literarios"},
@@ -401,7 +412,8 @@ function loadFirebaseScripts(done){
   if(typeof firebase !== "undefined" && firebase.firestore){ done(); return; }
   var urls = [
     "https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js",
-    "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"
+    "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js",
+    "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"
   ];
   var i = 0;
   (function next(){
@@ -446,12 +458,81 @@ function assignmentsOf(classId, onlyPublished){
   return db.assignments.filter(function(a){ return a.classId===classId && (!onlyPublished || a.status==="publicada"); });
 }
 function submissionOf(assignmentId, studentId){ return db.submissions.find(function(s){return s.assignmentId===assignmentId && s.studentId===studentId;}); }
+/* Sistema de puntos de la clase: máximo 100 = asistencia 16 (2 pts por clase × 8 clases) + 84 entre tareas y foros */
+var ATTENDANCE_POINTS = 16;
+var MAX_POINTS = 100;
+function classPointsUsed(classId, excludeId){
+  return db.assignments.filter(function(a){ return a.classId===classId && a.id!==excludeId && (a.type==="tarea" || a.type==="pregunta"); })
+    .reduce(function(sum,a){ return sum + (Number(a.points)||0); }, 0);
+}
+function typeLabel(t){ return {"tarea":"Tarea","pregunta":"Foro","material":"Material"}[t] || t; }
+/* Número visible de cada tarea y foro dentro de su clase, en el orden en que se crearon:
+   las tareas se numeran Tarea 1, Tarea 2… y los foros Foro 1, Foro 2… por separado. */
+function itemNumber(a){
+  if(!a || (a.type!=="tarea" && a.type!=="pregunta")) return "";
+  var list = db.assignments.filter(function(x){ return x.classId===a.classId && x.type===a.type; });
+  var n = list.indexOf(a);
+  if(n<0) return "";
+  return (a.type==="tarea" ? "Tarea " : "Foro ") + (n+1);
+}
+function itemTitle(a){
+  if(!a) return "";
+  var num = itemNumber(a);
+  return (num ? num+". " : "") + (a.title||"");
+}
+function isLateSubmission(sub, a){
+  if(!sub || !a || a.type!=="tarea" || !a.due) return false;
+  if(sub.submittedAt) return new Date(sub.submittedAt).getTime() > new Date(a.due).getTime();
+  return !!sub.date && String(sub.date) > String(a.due).slice(0,10);
+}
+function lateBadge(sub, a){ return isLateSubmission(sub,a) ? ' <span class="badge bad">Entregada tarde</span>' : ""; }
+function subpointsHtml(un, idx){
+  var subs = un.subpoints || [];
+  if(!subs.length) return "";
+  var n = (idx||0)+1;
+  return '<div class="subpoints">'+subs.map(function(sp,i){ return "<div><b>"+n+"."+(i+1)+"</b> "+esc(sp)+"</div>"; }).join("")+"</div>";
+}
 function finalGrade(classId, studentId){
-  var tasks = assignmentsOf(classId,true).filter(function(a){return a.type==="tarea" && a.points>0;});
-  var got=0, possible=0;
-  tasks.forEach(function(a){ var s=submissionOf(a.id,studentId); if(s && s.status==="calificada" && s.grade!=null){ got+=Number(s.grade); possible+=Number(a.points); } });
-  if(!possible) return null;
-  return Math.round(got/possible*100);
+  var att = attendanceSummary(classId, studentId);
+  var total = Math.min(ATTENDANCE_POINTS, att.present*2);
+  var has = att.total>0;
+  assignmentsOf(classId,true).forEach(function(a){
+    if(a.type==="tarea"){
+      var s = submissionOf(a.id, studentId);
+      if(s && s.status==="calificada" && s.grade!=null){ total += Number(s.grade); has = true; }
+    } else if(a.type==="pregunta"){
+      var fg = forumGradeOf(a, studentId);
+      if(fg!=null){ total += fg; has = true; }
+      else if((a.forum||[]).some(function(m){ return m.by===studentId; })){ total += Number(a.points)||0; has = true; }
+    }
+  });
+  if(!has) return null;
+  return Math.min(MAX_POINTS, total);
+}
+/* Desglose de la calificación parcial acumulada de un alumno: tareas ya
+   calificadas + participación en foros ya calificada + acumulado por
+   asistencia, cada componente con su máximo posible. Usa exactamente las
+   mismas reglas que finalGrade, así el total coincide con la calificación
+   final cuando la clase termina. total es null si aún no hay nada registrado. */
+function gradeBreakdown(classId, studentId){
+  var att = attendanceSummary(classId, studentId);
+  var asistencia = Math.min(ATTENDANCE_POINTS, att.present*2);
+  var tareas = 0, foros = 0, tareasMax = 0, forosMax = 0;
+  var has = att.total>0;
+  assignmentsOf(classId,true).forEach(function(a){
+    if(a.type==="tarea"){
+      tareasMax += Number(a.points)||0;
+      var s = submissionOf(a.id, studentId);
+      if(s && s.status==="calificada" && s.grade!=null){ tareas += Number(s.grade); has = true; }
+    } else if(a.type==="pregunta"){
+      forosMax += Number(a.points)||0;
+      var fg = forumGradeOf(a, studentId);
+      if(fg!=null){ foros += fg; has = true; }
+      else if((a.forum||[]).some(function(m){ return m.by===studentId; })){ foros += Number(a.points)||0; has = true; }
+    }
+  });
+  return {tareas:tareas, foros:foros, asistencia:asistencia, tareasMax:tareasMax, forosMax:forosMax,
+    total: has ? Math.min(MAX_POINTS, tareas+foros+asistencia) : null, has:has};
 }
 function attendanceSummary(classId, studentId){
   var sessions = db.attendance.filter(function(a){return a.classId===classId;});
@@ -474,14 +555,58 @@ function chatHtml(sub){
     (msgs || '<p class="muted small" style="margin:.2rem 0">Sin mensajes todavía. Escribe el primero.</p>')+
     '<div class="chat-form"><input id="chatIn_'+sub.id+'" placeholder="Escribe un mensaje…" /><button class="btn small gold" data-chat-send="'+sub.id+'">Enviar</button></div></div>';
 }
+/* Puntos de participación que el maestro asignó a un alumno en un foro.
+   Se guardan en a.forumGrades = { studentId: puntos }. Si el maestro aún no
+   califica a un alumno que ya participó, su participación sigue valiendo los
+   puntos completos del foro (como funcionaba antes), para no alterar las
+   calificaciones ya generadas con la información subida. */
+function forumGradeOf(a, studentId){
+  if(!a || !a.forumGrades) return null;
+  var g = a.forumGrades[studentId];
+  return (g==null || g==="") ? null : Number(g);
+}
+/* Alumnos que participaron en el foro, en el orden de su primer comentario. */
+function forumParticipants(a){
+  var seen = {}, list = [];
+  (a.forum||[]).forEach(function(m){
+    var usr = userById(m.by);
+    if(!usr || usr.role!=="alumno") return;
+    if(!seen[m.by]){ seen[m.by] = {student:usr, count:0}; list.push(seen[m.by]); }
+    seen[m.by].count++;
+  });
+  return list;
+}
+/* Lista de participantes con su campo para calificar la participación.
+   Se usa únicamente en la pestaña Calificaciones: el maestro no califica
+   dentro de la sección Foro. */
+function forumGradeRowsHtml(a){
+  var parts = forumParticipants(a);
+  if(!parts.length) return '<p class="muted small">Ningún alumno ha participado todavía en este foro.</p>';
+  return parts.map(function(p){
+    var g = forumGradeOf(a, p.student.id);
+    return '<div class="list-row"><div class="grow"><b>'+esc(p.student.name)+'</b>'+
+      '<div class="muted small">'+p.count+' comentario(s) en el foro'+(g!=null ? ' · Participación calificada: <b>'+g+' / '+a.points+' pts</b>' : ' · Sin calificar: por ahora vale los '+a.points+' pts completos por participar')+'</div></div>'+
+      '<div style="display:flex;gap:.5rem;align-items:flex-end;flex-wrap:wrap"><div class="field" style="margin:0;max-width:9rem"><label>Puntos (0–'+a.points+')</label><input type="number" min="0" max="'+a.points+'" id="fgrade_'+a.id+'_'+p.student.id+'" value="'+(g!=null?g:"")+'" placeholder="'+a.points+'" /></div>'+
+      '<button class="btn small gold" data-forum-grade="'+a.id+':'+p.student.id+'">Guardar</button></div></div>';
+  }).join("");
+}
 function forumHtml(a){
   var viewer = me();
-  var posts = (a.forum||[]).map(function(m){
+  var myGradeHtml = "";
+  if(viewer && viewer.role==="alumno"){
+    var myG = forumGradeOf(a, viewer.id);
+    if(myG!=null) myGradeHtml = '<p class="muted small" style="margin:.2rem 0">Tu participación en este foro ya fue calificada: <b>'+myG+' de '+a.points+' pts</b>.</p>';
+    else if((a.forum||[]).some(function(m){return m.by===viewer.id;})) myGradeHtml = '<p class="muted small" style="margin:.2rem 0">Ya participaste en este foro; tu participación vale hasta <b>'+a.points+' pts</b>.</p>';
+  }
+  /* Solo el autor de un comentario puede borrarlo; nadie más (ni el maestro,
+     ni admin/super) puede borrar comentarios ajenos. */
+  var posts = (a.forum||[]).map(function(m, idx){
     var by = userById(m.by);
     var mine = viewer && m.by===viewer.id;
-    return '<div class="chat-msg'+(mine?" mine":"")+'"><div class="who-line">'+esc(by?by.name:"Usuario")+" · "+roleName(by?by.role:"")+" · "+fmtDate(m.at)+'</div><span class="bubble">'+esc(m.text)+"</span></div>";
+    var delBtn = mine ? '<div style="margin-top:.25rem"><button class="btn small danger" data-forum-del="'+a.id+":"+idx+'">Borrar comentario</button></div>' : "";
+    return '<div class="chat-msg'+(mine?" mine":"")+'"><div class="who-line">'+esc(by?by.name:"Usuario")+" · "+roleName(by?by.role:"")+" · "+fmtDate(m.at)+'</div><span class="bubble">'+esc(m.text)+"</span>"+delBtn+"</div>";
   }).join("");
-  return '<div class="chat"><h4>Foro de la pregunta · Participación: '+a.points+' pts</h4>'+
+  return '<div class="chat">'+ myGradeHtml +
     (posts || '<p class="muted small" style="margin:.2rem 0">Todavía no hay participaciones. Sé el primero en participar.</p>')+
     '<div class="chat-form"><input id="forumIn_'+a.id+'" placeholder="Escribe tu participación…" /><button class="btn small gold" data-forum-send="'+a.id+'">Participar</button></div></div>';
 }
@@ -518,7 +643,7 @@ function openModal(html){ document.getElementById("modalRoot").innerHTML = '<div
 function closeModal(){ document.getElementById("modalRoot").innerHTML=""; }
 function attachBadge(att){
   if(!att) return "";
-  var kinds={pdf:"PDF",word:"Word",imagen:"Imagen",video:"Video",link:"Enlace",otro:"Archivo"};
+  var kinds={pdf:"PDF",word:"Word",imagen:"Imagen",video:"Video",link:"Enlace",otro:"Archivo",archivo:"Archivo"};
   return '<span class="attach"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.4 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.2-9.19a4 4 0 115.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48"/></svg>'+esc(kinds[att.kind]||"Archivo")+": "+esc(att.name||"adjunto")+"</span>";
 }
 function statusBadge(st){
@@ -528,34 +653,89 @@ function statusBadge(st){
     "finalizada":'<span class="badge gray">Finalizada</span>',"presente":'<span class="badge ok">P · Presente</span>',
     "ausente":'<span class="badge bad">Ausente (falta)</span>'}[st] || '<span class="badge gray">'+esc(st)+"</span>";
 }
+/* Tipo de archivo según la extensión del nombre (para el distintivo y el visor) */
+function fileKindOf(name){
+  var n = String(name||"").toLowerCase();
+  if(/\.pdf$/.test(n)) return "pdf";
+  if(/\.(doc|docx|odt|rtf)$/.test(n)) return "word";
+  if(/\.(png|jpe?g|gif|webp|bmp|svg)$/.test(n)) return "imagen";
+  if(/\.(mp4|webm|mov|m4v)$/.test(n)) return "video";
+  return "archivo";
+}
 function viewAttachment(att){
   if(!att){ toast("Esta entrega no tiene adjunto."); return; }
   var body;
-  if(att.kind==="link" && att.url){
+  var kind = att.kind || fileKindOf(att.name);
+  var openBtn = att.url ? '<div class="actions" style="justify-content:center;margin-top:.7rem"><a class="btn gold" href="'+esc(att.url)+'" target="_blank" rel="noopener">Abrir archivo</a><a class="btn ghost" href="'+esc(att.url)+'" download="'+esc(att.name||"adjunto")+'">Descargar</a></div>' : "";
+  if(kind==="link" && att.url){
     body = '<p class="muted">Este adjunto es un enlace externo:</p><p style="overflow-wrap:anywhere"><a href="'+esc(att.url)+'" target="_blank" rel="noopener">'+esc(att.url)+"</a></p>";
-  } else if(att.kind==="imagen" && att.url){
-    body = '<div class="viewer-box"><img src="'+esc(att.url)+'" alt="Imagen adjunta" /></div>';
+  } else if(att.url && kind==="pdf"){
+    body = '<div class="viewer-box"><p style="margin-top:0"><b>'+esc(att.name||"Documento PDF")+'</b></p><iframe src="'+esc(att.url)+'" title="Vista previa del PDF adjunto"></iframe>'+openBtn+"</div>";
+  } else if(att.url && kind==="imagen"){
+    body = '<div class="viewer-box"><img src="'+esc(att.url)+'" alt="Imagen adjunta" />'+openBtn+"</div>";
+  } else if(att.url && kind==="video"){
+    body = '<div class="viewer-box"><video src="'+esc(att.url)+'" controls playsinline></video>'+openBtn+"</div>";
+  } else if(att.url){
+    body = '<div class="viewer-box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="width:2.6rem;height:2.6rem;color:var(--gold)"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg><p><b>'+esc(att.name||"Archivo adjunto")+'</b></p><p class="muted">Este tipo de archivo no se previsualiza aquí; ábrelo o descárgalo con los botones.</p>'+openBtn+"</div>";
   } else {
-    body = '<div class="viewer-box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="width:2.6rem;height:2.6rem;color:var(--gold)"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg><p><b>'+esc(att.name||"Archivo adjunto")+'</b></p><p class="muted">Vista previa no disponible para este tipo de archivo en la demostración. El archivo quedó registrado con la entrega.</p></div>';
+    body = '<div class="viewer-box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="width:2.6rem;height:2.6rem;color:var(--gold)"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg><p><b>'+esc(att.name||"Archivo adjunto")+'</b></p><p class="muted">El archivo quedó registrado con la entrega, pero todavía no tiene enlace para verlo aquí: el almacenamiento de archivos (Firebase Storage) se activa al pasar el proyecto al plan Blaze. Los archivos que se suban después de activarlo se podrán abrir y ver desde esta ventana.</p></div>';
   }
   openModal("<h2>Adjunto</h2>"+body+'<div class="actions modal-actions"><button class="btn block" onclick="closeModal()">Cerrar</button></div>');
 }
-function readAttachment(formPrefix){
-  var kind = document.getElementById(formPrefix+"Kind").value;
-  var nameEl = document.getElementById(formPrefix+"Name");
+/* ---------------- Firebase Storage: subida de archivos adjuntos ----------------
+   El archivo se sube a Firebase Storage (proyecto videoconferencia-bf1a6,
+   bucket de FS_CONFIG) y se guarda su enlace de descarga junto con la
+   entrega o el material, para sincronizarlo por Firestore como los demás
+   datos. Storage exige el plan Blaze: si aún no está activo, si no hay
+   conexión o si la subida falla por cualquier motivo, la entrega se
+   guarda de todos modos con el nombre del archivo (y el enlace pegado,
+   si lo hay), sin romperse ni perder datos. */
+function storageRef(){
+  if(typeof firebase === "undefined" || !firebase.storage) return null;
+  try{
+    if(!firebase.apps.length) firebase.initializeApp(FS_CONFIG);
+    return firebase.storage().ref();
+  }catch(e){ return null; }
+}
+function uploadFileToStorage(file, folder, done){
+  var root = storageRef();
+  if(!root){ done(null); return; }
+  var safeName = String(file.name||"archivo").replace(/[^\w.\-]+/g,"_");
+  var path = "nazapps/"+folder+"/"+uid("f")+"_"+safeName;
+  var ref = root.child(path);
+  var finished = false;
+  function finish(att){ if(!finished){ finished = true; done(att); } }
+  try{
+    ref.put(file).then(function(){
+      return ref.getDownloadURL();
+    }).then(function(url){
+      finish({kind:fileKindOf(file.name), name:file.name, url:url, storagePath:path});
+    }).catch(function(){ finish(null); });
+  }catch(e){ finish(null); }
+}
+/* Lee el adjunto de un formulario (archivo y/o enlace). Si hay archivo,
+   primero intenta subirlo a Storage y llama a done con el adjunto ya con
+   su enlace; si la subida no es posible, done recibe el adjunto con el
+   nombre del archivo (y el enlace pegado, si lo hay). */
+function resolveAttachment(formPrefix, folder, done){
   var fileEl = document.getElementById(formPrefix+"File");
-  var url = "", name = nameEl ? nameEl.value.trim() : "";
-  if(fileEl && fileEl.files && fileEl.files.length){ name = fileEl.files[0].name; }
-  if(kind==="link"){ url = name; if(url && !/^https?:\/\//i.test(url)) url = "https://"+url; name = name || "Enlace"; }
-  if(!name && kind!=="link") return null;
-  if(kind==="link" && !url) return null;
-  return {kind:kind, name:name, url:url};
+  var linkEl = document.getElementById(formPrefix+"Link");
+  var url = linkEl ? linkEl.value.trim() : "";
+  if(url && !/^https?:\/\//i.test(url)) url = "https://"+url;
+  if(fileEl && fileEl.files && fileEl.files.length){
+    var file = fileEl.files[0];
+    uploadFileToStorage(file, folder, function(att){
+      if(att){ done(att); return; }
+      done({kind:fileKindOf(file.name), name:file.name, url:url});
+    });
+    return;
+  }
+  if(url){ done({kind:"link", name:url, url:url}); return; }
+  done(null);
 }
 function attachFields(prefix){
-  return '<div class="field"><label>Adjunto (opcional)</label>'+
-    '<select id="'+prefix+'Kind"><option value="pdf">Archivo PDF</option><option value="word">Documento Word</option><option value="imagen">Imagen</option><option value="video">Video</option><option value="link">Enlace (link)</option><option value="otro">Otro archivo</option></select></div>'+
-    '<div class="row2"><div class="field"><label>Archivo</label><input type="file" id="'+prefix+'File" /></div>'+
-    '<div class="field"><label>Nombre o enlace</label><input id="'+prefix+'Name" placeholder="Nombre del archivo o https://…" /></div></div>';
+  return '<div class="field"><label>Adjunto</label><input type="file" id="'+prefix+'File" /></div>'+
+    '<div class="field"><label>Enlace</label><input id="'+prefix+'Link" placeholder="https://…" /></div>';
 }
 /* ---------------- Navegación ---------------- */
 var ICONS = {
@@ -624,8 +804,6 @@ function render(){
   document.getElementById("avatarInit").textContent = initials(u.name);
   document.getElementById("whoName").textContent = u.name;
   document.getElementById("whoRole").textContent = roleName(u.role);
-  var pwB = document.getElementById("pwBtn");
-  if(pwB) pwB.classList.toggle("hidden", u.role==="admin" || u.role==="super");
   renderNav();
   var root = document.getElementById("viewRoot");
   if(ui.view==="inicio") root.innerHTML = viewInicio();
@@ -709,7 +887,7 @@ function viewInicio(){
       salasBannerHtml()+
       (pend ? '<div class="card" style="border-color:var(--gold)"><b>Tienes '+pend+' entrega(s) por calificar.</b><div class="actions"><button class="btn gold small" data-goto="porcalificar">Revisar ahora</button></div></div>' : "")+
       (mine.length ? '<div class="grid">'+mine.map(function(c){return classCard(c,false);}).join("")+"</div>" : '<div class="empty">Todavía no tienes clases activas asignadas.</div>')+
-      '<p class="muted" style="margin-top:1rem">Usa el botón <b>+</b> para crear rápido una tarea, material o pregunta.</p>';
+      '<p class="muted" style="margin-top:1rem">Usa el botón <b>+</b> para crear rápido una tarea, un foro o un material.</p>';
   }
   // alumno
   var myActive = db.classes.filter(function(c){return c.studentIds.indexOf(u.id)>=0 && c.status==="activa";});
@@ -1136,24 +1314,25 @@ function viewClase(){
 function assignmentRow(a, c, isTeacherSide, isStudent){
   var u = me();
   var unit = unitById(a.unitId);
-  var html = '<div class="list-row"><div class="grow"><b>'+esc(a.title)+"</b> "+
-    '<span class="badge '+(a.type==="tarea"?"info":a.type==="material"?"goldb":"gray")+'">'+a.type+"</span> "+statusBadge(a.status)+
+  var html = '<div class="list-row"><div class="grow"><b>'+esc(itemTitle(a))+"</b> "+
+    '<span class="badge '+(a.type==="tarea"?"info":a.type==="material"?"goldb":"gray")+'">'+typeLabel(a.type)+"</span> "+statusBadge(a.status)+
     (a.desc?'<div class="muted">'+esc(a.desc)+"</div>":"")+
-    '<div class="muted small">'+(a.type==="material" ? "Material de apoyo o referencia para la clase" : a.type==="pregunta" ? "Pregunta · Participación en el foro: "+a.points+" pts" : "Valor: "+a.points+" pts · Entrega: "+fmtDateTime(a.due))+"</div>"+
+    '<div class="muted small">'+(a.type==="material" ? "Material de apoyo o referencia para la clase" : a.type==="pregunta" ? "Foro · Puntos por participación: "+a.points+" pts" : "Valor: "+a.points+" pts · Entrega: "+fmtDateTime(a.due))+"</div>"+
     (a.attachment?'<div style="margin-top:.35rem">'+attachBadge(a.attachment)+' <button class="btn small ghost" data-view-att="'+a.id+'">Ver</button></div>':"");
-  if(a.type==="pregunta") html += '<div class="muted small" style="margin-top:.4rem">El foro de esta pregunta está en la sección <b>Foro</b> de la clase, indicado con su unidad y su pregunta.</div>';
+  if(a.type==="pregunta") html += '<div class="muted small" style="margin-top:.4rem">Este foro está en la sección <b>Foro</b> de la clase, indicado con su unidad y su tema.</div>';
   if(isStudent && a.type==="tarea"){
     var sub = submissionOf(a.id, u.id);
     if(!sub) html += '<div style="margin-top:.4rem"><span class="badge warn">Pendiente</span></div><div class="actions"><button class="btn small gold" data-submit-for="'+a.id+'">Entregar tarea</button></div>';
-    else if(sub.status==="entregada") html += '<div style="margin-top:.4rem"><span class="badge info">Entregada el '+fmtDate(sub.date)+' · En revisión</span></div>'+chatHtml(sub);
-    else if(sub.status==="rechazada") html += '<div style="margin-top:.4rem"><span class="badge bad">Rechazada</span>'+(sub.comment?' <span class="muted">“'+esc(sub.comment)+'”</span>':"")+'</div><div class="actions"><button class="btn small gold" data-submit-for="'+a.id+'">Corregir y entregar</button></div>'+chatHtml(sub);
-    else if(sub.status==="calificada") html += '<div style="margin-top:.4rem"><span class="badge ok">Calificada: '+sub.grade+" / "+a.points+"</span>"+(sub.comment?' <span class="muted">“'+esc(sub.comment)+'”</span>':"")+"</div>"+chatHtml(sub);
+    else if(sub.status==="entregada") html += '<div style="margin-top:.4rem"><span class="badge info">Entregada el '+fmtDate(sub.date)+' · En revisión</span>'+lateBadge(sub,a)+'</div>'+chatHtml(sub);
+    else if(sub.status==="rechazada") html += '<div style="margin-top:.4rem"><span class="badge bad">Rechazada</span>'+lateBadge(sub,a)+(sub.comment?' <span class="muted">“'+esc(sub.comment)+'”</span>':"")+'</div><div class="actions"><button class="btn small gold" data-submit-for="'+a.id+'">Corregir y entregar</button></div>'+chatHtml(sub);
+    else if(sub.status==="calificada") html += '<div style="margin-top:.4rem"><span class="badge ok">Calificada: '+sub.grade+" / "+a.points+"</span>"+lateBadge(sub,a)+(sub.comment?' <span class="muted">“'+esc(sub.comment)+'”</span>':"")+"</div>"+chatHtml(sub);
   }
   if(isTeacherSide){
     var count = db.submissions.filter(function(x){return x.assignmentId===a.id;}).length;
     html += '<div class="actions">';
     if(a.status==="borrador") html += '<button class="btn small gold" data-publish="'+a.id+'">Publicar</button>';
     html += '<span class="muted small" style="align-self:center">'+count+' entrega(s)</span>';
+    html += '<button class="btn small ghost" data-edit-assignment="'+a.id+'">Editar</button>';
     html += '<button class="btn small ghost" data-del-assignment="'+a.id+'">Borrar</button></div>';
   }
   html += "</div></div>";
@@ -1162,48 +1341,58 @@ function assignmentRow(a, c, isTeacherSide, isStudent){
 function tabUnidades(c, isTeacherSide, isStudent){
   var units = unitsOf(c.id);
   var html = "";
+  /* MATERIAL: va por encima de las unidades (apoyo o referencia, sin calificación ni fecha de entrega) */
+  var mats = db.assignments.filter(function(a){ return a.classId===c.id && a.type==="material"; });
+  if(isStudent) mats = mats.filter(function(a){ return a.status==="publicada"; });
+  html += '<div class="card"><h3>Material</h3><p class="muted small">Material de apoyo o referencia para la clase. No lleva calificación ni fecha de entrega.</p>'+
+    (mats.length ? mats.map(function(a){ return assignmentRow(a,c,isTeacherSide,isStudent); }).join("") : '<p class="muted">Sin material todavía.</p>')+"</div>";
+  /* UNIDADES con sus subpuntos */
   if(isTeacherSide){
-    html += '<div class="card"><h3>Nueva unidad</h3><div style="display:flex;gap:.5rem;flex-wrap:wrap"><input id="newUnitTitle" placeholder="Ej. Unidad 3 · El fruto del Espíritu" style="flex:1;min-width:12rem;padding:.55rem .65rem;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit" /><button class="btn gold" id="addUnitBtn">Crear unidad</button></div></div>';
+    html += '<div class="card"><h3>Nueva unidad</h3>'+
+      '<div class="field"><label>Nombre de la unidad</label><input id="newUnitTitle" placeholder="Ej. UNIDAD I. EL ORIGEN DE LA BIBLIA" /></div>'+
+      '<div class="field"><label>Subpuntos de la unidad (uno por línea)</label><textarea id="newUnitSubs" rows="4" placeholder="La tradición oral y escrita.&#10;La tradición oral, escrita, conceptos e historia.&#10;Antiguo testamento, Nuevo testamento, tiempo inter testamentario, origen e historia."></textarea><p class="hint">Se numeran solos según el número de la unidad: 1.1, 1.2, 1.3…</p></div>'+
+      '<div class="actions"><button class="btn gold" id="addUnitBtn">Crear unidad</button></div></div>';
   }
   if(!units.length) html += '<div class="empty">Esta clase aún no tiene unidades. '+(isTeacherSide?"Crea la primera con el formulario de arriba.":"")+"</div>";
-  units.forEach(function(un){
-    var items = db.assignments.filter(function(a){return a.unitId===un.id;});
-    if(isStudent) items = items.filter(function(a){return a.status==="publicada";});
+  units.forEach(function(un, idx){
+    var items = db.assignments.filter(function(a){ return a.unitId===un.id && a.type!=="material"; });
+    if(isStudent) items = items.filter(function(a){ return a.status==="publicada"; });
     if(isStudent){
-      var sBody = items.length ? items.map(function(a){return assignmentRow(a,c,isTeacherSide,isStudent);}).join("") : '<p class="muted">Sin contenido en esta unidad todavía.</p>';
+      var sBody = subpointsHtml(un, idx) + (items.length ? items.map(function(a){return assignmentRow(a,c,isTeacherSide,isStudent);}).join("") : '<p class="muted">Sin contenido en esta unidad todavía.</p>');
       html += foldHtml("unit_"+un.id, "<span>"+esc(un.title)+'</span> <span class="badge info">'+items.length+" elemento(s)</span>", sBody, false);
       return;
     }
     var unitBtns = isTeacherSide ? '<span style="display:flex;gap:.4rem;flex:none"><button class="btn small ghost" data-edit-unit="'+un.id+'">Editar</button><button class="btn small danger" data-del-unit="'+un.id+'">Borrar</button></span>' : "";
     html += '<div class="card"><div style="display:flex;gap:.6rem;align-items:flex-start"><h3 style="flex:1;margin-top:0">'+esc(un.title)+"</h3>"+unitBtns+"</div>"+
+      subpointsHtml(un, idx)+
       (items.length ? items.map(function(a){return assignmentRow(a,c,isTeacherSide,isStudent);}).join("") : '<p class="muted">Sin contenido en esta unidad todavía.</p>')+"</div>";
   });
   return html;
 }
 function tabForo(c, isTeacherSide, isStudent){
   var units = unitsOf(c.id);
-  var html = '<div class="card"><h3>Foro de participación</h3><p class="muted small">Cada foro pertenece a una pregunta: aquí se indica de qué unidad y de qué pregunta es. Toca una pregunta para expandir su foro, participar y comentar las participaciones de los demás.</p>';
+  var html = '<div class="card"><h3>Foro de participación</h3><p class="muted small">Toca un foro para expandirlo y ver los comentarios; el maestro también puede participar. Cada quien puede borrar solo sus propios comentarios.'+(isTeacherSide ? ' La participación de los alumnos se califica en la pestaña <b>Calificaciones</b> de la clase.' : '')+'</p>';
   var any = false;
   units.forEach(function(un){
     var qs = db.assignments.filter(function(a){return a.unitId===un.id && a.type==="pregunta";});
     if(!isTeacherSide) qs = qs.filter(function(a){return a.status==="publicada";});
     qs.forEach(function(a){
       any = true;
-      var title = "<span>"+esc(un.title)+"</span> · <span>"+esc(a.title)+'</span> <span class="badge gray">pregunta</span> <span class="badge goldb">'+a.points+' pts por participación</span> '+statusBadge(a.status);
-      var body = (a.desc?'<p class="muted">'+esc(a.desc)+"</p>":"") +
-        (a.status==="publicada" ? forumHtml(a) : '<p class="muted">Esta pregunta está en borrador: publícala desde la pestaña de unidades para abrir su foro.</p>');
+      var num = itemNumber(a);
+      var title = (num ? "<span><b>"+esc(num)+"</b></span> · " : "")+"<span>"+esc(un.title)+"</span> · <span>"+esc(a.title)+"</span>"+(a.status==="borrador" ? ' <span class="badge warn">Borrador</span>' : "");
+      var body = (a.status==="publicada" ? forumHtml(a) : '<p class="muted">Este foro está en borrador: publícalo desde la pestaña de unidades para abrirlo.</p>');
       html += foldHtml("foro_"+a.id, title, body, false);
     });
   });
-  if(!any) html += '<p class="muted">Todavía no hay preguntas con foro en esta clase.</p>';
+  if(!any) html += '<p class="muted">Todavía no hay foros en esta clase.</p>';
   html += "</div>";
   return html;
 }
 function gradingItem(sub, showTask){
   var a = assignmentById(sub.assignmentId); if(!a) return "";
   var st = userById(sub.studentId); var c = classById(a.classId); var s = c?subjectById(c.subjectId):null;
-  return '<div class="list-row"><div class="grow"><b>'+esc(st?st.name:"Alumno")+'</b>'+(showTask?" — "+esc(a.title):"")+
-    '<div class="muted small">'+(showTask?esc(s?s.name:"")+" · ":"")+"Entregada el "+fmtDate(sub.date)+" · Valor: "+a.points+" pts · "+statusBadge(sub.status)+(sub.grade!=null?" · Nota: <b>"+sub.grade+"</b>":"")+"</div>"+
+  return '<div class="list-row"><div class="grow"><b>'+esc(st?st.name:"Alumno")+'</b>'+(showTask?" — "+esc(itemTitle(a)):"")+
+    '<div class="muted small">'+(showTask?esc(s?s.name:"")+" · ":"")+"Entregada el "+fmtDate(sub.date)+" · Valor: "+a.points+" pts · "+statusBadge(sub.status)+lateBadge(sub,a)+(sub.grade!=null?" · Nota: <b>"+sub.grade+"</b>":"")+"</div>"+
     (sub.attachment?'<div style="margin-top:.35rem">'+attachBadge(sub.attachment)+' <button class="btn small ghost" data-view-sub-att="'+sub.id+'">Ver documento</button></div>':"")+
     '<div style="display:flex;gap:.5rem;align-items:flex-end;flex-wrap:wrap;margin-top:.6rem"><div class="field" style="margin:0;max-width:10rem"><label>Calificación (0–'+a.points+')</label><input type="number" min="0" max="'+a.points+'" id="grade_'+sub.id+'" value="'+(sub.grade!=null?sub.grade:"")+'" /></div>'+
     '<button class="btn small gold" data-grade="'+sub.id+'">Calificar</button>'+
@@ -1225,14 +1414,16 @@ function unitTaskTree(c, onlyWithSubs, includeQuestions){
         .sort(function(x,y){ return (x.status==="entregada"?0:1)-(y.status==="entregada"?0:1); });
       if(onlyWithSubs && !subs.length) return "";
       var body = subs.length ? subs.map(function(s){return gradingItem(s,false);}).join("") : '<p class="muted">Ningún alumno ha enviado esta tarea todavía.</p>';
-      return foldHtml("task_"+a.id, "<span>"+esc(a.title)+'</span> <span class="badge info">'+subs.length+" entrega(s)</span>", body, false);
+      return foldHtml("task_"+a.id, "<span>"+esc(itemTitle(a))+'</span> <span class="badge info">'+subs.length+" entrega(s)</span>", body, false);
     }).join("");
     if(includeQuestions){
       var qs = db.assignments.filter(function(a){return a.unitId===un.id && a.type==="pregunta";});
       taskHtml += qs.map(function(a){
-        return '<div class="list-row"><div class="grow"><b>'+esc(a.title)+'</b> <span class="badge gray">pregunta</span> '+statusBadge(a.status)+
+        return '<div class="list-row"><div class="grow"><b>'+esc(itemTitle(a))+'</b> <span class="badge gray">foro</span> '+statusBadge(a.status)+
           (a.desc?'<div class="muted">'+esc(a.desc)+"</div>":"")+
-          '<div class="muted small">Puntos por participación: <b>'+a.points+'</b> · Su foro está en la sección Foro de la clase.</div></div></div>';
+          '<div class="muted small">Puntos por participación: <b>'+a.points+'</b> · Los comentarios están en la sección Foro de la clase.</div>'+
+          (a.status==="publicada" ? '<div style="margin-top:.6rem"><b class="small">Participación de los alumnos</b>'+forumGradeRowsHtml(a)+'</div>' : "")+
+          "</div></div>";
       }).join("");
     }
     if(onlyWithSubs && !taskHtml) return "";
@@ -1240,16 +1431,42 @@ function unitTaskTree(c, onlyWithSubs, includeQuestions){
   }).join("");
 }
 function tabCalificaciones(c){
-  return '<div class="card"><h3>Calificaciones por unidad y tarea</h3>'+
-    '<p class="muted small">Orden: primero la unidad, luego la tarea y dentro la lista de alumnos que la enviaron. En cada entrega puedes calificar, rechazar y conversar con el alumno en su chat. Las preguntas aparecen solo con sus parámetros y sus puntos por participación; su foro está en la sección Foro. Toca una unidad o tarea para expandirla o recogerla.</p>'+
-    unitTaskTree(c, false, true)+"</div>";
+  /* Acumulado de calificación por asistencia de cada alumno: solo el total
+     de puntos (2 por clase asistida, máximo ATTENDANCE_POINTS = 16).
+     El registro fecha por fecha NO va aquí; vive en la pestaña Asistencia. */
+  var attRows = c.studentIds.map(function(sid){
+    var st = userById(sid); if(!st) return "";
+    var sum = attendanceSummary(c.id, sid);
+    var pts = Math.min(ATTENDANCE_POINTS, sum.present*2);
+    return '<div class="list-row"><div class="grow"><b>'+esc(st.name)+'</b><div class="muted small">'+sum.present+' asistencia(s) registrada(s)</div></div><b>'+pts+' / '+ATTENDANCE_POINTS+' pts</b></div>';
+  }).join("");
+  /* Calificación parcial acumulada por alumno: lo que lleva hasta el momento,
+     con el desglose por componente (tareas calificadas, participación en foros
+     calificada y acumulado por asistencia) y el total sobre 100. */
+  var parcialRows = c.studentIds.map(function(sid){
+    var st = userById(sid); if(!st) return "";
+    var b = gradeBreakdown(c.id, sid);
+    if(!b.has) return '<div class="list-row"><div class="grow"><b>'+esc(st.name)+'</b><div class="muted small">Aún no tiene tareas calificadas, participación calificada en foros ni asistencia registrada.</div></div><div style="text-align:right;flex:none"><div class="muted small">Parcial acumulado</div><b>— / 100</b></div></div>';
+    return '<div class="list-row"><div class="grow"><b>'+esc(st.name)+'</b>'+
+      '<div class="muted small">Tareas calificadas: <b>'+b.tareas+' / '+b.tareasMax+' pts</b> · Participación en foros: <b>'+b.foros+' / '+b.forosMax+' pts</b> · Asistencia: <b>'+b.asistencia+' / '+ATTENDANCE_POINTS+' pts</b></div></div>'+
+      '<div style="text-align:right;flex:none"><div class="muted small">Parcial acumulado</div><span class="grade-big" style="font-size:1.6rem">'+b.total+'</span> <b>/ 100</b></div></div>';
+  }).join("");
+  return '<div class="card"><h3>Calificación parcial acumulada</h3>'+
+    '<p class="muted small">El total parcial que lleva cada alumno hasta el momento: suma de sus tareas ya calificadas, su participación en foros ya calificada y su acumulado por asistencia. Se actualiza conforme se califican más tareas y foros y se registra más asistencia; al terminar la clase, este total es la calificación final.</p>'+
+    (parcialRows || '<p class="muted">Esta clase no tiene alumnos asignados.</p>')+"</div>"+
+    '<div class="card"><h3>Calificaciones por unidad y tarea</h3>'+
+    '<p class="muted small">Orden: primero la unidad, luego la tarea y dentro la lista de alumnos que la enviaron. En cada entrega puedes calificar, rechazar y conversar con el alumno en su chat. Aquí también se califica la participación en los foros: en cada foro se muestran los alumnos que participaron y puedes ponerle a cada uno sus puntos de participación, hasta el máximo del foro; esos puntos cuentan en la calificación final. Toca una unidad o tarea para expandirla o recogerla.</p>'+
+    unitTaskTree(c, false, true)+"</div>"+
+    '<div class="card"><h3>Acumulado por asistencia</h3>'+
+    '<p class="muted small">Puntos acumulados por asistencia de cada alumno: 2 pts por cada clase asistida, hasta un máximo de '+ATTENDANCE_POINTS+' pts. El registro fecha por fecha está en la pestaña Asistencia.</p>'+
+    (attRows || '<p class="muted">Esta clase no tiene alumnos asignados.</p>')+"</div>";
 }
 function tabMisEntregas(c){
   var u = me();
   var subs = db.submissions.filter(function(s){ var a=assignmentById(s.assignmentId); return a && a.classId===c.id && s.studentId===u.id; });
   var rows = subs.map(function(sub){
     var a = assignmentById(sub.assignmentId);
-    return '<div class="list-row"><div class="grow"><b>'+esc(a?a.title:"Tarea")+"</b> "+statusBadge(sub.status)+
+    return '<div class="list-row"><div class="grow"><b>'+esc(a?itemTitle(a):"Tarea")+"</b> "+statusBadge(sub.status)+lateBadge(sub,a)+
       '<div class="muted small">Entregada el '+fmtDate(sub.date)+(sub.grade!=null?" · Calificación: <b>"+sub.grade+" / "+(a?a.points:"")+"</b>":"")+"</div>"+
       (sub.comment?'<div class="muted">Comentario del maestro: “'+esc(sub.comment)+'”</div>':"")+
       (sub.attachment?'<div style="margin-top:.35rem">'+attachBadge(sub.attachment)+"</div>":"")+chatHtml(sub)+"</div></div>";
@@ -1330,6 +1547,19 @@ function bindGradingList(scope){
     var a = assignmentById(sub.assignmentId); if(a) ui.expanded["unit_"+a.unitId] = true;
     saveDB(); render(); toast("Mensaje enviado en el chat de la tarea.");
   }); });
+  scope.querySelectorAll("[data-forum-grade]").forEach(function(b){ b.addEventListener("click", function(){
+    var parts = String(b.getAttribute("data-forum-grade")).split(":");
+    var a = assignmentById(parts[0]); if(!a) return;
+    var sid = parts[1];
+    var input = document.getElementById("fgrade_"+a.id+"_"+sid);
+    var v = input ? input.value : "";
+    var gv = Number(v);
+    if(v==="" || isNaN(gv) || gv<0 || gv>a.points){ toast("Escribe los puntos de participación entre 0 y "+a.points+"."); return; }
+    if(!a.forumGrades) a.forumGrades = {};
+    a.forumGrades[sid] = gv;
+    ui.expanded["foro_"+a.id] = true;
+    saveDB(); render(); toast("Participación calificada: "+gv+" de "+a.points+" pts.");
+  }); });
   scope.querySelectorAll("[data-forum-send]").forEach(function(b){ b.addEventListener("click", function(){
     var a = assignmentById(b.getAttribute("data-forum-send")); if(!a) return;
     var input = document.getElementById("forumIn_"+a.id);
@@ -1338,6 +1568,17 @@ function bindGradingList(scope){
     if(!a.forum) a.forum = [];
     a.forum.push({by:me().id, text:text, at:todayISO()});
     saveDB(); render(); toast("Participación publicada en el foro.");
+  }); });
+  scope.querySelectorAll("[data-forum-del]").forEach(function(b){ b.addEventListener("click", function(){
+    var parts = String(b.getAttribute("data-forum-del")).split(":");
+    var a = assignmentById(parts[0]); if(!a || !a.forum) return;
+    var idx = parseInt(parts[1],10);
+    var m = a.forum[idx]; if(!m) return;
+    var viewer = me(); if(!viewer) return;
+    if(m.by!==viewer.id){ toast("Solo puedes borrar tus propios comentarios."); return; }
+    a.forum.splice(idx,1);
+    ui.expanded["foro_"+a.id] = true;
+    saveDB(); render(); toast("Comentario borrado del foro.");
   }); });
   scope.querySelectorAll("details.fold").forEach(function(d){
     d.addEventListener("toggle", function(){ ui.expanded[d.getAttribute("data-fold")] = d.open; });
@@ -1354,10 +1595,15 @@ function bindClase(){
   if(addUnit) addUnit.addEventListener("click", function(){
     var title = document.getElementById("newUnitTitle").value.trim();
     if(!title){ toast("Escribe el nombre de la unidad."); return; }
-    db.units.push({id:uid("un"),classId:c.id,title:title}); saveDB(); render(); toast("Unidad creada.");
+    var subsEl = document.getElementById("newUnitSubs");
+    var subs = subsEl ? subsEl.value.split("\n").map(function(x){return x.trim();}).filter(Boolean) : [];
+    db.units.push({id:uid("un"),classId:c.id,title:title,subpoints:subs}); saveDB(); render(); toast("Unidad creada.");
   });
   document.querySelectorAll("[data-publish]").forEach(function(b){ b.addEventListener("click", function(){
     var a = assignmentById(b.getAttribute("data-publish")); if(a){ a.status="publicada"; saveDB(); render(); toast("Publicado. Ya lo ven los alumnos."); }
+  }); });
+  document.querySelectorAll("[data-edit-assignment]").forEach(function(b){ b.addEventListener("click", function(){
+    openCreateAssignmentModal(b.getAttribute("data-edit-assignment"));
   }); });
   document.querySelectorAll("[data-del-assignment]").forEach(function(b){ b.addEventListener("click", function(){
     var id=b.getAttribute("data-del-assignment");
@@ -1384,11 +1630,14 @@ function bindClase(){
   document.querySelectorAll("[data-edit-unit]").forEach(function(b){ b.addEventListener("click", function(){
     var un = unitById(b.getAttribute("data-edit-unit")); if(!un) return;
     openModal('<h2>Editar unidad</h2><div class="field"><label>Nombre de la unidad</label><input id="euTitle" value="'+esc(un.title)+'" /></div>'+
+      '<div class="field"><label>Subpuntos de la unidad (uno por línea)</label><textarea id="euSubs" rows="5">'+esc((un.subpoints||[]).join("\n"))+'</textarea><p class="hint">Se numeran solos según el número de la unidad: 1.1, 1.2, 1.3…</p></div>'+
       '<div class="actions modal-actions"><button class="btn gold" id="euSave" style="flex:1">Guardar</button><button class="btn ghost" onclick="closeModal()">Cancelar</button></div>');
     document.getElementById("euSave").addEventListener("click", function(){
       var t = document.getElementById("euTitle").value.trim();
       if(!t){ toast("Escribe el nombre de la unidad."); return; }
-      un.title = t; saveDB(); closeModal(); render(); toast("Unidad actualizada.");
+      un.title = t;
+      un.subpoints = document.getElementById("euSubs").value.split("\n").map(function(x){return x.trim();}).filter(Boolean);
+      saveDB(); closeModal(); render(); toast("Unidad actualizada.");
     });
   }); });
   document.querySelectorAll("[data-del-unit]").forEach(function(b){ b.addEventListener("click", function(){
@@ -1437,8 +1686,8 @@ function noticeItem(item, kind){
   if(kind==="pend") right = '<button class="btn small gold" data-submit-for="'+a.id+'">Entregar</button>';
   if(kind==="rej") right = '<button class="btn small gold" data-submit-for="'+a.id+'">Corregir</button>';
   if(kind==="grad" && sub) right = '<span class="grade-big">'+sub.grade+'</span>';
-  return '<div class="list-row"><div class="grow"><b>'+esc(a.title)+'</b><div class="muted">'+esc(s?s.name:"")+" · "+esc(unitById(a.unitId)?unitById(a.unitId).title:"")+'</div>'+
-    '<div class="muted small">'+(kind==="pend" ? "Entrega límite: "+fmtDateTime(a.due) : kind==="del" ? "Entregada el "+fmtDate(sub.date) : kind==="rej" ? "Rechazada"+(sub.comment?": “"+esc(sub.comment)+"”":"") : "Calificada"+(sub.comment?": “"+esc(sub.comment)+"”":""))+'</div></div>'+right+"</div>";
+  return '<div class="list-row"><div class="grow"><b>'+esc(itemTitle(a))+'</b><div class="muted">'+esc(s?s.name:"")+" · "+esc(unitById(a.unitId)?unitById(a.unitId).title:"")+'</div>'+
+    '<div class="muted small">'+(kind==="pend" ? "Entrega límite: "+fmtDateTime(a.due) : kind==="del" ? "Entregada el "+fmtDate(sub.date)+(isLateSubmission(sub,a)?" · <b>Entregada tarde</b>":"") : kind==="rej" ? "Rechazada"+(sub.comment?": “"+esc(sub.comment)+"”":"") : "Calificada"+(sub.comment?": “"+esc(sub.comment)+"”":""))+'</div></div>'+right+"</div>";
 }
 function viewAvisos(){
   var u = me(); var n = studentNotices(u.id);
@@ -1458,55 +1707,132 @@ function classOptions(classes, selectedId){
 function unitOptions(classId, selectedId){
   return unitsOf(classId).map(function(un){ return '<option value="'+un.id+'"'+(un.id===selectedId?" selected":"")+">"+esc(un.title)+"</option>"; }).join("");
 }
-function openCreateAssignmentModal(){
+function openCreateAssignmentModal(editId){
   var u = me();
+  var editing = editId ? assignmentById(editId) : null;
   var classes = db.classes.filter(function(c){return c.teacherId===u.id && c.status==="activa";});
   if(u.role==="admin"||u.role==="super") classes = db.classes.filter(function(c){return c.status==="activa";});
+  if(editing && !classes.some(function(c){return c.id===editing.classId;})){
+    var ec = classById(editing.classId); if(ec) classes.push(ec);
+  }
   if(!classes.length){ toast("No tienes clases activas para agregar contenido."); return; }
-  var firstUnits = unitsOf(classes[0].id);
-  openModal('<h2>Nueva tarea, material o pregunta</h2>'+
-    '<div class="field"><label>Clase / materia</label><select id="caClass">'+classOptions(classes)+"</select></div>"+
-    '<div class="field"><label>Unidad</label><select id="caUnit">'+(firstUnits.length?unitOptions(classes[0].id):'<option value="">(Primero crea una unidad dentro de la clase)</option>')+"</select></div>"+
-    '<div class="field"><label>Tipo</label><select id="caType"><option value="tarea">Tarea</option><option value="material">Material (apoyo o referencia, sin calificación)</option><option value="pregunta">Pregunta (con foro de participación)</option></select></div>'+
-    '<div class="field"><label>Título</label><input id="caTitle" placeholder="Ej. Reporte de lectura" /></div>'+
-    '<div class="field"><label>Descripción / instrucciones</label><textarea id="caDesc" placeholder="Explica en qué consiste…"></textarea></div>'+
-    '<div class="row2"><div class="field" id="caPointsWrap"><label id="caPointsLabel">Calificación (puntos)</label><input type="number" id="caPoints" value="100" min="0" /></div>'+
-    '<div class="field" id="caDueWrap"><label>Fecha y hora de entrega</label><input type="datetime-local" id="caDue" /></div></div>'+
+  var startClassId = editing ? editing.classId : classes[0].id;
+  var firstUnits = unitsOf(startClassId);
+  var curAtt = editing && editing.attachment ? editing.attachment : null;
+  openModal('<h2>'+(editing ? "Editar tarea, foro o material" : "Crear tarea, foro o material")+'</h2>'+
+    '<div class="field"><label>Materia</label><select id="caClass">'+classOptions(classes, startClassId)+"</select></div>"+
+    '<div class="field"><label>Tipo</label><select id="caType">'+
+    '<option value="tarea"'+(editing&&editing.type==="tarea"?" selected":"")+'>Tarea</option>'+
+    '<option value="pregunta"'+(editing&&editing.type==="pregunta"?" selected":"")+'>Foro</option>'+
+    '<option value="material"'+(editing&&editing.type==="material"?" selected":"")+'>Material</option></select></div>'+
+    '<div class="field" id="caUnitWrap"><label>Unidad</label><select id="caUnit">'+(firstUnits.length?unitOptions(startClassId, editing?editing.unitId:""):'<option value="">(Primero crea una unidad dentro de la clase)</option>')+"</select></div>"+
+    '<div class="field"><label id="caTitleLabel">Título</label><input id="caTitle" placeholder="Ej. Reporte de lectura" value="'+(editing?esc(editing.title||""):"")+'" /></div>'+
+    '<div class="field"><label id="caDescLabel">Descripción</label><textarea id="caDesc" placeholder="Explica en qué consiste…">'+(editing?esc(editing.desc||""):"")+'</textarea></div>'+
+    '<div class="field" id="caPointsWrap"><label id="caPointsLabel">Calificación (puntos)</label><input type="number" id="caPoints" value="'+(editing?(Number(editing.points)||0):10)+'" min="0" /></div>'+
+    '<div class="points-info" id="caPointsInfo"></div>'+
+    '<div class="alert-bad hidden" id="caPointsAlert" style="margin-bottom:.85rem"></div>'+
+    '<div class="field" id="caDueWrap"><label>Fecha y hora de entrega</label><input type="datetime-local" id="caDue" /></div>'+
     '<p class="hint" id="caTypeHint" style="margin:-.3rem 0 .7rem"></p>'+
     attachFields("ca")+
-    '<div class="field"><label>¿Publicar ahora o guardar en borrador?</label><select id="caStatus"><option value="publicada">Publicar ahora</option><option value="borrador">Guardar en borrador</option></select></div>'+
-    '<div class="actions modal-actions"><button class="btn gold" id="caSave" style="flex:1">Guardar</button><button class="btn ghost" onclick="closeModal()">Cancelar</button></div>');
-  document.getElementById("caClass").addEventListener("change", function(){
-    document.getElementById("caUnit").innerHTML = unitOptions(this.value) || '<option value="">(Primero crea una unidad dentro de la clase)</option>';
-  });
+    '<div class="field"><label>Publicar/Borrador</label><select id="caStatus"><option value="publicada">Publicar</option><option value="borrador">Borrador</option></select><p class="hint">Al publicar, el alumno lo puede ver; mientras esté en borrador, no lo ve.</p></div>'+
+    '<div class="actions modal-actions"><button class="btn gold" id="caSave" style="flex:1">'+(editing ? "Guardar cambios" : "Guardar")+'</button><button class="btn ghost" onclick="closeModal()">Cancelar</button></div>');
+  var caClass = document.getElementById("caClass"), caType = document.getElementById("caType"),
+      caPoints = document.getElementById("caPoints"), caUnit = document.getElementById("caUnit");
+  function refreshCaPoints(){
+    var info = document.getElementById("caPointsInfo"), alertBox = document.getElementById("caPointsAlert");
+    if(caType.value==="material"){ info.style.display="none"; alertBox.classList.add("hidden"); return; }
+    info.style.display="";
+    var used = classPointsUsed(caClass.value, editing ? editing.id : undefined);
+    var pts = Number(caPoints.value)||0;
+    var restan = MAX_POINTS - ATTENDANCE_POINTS - used;
+    info.textContent = "Puntos de la clase (máximo "+MAX_POINTS+"): asistencia "+ATTENDANCE_POINTS+" (2 por clase × 8 clases) + tareas y foros ya creados: "+used+" pts. Te quedan "+Math.max(0,restan)+" puntos para repartir entre tareas y foros.";
+    if(pts > 0 && pts > restan){
+      alertBox.textContent = "⚠ Alerta: esos "+pts+" puntos rebasan los "+Math.max(0,restan)+" que te quedan. La suma de asistencia (16) + tareas + foros no puede pasar de "+MAX_POINTS+" puntos.";
+      alertBox.classList.remove("hidden");
+    } else {
+      alertBox.classList.add("hidden");
+    }
+  }
   function applyCaType(){
-    var t = document.getElementById("caType").value;
+    var t = caType.value;
+    document.getElementById("caUnitWrap").style.display = t==="material" ? "none" : "";
     document.getElementById("caPointsWrap").style.display = t==="material" ? "none" : "";
     document.getElementById("caDueWrap").style.display = t==="tarea" ? "" : "none";
-    document.getElementById("caPointsLabel").textContent = t==="pregunta" ? "Puntos por participación" : "Calificación (puntos)";
-    if(t==="pregunta") document.getElementById("caPoints").value = 20;
+    document.getElementById("caTitleLabel").textContent = t==="pregunta" ? "Tema del foro" : "Título";
+    document.getElementById("caDescLabel").textContent = t==="material" ? "Indicaciones" : t==="pregunta" ? "Tema a debatir" : "Descripción";
+    document.getElementById("caPointsLabel").textContent = t==="pregunta" ? "Puntos máximos de calificación" : "Calificación (puntos)";
     document.getElementById("caTypeHint").textContent =
-      t==="material" ? "El material es de apoyo o referencia para la clase: no lleva calificación ni fecha de entrega." :
-      t==="pregunta" ? "La pregunta abre un foro donde los alumnos participan entre ellos y contigo; los puntos son por participación." : "";
+      t==="material" ? "El material es de apoyo o referencia para la clase: no lleva calificación ni fecha de entrega, y se publica por encima de las unidades." :
+      t==="pregunta" ? "El foro es el tema a debatir por los alumnos; el maestro también puede participar." : "";
+    refreshCaPoints();
   }
-  document.getElementById("caType").addEventListener("change", applyCaType);
+  caClass.addEventListener("change", function(){
+    caUnit.innerHTML = unitOptions(this.value) || '<option value="">(Primero crea una unidad dentro de la clase)</option>';
+    refreshCaPoints();
+  });
+  caType.addEventListener("change", applyCaType);
+  caPoints.addEventListener("input", refreshCaPoints);
   applyCaType();
+  if(editing){
+    var dueEl = document.getElementById("caDue"); if(dueEl && editing.due) dueEl.value = editing.due;
+    var stEl = document.getElementById("caStatus"); if(stEl) stEl.value = editing.status || "publicada";
+    var linkEl = document.getElementById("caLink");
+    if(linkEl && curAtt && curAtt.kind==="link" && curAtt.url) linkEl.value = curAtt.url;
+    if(curAtt && linkEl){
+      var attNote = document.createElement("p"); attNote.className = "hint";
+      attNote.textContent = "Adjunto actual: "+(curAtt.name||"archivo")+". Si no eliges un archivo nuevo ni cambias el enlace, el adjunto se conserva tal como está.";
+      var linkField = linkEl.closest ? linkEl.closest(".field") : null;
+      if(linkField) linkField.appendChild(attNote);
+    }
+  }
   document.getElementById("caSave").addEventListener("click", function(){
-    var classId = document.getElementById("caClass").value;
-    var unitId = document.getElementById("caUnit").value;
+    var saveBtn = this;
+    var classId = caClass.value;
+    var type = caType.value;
+    var unitId = type==="material" ? "" : caUnit.value;
     var title = document.getElementById("caTitle").value.trim();
-    var type = document.getElementById("caType").value;
-    if(!unitId){ toast("Esta clase no tiene unidades. Crea una unidad dentro de la clase primero."); return; }
-    if(!title){ toast("Escribe el título."); return; }
-    db.assignments.push({ id:uid("as"), classId:classId, unitId:unitId,
-      type:type, title:title,
-      desc:document.getElementById("caDesc").value.trim(),
-      points: type==="material" ? 0 : (Number(document.getElementById("caPoints").value)||0),
-      due: type==="tarea" ? document.getElementById("caDue").value : "",
-      status:document.getElementById("caStatus").value,
-      attachment:readAttachment("ca"), forum:[] });
-    saveDB(); closeModal(); toast("Guardado en la unidad indicada.");
-    openClass(classId, "unidades");
+    if(type!=="material" && !unitId){ toast("Esta clase no tiene unidades. Crea una unidad dentro de la clase primero."); return; }
+    if(!title){ toast(type==="pregunta" ? "Escribe el tema del foro." : "Escribe el título."); return; }
+    var points = type==="material" ? 0 : (Number(caPoints.value)||0);
+    if(type!=="material" && points>0){
+      var used = classPointsUsed(classId, editing ? editing.id : undefined);
+      if(ATTENDANCE_POINTS + used + points > MAX_POINTS){
+        refreshCaPoints();
+        toast("⚠ No se puede guardar: la suma de asistencia (16) + tareas + foros pasaría de "+MAX_POINTS+" puntos. Te quedan "+Math.max(0,MAX_POINTS-ATTENDANCE_POINTS-used)+" puntos.");
+        return;
+      }
+    }
+    var desc = document.getElementById("caDesc").value.trim();
+    var due = type==="tarea" ? document.getElementById("caDue").value : "";
+    var status = document.getElementById("caStatus").value;
+    var fileEl = document.getElementById("caFile");
+    var hasFile = !!(fileEl && fileEl.files && fileEl.files.length);
+    if(hasFile){ saveBtn.disabled = true; saveBtn.textContent = "Subiendo archivo…"; }
+    resolveAttachment("ca", type==="material" ? "materiales" : "adjuntos", function(att){
+      if(editing){
+        /* Edición: se actualiza el mismo registro, conservando su id, los
+           comentarios del foro, las calificaciones de participación y las
+           entregas de los alumnos. Sin adjunto nuevo se conserva el actual. */
+        if(att && curAtt && att.kind==="link" && curAtt.kind==="link" && att.url===curAtt.url) att = curAtt;
+        editing.classId = classId; editing.unitId = unitId; editing.type = type;
+        editing.title = title; editing.desc = desc; editing.points = points;
+        editing.due = due; editing.status = status;
+        if(att) editing.attachment = att;
+        if(!editing.forum) editing.forum = [];
+        saveDB(); closeModal(); toast("Cambios guardados.");
+        if(ui.view==="clase" && ui.classId!==classId) openClass(classId, "unidades"); else render();
+        return;
+      }
+      db.assignments.push({ id:uid("as"), classId:classId, unitId:unitId,
+        type:type, title:title,
+        desc:desc,
+        points:points,
+        due:due,
+        status:status,
+        attachment:att, forum:[] });
+      saveDB(); closeModal(); toast(type==="material" ? "Material guardado." : "Guardado en la unidad indicada.");
+      openClass(classId, "unidades");
+    });
   });
 }
 function openSubmitModal(preselectAssignmentId){
@@ -1521,7 +1847,7 @@ function openSubmitModal(preselectAssignmentId){
         var s = submissionOf(a.id, u.id);
         return !s || s.status==="rechazada"; // solo pendientes o rechazadas; las entregadas y calificadas ya no son opción
       })
-      .map(function(a){ return '<option value="'+a.id+'"'+(a.id===preselectAssignmentId?" selected":"")+">"+esc(a.title)+"</option>"; }).join("");
+      .map(function(a){ return '<option value="'+a.id+'"'+(a.id===preselectAssignmentId?" selected":"")+">"+esc(itemTitle(a))+"</option>"; }).join("");
   }
   var startUnit = preselectAssignmentId && assignmentById(preselectAssignmentId) ? assignmentById(preselectAssignmentId).unitId : (unitsOf(startClass.id)[0]||{}).id;
   openModal('<h2>Entregar tarea</h2>'+
@@ -1538,14 +1864,24 @@ function openSubmitModal(preselectAssignmentId){
   sbUnit.addEventListener("change", refreshAssignments);
   refreshAssignments();
   document.getElementById("sbSave").addEventListener("click", function(){
+    var saveBtn = this;
     var asgId = sbAsg.value;
     if(!asgId){ toast("Elige la tarea a entregar."); return; }
-    var att = readAttachment("sb");
-    if(!att){ toast("Adjunta un archivo o pega un enlace para entregar."); return; }
-    var existing = submissionOf(asgId, u.id);
-    if(existing){ existing.attachment = att; existing.date = todayISO(); existing.status="entregada"; existing.grade=null; }
-    else db.submissions.push({id:uid("sub"), assignmentId:asgId, studentId:u.id, date:todayISO(), attachment:att, status:"entregada", grade:null, comment:""});
-    saveDB(); closeModal(); render(); toast("Tarea entregada. El maestro la revisará.");
+    var fileEl = document.getElementById("sbFile");
+    var linkEl = document.getElementById("sbLink");
+    var hasFile = !!(fileEl && fileEl.files && fileEl.files.length);
+    var hasLink = !!(linkEl && linkEl.value.trim());
+    if(!hasFile && !hasLink){ toast("Adjunta un archivo o pega un enlace para entregar."); return; }
+    if(hasFile){ saveBtn.disabled = true; saveBtn.textContent = "Subiendo archivo…"; }
+    resolveAttachment("sb", "entregas", function(att){
+      if(!att){ toast("Adjunta un archivo o pega un enlace para entregar."); return; }
+      var existing = submissionOf(asgId, u.id);
+      var nowISO = new Date().toISOString();
+      if(existing){ existing.attachment = att; existing.date = todayISO(); existing.submittedAt = nowISO; existing.status="entregada"; existing.grade=null; }
+      else db.submissions.push({id:uid("sub"), assignmentId:asgId, studentId:u.id, date:todayISO(), submittedAt:nowISO, attachment:att, status:"entregada", grade:null, comment:""});
+      saveDB(); closeModal(); render();
+      toast(isLateSubmission({submittedAt:nowISO}, assignmentById(asgId)) ? "Tarea entregada tarde: se subió después de la fecha y hora de entrega." : "Tarea entregada. El maestro la revisará.");
+    });
   });
 }
 function onFab(){
@@ -1743,19 +2079,6 @@ function confirmarEliminarSala(docId){
 }
 
 /* ---------------- Sesión / arranque ---------------- */
-function openChangePassword(){
-  var u = me(); if(!u) return;
-  openModal('<h2>Cambiar contraseña</h2>'+
-    '<div class="field"><label for="cpNow">Contraseña actual</label><input type="password" id="cpNow" autocomplete="current-password" placeholder="Escribe tu contraseña actual" /></div>'+
-    '<div class="field"><label for="cpNew">Contraseña nueva</label><input type="password" id="cpNew" autocomplete="new-password" placeholder="Escribe tu contraseña nueva" /></div>'+
-    '<div class="actions modal-actions"><button class="btn gold" id="cpSave" style="flex:1">Guardar</button><button class="btn ghost" onclick="closeModal()">Cancelar</button></div>');
-  document.getElementById("cpSave").addEventListener("click", function(){
-    if(document.getElementById("cpNow").value !== u.password){ toast("La contraseña actual no coincide."); return; }
-    var nw = document.getElementById("cpNew").value;
-    if(nw.length < 6){ toast("La contraseña nueva debe tener al menos 6 caracteres."); return; }
-    u.password = nw; saveDB(); closeModal(); toast("Contraseña actualizada.");
-  });
-}
 function doLogout(){
   session = null;
   try{ sessionStorage.removeItem(SESSION_KEY); }catch(e){}
@@ -1781,7 +2104,6 @@ function init(){
     toast("Bienvenido, "+found.name+".");
   });
   document.getElementById("logoutBtn").addEventListener("click", doLogout);
-  document.getElementById("pwBtn").addEventListener("click", openChangePassword);
   document.getElementById("fabBtn").addEventListener("click", onFab);
   initCloudSync();
   initSalas();
