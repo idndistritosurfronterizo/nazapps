@@ -327,18 +327,8 @@ function seed(){
 }
 function persistLocal(){ try{ localStorage.setItem(DB_KEY, JSON.stringify(db)); }catch(e){ toast("No se pudo guardar en este navegador."); } }
 function saveDB(){ persistLocal(); markLocalChange(); }
-/* Cuenta de administrador de Marco Herrera: debe existir siempre en los
-   datos de la app, también cuando el estado llega de Firestore con una
-   versión guardada antes de su alta. */
-function ensureMarcoAdmin(){
-  if(!db || !db.users) return false;
-  var exists = db.users.some(function(u){ return u.username && String(u.username).toLowerCase()==="adherrera"; });
-  if(exists) return false;
-  db.users.push({id:"u_admin2",username:"adherrera",password:"",name:"Marco Herrera",role:"admin",email:"",phone1:"",phone2:""});
-  return true;
-}
 function loadDB(){
-  try{ var raw = localStorage.getItem(DB_KEY); if(raw){ db = JSON.parse(raw); if(ensureMarcoAdmin()) persistLocal(); return; } }catch(e){}
+  try{ var raw = localStorage.getItem(DB_KEY); if(raw){ db = JSON.parse(raw); return; } }catch(e){}
   db = seed(); persistLocal();
 }
 
@@ -385,7 +375,7 @@ function applyRemoteDB(remote){
   syncMeta.updatedAt = remote.updatedAt || "";
   syncMeta.writeId = remote.writeId || "";
   saveSyncMeta();
-  if(ensureMarcoAdmin()) saveDB(); else persistLocal();
+  persistLocal();
   if(session && !userById(session)){ session = null; try{ sessionStorage.removeItem(SESSION_KEY); }catch(e){} }
   render();
 }
@@ -806,7 +796,7 @@ function adminPeople(role){
     var n = role==="maestro" ? db.classes.filter(function(c){return c.teacherId===p.id;}).length+" clase(s)"
           : role==="alumno" ? db.classes.filter(function(c){return c.studentIds.indexOf(p.id)>=0;}).length+" clase(s)"
           : "Cuenta de acceso · "+roleName(role);
-    var detail = "Usuario: <b>"+esc(p.username)+"</b> · Contraseña: <b>"+(p.password ? esc(p.password) : "sin crear (primer ingreso)")+"</b> · "+n;
+    var detail = "Usuario: <b>"+esc(p.username)+"</b> · Contraseña: <b>"+(p.password ? esc(p.password) : "sin asignar")+"</b> · "+n;
     if(p.email) detail += '<br>Correo: '+esc(p.email);
     var tels = [p.phone1,p.phone2].filter(Boolean).join(" · ");
     if(tels) detail += "<br>Tel: "+esc(tels);
@@ -849,7 +839,7 @@ function adminEstatus(){
     }).join("");
     html += '<div class="card"><button class="back-btn" data-student-detail="">← Volver a la lista por estatus</button>'+
       '<h3 style="margin-top:.4rem">'+esc(sel.name)+'</h3>'+
-      '<p class="muted" style="margin-top:-.3rem">Usuario: <b>'+esc(sel.username)+'</b> · Contraseña: <b>'+(sel.password ? esc(sel.password) : "sin crear (primer ingreso)")+'</b> · '+studentStatusBadge(sel.status||"Activo")+'</p>'+
+      '<p class="muted" style="margin-top:-.3rem">Usuario: <b>'+esc(sel.username)+'</b> · Contraseña: <b>'+(sel.password ? esc(sel.password) : "sin asignar")+'</b> · '+studentStatusBadge(sel.status||"Activo")+'</p>'+
       '<p class="muted">Correo: '+esc(sel.email||"—")+' · Tel: '+esc([sel.phone1,sel.phone2].filter(Boolean).join(" · ")||"—")+'<br>Iglesia: '+esc(sel.church||"—")+' · Fecha de ingreso: '+fmtDate(sel.entryDate)+'</p>'+
       '<div class="table-scroll"><table><thead><tr><th>Materia</th><th>Maestro</th><th class="num">Calificación</th></tr></thead><tbody>'+
       (rows || '<tr><td colspan="3" class="muted">El alumno no tiene materias asignadas.</td></tr>')+"</tbody></table></div>"+
@@ -918,7 +908,7 @@ function bindAdministrar(){
   if(pSave) pSave.addEventListener("click", function(){
     var role=pSave.getAttribute("data-role");
     var name=document.getElementById("pName").value.trim(), usr=document.getElementById("pUser").value.trim(), pw=document.getElementById("pPass").value.trim();
-    if(!name||!usr){ toast("Completa el nombre y el usuario. La contraseña puede quedar vacía: el usuario la crea en su primer ingreso."); return; }
+    if(!name||!usr){ toast("Completa el nombre y el usuario. Si la contraseña queda vacía, el usuario no podrá entrar hasta que un administrador le asigne una desde el registro."); return; }
     if(db.users.some(function(u){return u.username.toLowerCase()===usr.toLowerCase() && u.id!==ui.editId;})){ toast("Ese usuario ya existe."); return; }
     var extra = { email:document.getElementById("pEmail").value.trim(), phone1:document.getElementById("pPhone1").value.trim(), phone2:document.getElementById("pPhone2").value.trim() };
     if(role==="alumno"){
@@ -1753,23 +1743,6 @@ function confirmarEliminarSala(docId){
 }
 
 /* ---------------- Sesión / arranque ---------------- */
-function openSetupPassword(user){
-  openModal('<h2>Crea tu contraseña</h2>'+
-    '<p class="muted">Es el primer ingreso de <b>'+esc(user.name)+'</b> (usuario <b>'+esc(user.username)+'</b>). Crea la contraseña de tu cuenta: la necesitarás en tus próximos ingresos y podrás cambiarla con el botón «Contraseña» de la barra superior.</p>'+
-    '<div class="field"><label for="spNew">Contraseña nueva</label><input type="password" id="spNew" autocomplete="new-password" placeholder="Escribe tu contraseña nueva" /></div>'+
-    '<div class="field"><label for="spNew2">Confirmar contraseña</label><input type="password" id="spNew2" autocomplete="new-password" placeholder="Confirma tu contraseña" /></div>'+
-    '<div class="actions modal-actions"><button class="btn gold" id="spSave" style="flex:1">Guardar y entrar</button><button class="btn ghost" onclick="closeModal()">Cancelar</button></div>');
-  document.getElementById("spSave").addEventListener("click", function(){
-    var a = document.getElementById("spNew").value, b = document.getElementById("spNew2").value;
-    if(a.length < 6){ toast("La contraseña debe tener al menos 6 caracteres."); return; }
-    if(a !== b){ toast("Las contraseñas no coinciden."); return; }
-    user.password = a; saveDB(); closeModal();
-    session = user.id;
-    try{ sessionStorage.setItem(SESSION_KEY, session); }catch(e){}
-    ui.view = "inicio"; ui.classId = null; render();
-    toast("Bienvenido, "+user.name+".");
-  });
-}
 function openChangePassword(){
   var u = me(); if(!u) return;
   openModal('<h2>Cambiar contraseña</h2>'+
@@ -1799,9 +1772,8 @@ function init(){
     var pw = document.getElementById("loginPass").value;
     var found = db.users.find(function(x){return x.username.toLowerCase()===usr.toLowerCase();});
     var err = document.getElementById("loginError");
-    if(!found || (found.password && found.password!==pw)){ err.textContent = "Usuario o contraseña incorrectos. Revisa los datos e inténtalo de nuevo."; err.classList.remove("hidden"); return; }
+    if(!found || !found.password || found.password!==pw){ err.textContent = "Usuario o contraseña incorrectos. Revisa los datos e inténtalo de nuevo."; err.classList.remove("hidden"); return; }
     err.classList.add("hidden");
-    if(!found.password){ openSetupPassword(found); return; }
     session = found.id;
     try{ sessionStorage.setItem(SESSION_KEY, session); }catch(e2){}
     ui.view="inicio"; ui.classId=null;
