@@ -529,12 +529,12 @@ function activarNotificaciones(){
       if(token){ guardarTokenPush(token); toast("Notificaciones activadas en este dispositivo"); }
       else toast("No se pudieron activar las notificaciones en este dispositivo.");
       updatePushButton();
-    }).catch(function(){
-      toast("No se pudieron activar las notificaciones en este dispositivo.");
+    }).catch(function(err){
+      toast(("No se pudieron activar las notificaciones: " + (err && err.name ? err.name : "Error") + ": " + (err && err.message ? err.message : err)).slice(0, 180));
       updatePushButton();
     });
-  }).catch(function(){
-    toast("No se pudieron activar las notificaciones en este dispositivo.");
+  }).catch(function(err){
+    toast(("No se pudieron activar las notificaciones: " + (err && err.name ? err.name : "Error") + ": " + (err && err.message ? err.message : err)).slice(0, 180));
     updatePushButton();
   });
 }
