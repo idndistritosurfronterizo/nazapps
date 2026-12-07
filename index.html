@@ -76,6 +76,11 @@
   .userchip .who b{display:block;font-size:.9rem}
   .userchip .who span{font-size:.72rem;color:#c8d3e4;text-transform:capitalize}
   .logout-btn{background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:10px;padding:.4rem .7rem;font-weight:700}
+  .push-btn{display:inline-flex;align-items:center;gap:.4rem}
+  .push-btn .icon{width:1.05rem;height:1.05rem}
+  .push-btn.push-on{background:rgba(45,212,191,.16);border-color:rgba(45,212,191,.55);color:#99f6e4;opacity:1}
+  .push-btn.push-note{font-size:.68rem;font-weight:600;line-height:1.3;white-space:normal;text-align:left;max-width:15rem}
+  @media (max-width:560px){.push-btn{font-size:.8rem;padding:.4rem .5rem}.push-btn.push-note{font-size:.62rem;max-width:9.5rem}}
   .layout{display:flex;min-height:calc(100dvh - 3.4rem)}
   .sidenav{width:14.5rem;flex:none;background:var(--surface);border-right:1px solid var(--line);padding:1rem .7rem;display:flex;flex-direction:column;gap:.25rem}
   .sidenav button{display:flex;align-items:center;gap:.6rem;background:none;border:none;border-radius:10px;padding:.6rem .7rem;color:var(--ink);font-weight:600;text-align:left;width:100%}
@@ -212,6 +217,7 @@
     <div class="userchip">
       <div class="avatar" id="avatarInit">N</div>
       <div class="who"><b id="whoName">—</b><span id="whoRole">—</span></div>
+      <button class="logout-btn push-btn hidden" id="pushBtn" type="button">Activar notificaciones</button>
       <button class="logout-btn" id="logoutBtn" type="button">Salir</button>
     </div>
   </header>
@@ -231,6 +237,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js"></script>
 <script>
 "use strict";
 /* =====================================================================
@@ -410,6 +417,7 @@ function retryFirebaseInit(){
   loadFirebaseScripts(function(){
     initCloudSync();
     initSalas();
+    if(session){ initPushForeground(); refrescarTokenPush(); }
   });
 }
 function loadFirebaseScripts(done){
@@ -417,7 +425,8 @@ function loadFirebaseScripts(done){
   var urls = [
     "https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js",
     "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js",
-    "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"
+    "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js",
+    "https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js"
   ];
   var i = 0;
   (function next(){
@@ -446,6 +455,208 @@ function initCloudSync(){
     }, function(err){ /* sin conexión o sin permiso: se sigue con los datos locales */ });
     window.addEventListener("online", function(){ pushCloud(); });
   }catch(e){ syncDocRef = null; armFirebaseRetry(); }
+}
+
+/* ---------------- Notificaciones push (Firebase Cloud Messaging) ----------------
+   Avisos reales al celular aunque la app esté cerrada, vía el
+   servidorcito gratuito en Cloudflare (PUSH_WORKER_URL), que manda los
+   mensajes por Firebase Cloud Messaging. Cada dispositivo que activa
+   las notificaciones guarda su token en el arreglo pushTokens del
+   registro del usuario; ese arreglo viaja con el estado completo a
+   Firestore (colección "nazapps", documento "estado") con el mismo
+   guardado de siempre (saveDB). Quien no tiene tokens simplemente no
+   recibe avisos y la app funciona igual. */
+var PUSH_WORKER_URL = "https://nazapps-push.idndistritosurfronterizo.workers.dev";
+var PUSH_SHARED_SECRET = "qsdMA_aF9iTRKz_lvkaEvmTqmiEzfdXdgADhFv4AZlU";
+var VAPID_PUBLIC_KEY = "BJsrNt8JUQaX7EvTFat509xH_bn1blrj92xPGPHOlkOdGvrmfTrOxFANVQJhwK6cf-jpZ3bc0rFB8Op_Joiq4ek";
+var PUSH_BELL = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/></svg>';
+var pushRegistration = null;
+var pushMessaging = null;
+var pushTokenActual = null;
+var pushForegroundListo = false;
+function pushSoportado(){
+  return ("Notification" in window) && ("serviceWorker" in navigator) && ("PushManager" in window)
+    && typeof firebase !== "undefined" && typeof firebase.messaging === "function";
+}
+function esIOS(){ return /iphone|ipad|ipod/i.test(navigator.userAgent || ""); }
+function obtenerMessaging(){
+  try{
+    if(typeof firebase === "undefined" || typeof firebase.messaging !== "function") return null;
+    if(!firebase.apps.length) firebase.initializeApp(FS_CONFIG);
+    if(!pushMessaging) pushMessaging = firebase.messaging();
+    return pushMessaging;
+  }catch(e){ return null; }
+}
+function registrarServiceWorkerPush(){
+  if(pushRegistration) return Promise.resolve(pushRegistration);
+  return navigator.serviceWorker.register("firebase-messaging-sw.js", { scope: "./" }).then(function(reg){
+    pushRegistration = reg;
+    return reg;
+  });
+}
+function guardarTokenPush(token){
+  var u = me(); if(!u || !token) return;
+  pushTokenActual = token;
+  if(!u.pushTokens) u.pushTokens = [];
+  if(u.pushTokens.indexOf(token) < 0){ u.pushTokens.push(token); saveDB(); }
+  updatePushButton();
+}
+function pedirTokenPush(){
+  var msg = obtenerMessaging(); if(!msg) return Promise.reject(new Error("sin messaging"));
+  return registrarServiceWorkerPush().then(function(reg){
+    return msg.getToken({ vapidKey: VAPID_PUBLIC_KEY, serviceWorkerRegistration: reg });
+  });
+}
+/* Al iniciar sesión, si el permiso ya está concedido, se refresca y se
+   guarda el token de este dispositivo sin volver a pedir permiso. */
+function refrescarTokenPush(){
+  if(!me()){ return; }
+  if(!pushSoportado() || Notification.permission !== "granted"){ updatePushButton(); return; }
+  pedirTokenPush().then(function(token){
+    if(token) guardarTokenPush(token);
+    updatePushButton();
+  }).catch(function(){ updatePushButton(); });
+}
+function activarNotificaciones(){
+  if(!pushSoportado()){ updatePushButton(); return; }
+  Notification.requestPermission().then(function(perm){
+    if(perm !== "granted"){
+      updatePushButton();
+      if(perm === "denied") toast("El navegador bloqueó las notificaciones. Permítelas en los ajustes del navegador para este sitio.");
+      return;
+    }
+    pedirTokenPush().then(function(token){
+      if(token){ guardarTokenPush(token); toast("Notificaciones activadas en este dispositivo"); }
+      else toast("No se pudieron activar las notificaciones en este dispositivo.");
+      updatePushButton();
+    }).catch(function(){
+      toast("No se pudieron activar las notificaciones en este dispositivo.");
+      updatePushButton();
+    });
+  }).catch(function(){
+    toast("No se pudieron activar las notificaciones en este dispositivo.");
+    updatePushButton();
+  });
+}
+function alTocarBotonPush(){
+  if(!pushSoportado()){ updatePushButton(); return; }
+  if(Notification.permission === "denied"){
+    toast("Las notificaciones están bloqueadas. Permítelas en los ajustes del navegador para este sitio.");
+    return;
+  }
+  activarNotificaciones();
+}
+function updatePushButton(){
+  var btn = document.getElementById("pushBtn"); if(!btn) return;
+  var u = me();
+  if(!u){ btn.classList.add("hidden"); return; }
+  btn.classList.remove("hidden");
+  btn.disabled = false;
+  btn.classList.remove("push-on"); btn.classList.remove("push-note");
+  if(!pushSoportado()){
+    btn.disabled = true;
+    if(esIOS()){
+      btn.textContent = "En iPhone, agrega Nazapps a la pantalla de inicio y ábrela desde ahí para activar notificaciones.";
+      btn.classList.add("push-note");
+    } else {
+      btn.textContent = "Este navegador no admite notificaciones";
+    }
+    return;
+  }
+  if(Notification.permission === "denied"){
+    btn.textContent = "Notificaciones bloqueadas: permítelas en los ajustes del navegador";
+    btn.classList.add("push-note");
+    return;
+  }
+  if(Notification.permission === "granted" && pushTokenActual && u.pushTokens && u.pushTokens.indexOf(pushTokenActual) >= 0){
+    btn.innerHTML = "✓ Notificaciones activadas";
+    btn.disabled = true;
+    btn.classList.add("push-on");
+    return;
+  }
+  btn.innerHTML = PUSH_BELL + " Activar notificaciones";
+}
+/* Notificaciones con la app abierta (primer plano): se muestran con la
+   notificación del sistema del service worker registrado. */
+function initPushForeground(){
+  if(pushForegroundListo) return;
+  var msg = obtenerMessaging(); if(!msg) return;
+  pushForegroundListo = true;
+  try{
+    msg.onMessage(function(payload){
+      var d = (payload && payload.data) || {};
+      var titulo = d.title || "Nazapps";
+      var cuerpo = d.body || "";
+      var url = d.url || location.href;
+      if(!("Notification" in window) || Notification.permission !== "granted") return;
+      registrarServiceWorkerPush().then(function(reg){
+        reg.showNotification(titulo, { body: cuerpo, icon: LOGO_SRC, data: { url: url } });
+      }).catch(function(){});
+    });
+  }catch(e){ pushForegroundListo = false; }
+}
+/* Envío de avisos: "fire and forget", nunca bloquea ni rompe el flujo.
+   Si el servidorcito reporta tokens inválidos, se quitan de los
+   registros de los usuarios y se guarda. */
+function enviarPush(tokens, titulo, cuerpo){
+  try{
+    var lista = [];
+    (tokens || []).forEach(function(t){ if(t && lista.indexOf(t) < 0) lista.push(t); });
+    if(!lista.length) return;
+    fetch(PUSH_WORKER_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ secret: PUSH_SHARED_SECRET, tokens: lista, title: titulo, body: cuerpo, url: location.href })
+    }).then(function(r){ return r.json().catch(function(){ return null; }); })
+    .then(function(res){
+      if(res && res.invalid && res.invalid.length){
+        var cambio = false;
+        db.users.forEach(function(u){
+          if(u.pushTokens && u.pushTokens.length){
+            var antes = u.pushTokens.length;
+            u.pushTokens = u.pushTokens.filter(function(t){ return res.invalid.indexOf(t) < 0; });
+            if(u.pushTokens.length !== antes) cambio = true;
+          }
+        });
+        if(cambio) saveDB();
+      }
+    }).catch(function(){});
+  }catch(e){}
+}
+function tokensDeUsuarios(ids){
+  var out = [];
+  (ids || []).forEach(function(id){
+    var u = userById(id);
+    if(u && u.pushTokens) u.pushTokens.forEach(function(t){ if(out.indexOf(t) < 0) out.push(t); });
+  });
+  return out;
+}
+/* Maestro publica una Tarea o un Foro nuevo → aviso a los alumnos de la
+   clase. El Material no genera aviso; editar tampoco (esto solo se
+   llama al publicar algo nuevo o al publicar un borrador). */
+function avisarAlumnosNuevaPublicacion(a){
+  try{
+    if(!a || a.status !== "publicada") return;
+    if(a.type !== "tarea" && a.type !== "pregunta") return;
+    var c = classById(a.classId); if(!c) return;
+    var subj = subjectById(c.subjectId);
+    var materia = subj ? subj.name : "la clase";
+    var titulo = (a.type === "tarea" ? "Nueva tarea en " : "Nuevo foro en ") + materia;
+    var cuerpo = itemTitle(a) + " · " + c.name;
+    enviarPush(tokensDeUsuarios(c.studentIds), titulo, cuerpo);
+  }catch(e){}
+}
+/* Alumno entrega (o reentrega tras un rechazo) → aviso al maestro de la clase. */
+function avisarMaestroEntrega(a, alumno){
+  try{
+    if(!a || !alumno) return;
+    var c = classById(a.classId); if(!c) return;
+    var maestro = userById(c.teacherId);
+    if(!maestro || !maestro.pushTokens || !maestro.pushTokens.length) return;
+    var subj = subjectById(c.subjectId);
+    var materia = subj ? subj.name : "";
+    enviarPush(maestro.pushTokens.slice(), "Tarea entregada", alumno.name + " entregó " + itemTitle(a) + " de " + materia);
+  }catch(e){}
 }
 
 /* ---------------- Lookups ---------------- */
@@ -819,6 +1030,7 @@ function render(){
   document.getElementById("avatarInit").textContent = initials(u.name);
   document.getElementById("whoName").textContent = u.name;
   document.getElementById("whoRole").textContent = roleName(u.role);
+  updatePushButton();
   renderNav();
   var root = document.getElementById("viewRoot");
   if(ui.view==="inicio") root.innerHTML = viewInicio();
@@ -1615,7 +1827,7 @@ function bindClase(){
     db.units.push({id:uid("un"),classId:c.id,title:title,subpoints:subs}); saveDB(); render(); toast("Unidad creada.");
   });
   document.querySelectorAll("[data-publish]").forEach(function(b){ b.addEventListener("click", function(){
-    var a = assignmentById(b.getAttribute("data-publish")); if(a){ a.status="publicada"; saveDB(); render(); toast("Publicado. Ya lo ven los alumnos."); }
+    var a = assignmentById(b.getAttribute("data-publish")); if(a){ a.status="publicada"; saveDB(); render(); toast("Publicado. Ya lo ven los alumnos."); avisarAlumnosNuevaPublicacion(a); }
   }); });
   document.querySelectorAll("[data-edit-assignment]").forEach(function(b){ b.addEventListener("click", function(){
     openCreateAssignmentModal(b.getAttribute("data-edit-assignment"));
@@ -1848,14 +2060,16 @@ function openCreateAssignmentModal(editId){
         if(ui.view==="clase" && ui.classId!==classId) openClass(classId, "unidades"); else render();
         return;
       }
-      db.assignments.push({ id:uid("as"), classId:classId, unitId:unitId,
+      var nuevoItem = { id:uid("as"), classId:classId, unitId:unitId,
         type:type, title:title,
         desc:desc,
         points:points,
         due:due,
         status:status,
-        attachment:att, forum:[] });
+        attachment:att, forum:[] };
+      db.assignments.push(nuevoItem);
       saveDB(); closeModal(); toast(type==="material" ? "Material guardado." : "Guardado en la unidad indicada.");
+      avisarAlumnosNuevaPublicacion(nuevoItem);
       openClass(classId, "unidades");
     });
   });
@@ -1906,6 +2120,7 @@ function openSubmitModal(preselectAssignmentId){
       else db.submissions.push({id:uid("sub"), assignmentId:asgId, studentId:u.id, date:todayISO(), submittedAt:nowISO, attachment:att, status:"entregada", grade:null, comment:""});
       saveDB(); closeModal(); render();
       toast(isLateSubmission({submittedAt:nowISO}, assignmentById(asgId)) ? "Tarea entregada tarde: se subió después de la fecha y hora de entrega." : "Tarea entregada. El maestro la revisará.");
+      avisarMaestroEntrega(assignmentById(asgId), u);
     });
   });
 }
@@ -2126,9 +2341,13 @@ function init(){
     try{ sessionStorage.setItem(SESSION_KEY, session); }catch(e2){}
     ui.view="inicio"; ui.classId=null;
     render();
+    initPushForeground();
+    refrescarTokenPush();
     toast("Bienvenido, "+found.name+".");
   });
   document.getElementById("logoutBtn").addEventListener("click", doLogout);
+  document.getElementById("pushBtn").addEventListener("click", alTocarBotonPush);
+  if(session){ initPushForeground(); refrescarTokenPush(); }
   document.getElementById("fabBtn").addEventListener("click", onFab);
   initCloudSync();
   initSalas();
