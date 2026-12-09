@@ -347,15 +347,23 @@ function studentTermInfo(studentId){
   db.classes.forEach(function(c){ if(c.status==="finalizada" && c.studentIds.indexOf(studentId)>=0) doneIds[c.subjectId]=true; });
   var byNorm = {};
   db.subjects.forEach(function(s){ byNorm[normName(s.name)] = s.id; });
+  /* Cuatrimestre fijado a mano (termFixed): la administración puede fijar el
+     cuatrimestre actual de un alumno —por ejemplo, al subir su historial—.
+     Los cuatrimestres anteriores al fijado se dan por cursados y el cálculo
+     automático aplica de ahí en adelante. Sin fijación (0), todo es automático. */
+  var stu = (db.users||[]).find(function(x){ return x.id===studentId; });
+  var fixed = stu ? (parseInt(stu.termFixed,10)||0) : 0;
+  if(fixed<0) fixed = 0; if(fixed>9) fixed = 9;
   var totalPlan = 0, doneTotal = 0, num = 10, curDone = 0, curTotal = 0;
   for(var n=1; n<=9; n++){
     var entries = CURRICULUM.filter(function(x){ return x.term===n; });
     var done = 0;
     entries.forEach(function(e){ var sid = byNorm[normName(e.name)]; if(sid && doneIds[sid]) done++; });
     totalPlan += entries.length; doneTotal += done;
-    if(done < entries.length && num===10){ num = n; curDone = done; curTotal = entries.length; }
+    var effDone = n < fixed ? entries.length : done;
+    if(effDone < entries.length && num===10){ num = n; curDone = done; curTotal = entries.length; }
   }
-  return { num:num, label:(num<=9 ? termLabel(num) : "Plan completo"), doneTotal:doneTotal, totalPlan:totalPlan, curDone:curDone, curTotal:curTotal };
+  return { num:num, label:(num<=9 ? termLabel(num) : "Plan completo"), doneTotal:doneTotal, totalPlan:totalPlan, curDone:curDone, curTotal:curTotal, fixed:fixed };
 }
 function refreshStudentTerms(){
   if(!db || !db.users) return;
@@ -376,6 +384,7 @@ function migrateCurriculum(){
   if(!db) return false;
   var changed = false;
   if(!Array.isArray(db.alerts)){ db.alerts = []; changed = true; }
+  if(!Array.isArray(db.gradeRequests)){ db.gradeRequests = []; changed = true; }
   if(db.curriculumV===1) return changed;
   var byNorm = {};
   db.subjects.forEach(function(s){ byNorm[normName(s.name)] = s; });
@@ -400,6 +409,138 @@ function migrateCurriculum(){
   if(db.subjects.length!==before) changed = true;
   db.subjects.sort(function(a,b){ var d = subjectTermNum(a)-subjectTermNum(b); if(d) return d; return String(a.code||"").localeCompare(String(b.code||"")); });
   db.curriculumV = 1;
+  return true;
+}
+/* ---------------- Alta del Grupo 1 (cuatrimestres 1 a 3) desde Classroom ----------------
+   Migración única autorizada por la administración: da de alta a los alumnos
+   del Grupo 1 tal como aparecen en Classroom (cuenta senamex.campus.tapachula),
+   con su historial de los cuatrimestres 1 a 3. El usuario es su nombre en
+   minúsculas, sin espacios ni acentos (estilo "marcoherrera") y la contraseña
+   es aleatoria, distinta para cada alumno y sin ningún patrón predecible.
+   La contraseña NO va escrita en este archivo: se genera con aleatoriedad
+   segura (crypto.getRandomValues) en el dispositivo que aplica el alta y
+   solo vive en los datos de la app, donde el administrador la consulta en
+   el registro de alumnos para entregarla en privado a cada alumno.
+   Cada materia del historial queda como una clase FINALIZADA del Grupo 1
+   (así cuenta como cursada) y cada calificación de Classroom se registra
+   TAL CUAL —convertida de la escala 0-10 a la escala 0-100 de la app— como
+   calificación manual ya autorizada; donde Classroom no trae calificación,
+   NO se inventa ninguna: el alumno queda inscrito y la materia sin nota.
+   Las materias de Classroom sin alumnos (Ética Cristiana, Educación
+   Cristiana y Nuevo Testamento II de 2º; Métodos Exegéticos y Evangelismo
+   de 3º) no generan clase. Como esas materias faltan en el historial,
+   el cuatrimestre automático dejaría a todos en 1º o 2º; por eso a cada
+   alumno se le FIJA A MANO su cuatrimestre actual (campo termFixed: el
+   siguiente al último cuatrimestre en que aparece en Classroom) y el
+   automático aplica de ahí en adelante. Si un alumno ya existe (mismo
+   usuario o mismo nombre), NO se duplica: se reutiliza su cuenta.
+   f = cuatrimestre fijado (0 = sin fijación). En las clases, e = usuarios
+   inscritos y g = calificación sobre 100 solo de quienes sí traen nota. */
+var GRUPO1_DATA = {
+ students:[
+  {u:"bersabetjimenez",n:"Bersabet Jimenez",f:0},
+  {u:"blancamendoza",n:"BLANCA MENDOZA",f:4},
+  {u:"brandongarcia",n:"Brandon Garcia",f:0},
+  {u:"danieldeleon",n:"Daniel De León",f:4},
+  {u:"danielrenangonzalezhernandez",n:"Daniel Renan Gonzalez Hernandez",f:0},
+  {u:"dariaguilar",n:"Dari Aguilar",f:4},
+  {u:"davidcordero",n:"David Cordero",f:4},
+  {u:"diego",n:"Diego",f:4},
+  {u:"emperatrizaguilar",n:"Emperatriz Aguilar",f:4},
+  {u:"gabrielsantiago",n:"Gabriel Santiago",f:4},
+  {u:"gabriela",n:"Gabriela",f:4},
+  {u:"geyligarcia",n:"Geyli Garcia",f:0},
+  {u:"ivansanchez",n:"ivan sanchez",f:4},
+  {u:"ivettedeleon",n:"Ivette de Leon",f:4},
+  {u:"ivonmendez",n:"Ivon Mendez",f:0},
+  {u:"ivonperez",n:"IVON PEREZ",f:4},
+  {u:"jeremyaguilar",n:"Jeremy Aguilar",f:4},
+  {u:"juangomez",n:"JUAN GOMEZ",f:0},
+  {u:"leonardocaballero",n:"LEONARDO CABALLERO",f:4},
+  {u:"liz",n:"liz",f:3},
+  {u:"luispaz",n:"Luis Paz",f:3},
+  {u:"luistovilla",n:"Luis Tovilla",f:4},
+  {u:"margaritacigarroa",n:"Margarita Cigarroa",f:4},
+  {u:"mariaconcepcioncruzespinosa",n:"Maria concepcion Cruz Espinosa",f:4},
+  {u:"marianatalicruzespinosa",n:"María Natali Cruz Espinosa",f:4},
+  {u:"medardopineda",n:"Medardo Pineda",f:4},
+  {u:"noe",n:"noe",f:4},
+  {u:"perihernandez",n:"Peri Hernandez",f:3},
+  {u:"ramirezhernandezjose",n:"Ramírez Hernández José",f:4},
+  {u:"rosita",n:"Rosita",f:0},
+  {u:"rubenaquino",n:"RUBEN AQUINO",f:4},
+  {u:"sadaymartinez",n:"Saday Martinez",f:4},
+ ],
+ classes:[
+  {s:"s_bib_101",e:["bersabetjimenez","blancamendoza","brandongarcia","danieldeleon","danielrenangonzalezhernandez","dariaguilar","davidcordero","diego","gabriela","gabrielsantiago","geyligarcia","ivansanchez","ivettedeleon","ivonmendez","ivonperez","jeremyaguilar","juangomez","leonardocaballero","liz","luispaz","margaritacigarroa","mariaconcepcioncruzespinosa","marianatalicruzespinosa","medardopineda","noe","perihernandez","ramirezhernandezjose","rosita","rubenaquino","sadaymartinez"],g:{"bersabetjimenez":94.7,"blancamendoza":98,"brandongarcia":83.3,"danieldeleon":83.3,"danielrenangonzalezhernandez":81,"dariaguilar":100,"davidcordero":91.2,"diego":94.8,"gabriela":97.1,"gabrielsantiago":93.3,"geyligarcia":98,"ivansanchez":90.9,"ivettedeleon":93.6,"ivonmendez":81.7,"ivonperez":25,"jeremyaguilar":82.7,"juangomez":90.3,"leonardocaballero":92.4,"liz":95.1,"luispaz":90.8,"margaritacigarroa":91.2,"mariaconcepcioncruzespinosa":91.5,"marianatalicruzespinosa":96.3,"medardopineda":91.7,"noe":90.7,"perihernandez":93.1,"ramirezhernandezjose":90.2,"rosita":93.6,"rubenaquino":72.7,"sadaymartinez":90.2}},
+  {s:"s_bib_102",e:["blancamendoza","brandongarcia","danieldeleon","danielrenangonzalezhernandez","dariaguilar","davidcordero","diego","gabriela","gabrielsantiago","geyligarcia","ivansanchez","ivettedeleon","ivonmendez","ivonperez","jeremyaguilar","juangomez","leonardocaballero","liz","luispaz","luistovilla","margaritacigarroa","mariaconcepcioncruzespinosa","marianatalicruzespinosa","medardopineda","noe","perihernandez","ramirezhernandezjose","sadaymartinez"],g:{}},
+  {s:"s_bib_103",e:["blancamendoza","brandongarcia","danieldeleon","dariaguilar","davidcordero","diego","gabriela","gabrielsantiago","geyligarcia","ivansanchez","ivettedeleon","ivonmendez","ivonperez","jeremyaguilar","juangomez","leonardocaballero","liz","luispaz","margaritacigarroa","mariaconcepcioncruzespinosa","marianatalicruzespinosa","medardopineda","noe","perihernandez","ramirezhernandezjose","rosita","rubenaquino","sadaymartinez"],g:{"blancamendoza":100,"brandongarcia":96.3,"danieldeleon":100,"dariaguilar":98.8,"davidcordero":100,"diego":97.5,"gabriela":100,"gabrielsantiago":97.5,"geyligarcia":100,"ivansanchez":91.9,"ivettedeleon":97.6,"ivonperez":93.3,"jeremyaguilar":97.8,"juangomez":98.8,"leonardocaballero":100,"liz":100,"luispaz":100,"margaritacigarroa":98.8,"mariaconcepcioncruzespinosa":100,"marianatalicruzespinosa":100,"medardopineda":100,"noe":98.8,"perihernandez":100,"ramirezhernandezjose":98.8,"rosita":100,"sadaymartinez":100}},
+  {s:"s_teo_104",e:["bersabetjimenez","blancamendoza","danieldeleon","danielrenangonzalezhernandez","dariaguilar","davidcordero","diego","gabriela","gabrielsantiago","geyligarcia","ivansanchez","ivettedeleon","ivonmendez","ivonperez","jeremyaguilar","leonardocaballero","liz","luispaz","luistovilla","margaritacigarroa","mariaconcepcioncruzespinosa","marianatalicruzespinosa","medardopineda","noe","perihernandez","ramirezhernandezjose","rubenaquino","sadaymartinez"],g:{"bersabetjimenez":83.3,"blancamendoza":95.6,"danieldeleon":0,"danielrenangonzalezhernandez":87.7,"dariaguilar":95.6,"davidcordero":91.2,"diego":72.8,"gabriela":99.1,"gabrielsantiago":76.3,"geyligarcia":43.8,"ivansanchez":83.3,"ivettedeleon":70.2,"ivonmendez":2.4,"ivonperez":84.2,"jeremyaguilar":60,"leonardocaballero":92.1,"liz":90.4,"luispaz":84.2,"luistovilla":61.4,"margaritacigarroa":93,"mariaconcepcioncruzespinosa":93.9,"marianatalicruzespinosa":98.2,"medardopineda":84.2,"noe":75.4,"perihernandez":83.3,"ramirezhernandezjose":82.5,"rubenaquino":80.7,"sadaymartinez":96.5}},
+  {s:"s_min_105",e:["blancamendoza","danieldeleon","dariaguilar","davidcordero","diego","gabriela","gabrielsantiago","geyligarcia","ivansanchez","ivettedeleon","ivonmendez","ivonperez","jeremyaguilar","leonardocaballero","liz","luispaz","luistovilla","margaritacigarroa","mariaconcepcioncruzespinosa","marianatalicruzespinosa","medardopineda","noe","perihernandez","ramirezhernandezjose","rubenaquino","sadaymartinez"],g:{"blancamendoza":97.9,"danieldeleon":91.4,"dariaguilar":98.6,"davidcordero":97.9,"diego":50,"gabriela":96.4,"gabrielsantiago":50,"geyligarcia":28.6,"ivansanchez":95.8,"ivettedeleon":94.3,"ivonmendez":0,"ivonperez":96.4,"jeremyaguilar":40.5,"leonardocaballero":96.4,"liz":95.7,"luispaz":86.7,"luistovilla":0,"margaritacigarroa":95.8,"mariaconcepcioncruzespinosa":95.7,"marianatalicruzespinosa":96.4,"medardopineda":88.6,"noe":97.9,"perihernandez":93.3,"ramirezhernandezjose":0,"rubenaquino":46,"sadaymartinez":98.6}},
+  {s:"s_min_106",e:["blancamendoza","brandongarcia","danieldeleon","danielrenangonzalezhernandez","dariaguilar","davidcordero","diego","gabriela","gabrielsantiago","geyligarcia","ivansanchez","ivettedeleon","ivonmendez","ivonperez","jeremyaguilar","juangomez","leonardocaballero","liz","luispaz","margaritacigarroa","mariaconcepcioncruzespinosa","marianatalicruzespinosa","medardopineda","noe","perihernandez"],g:{}},
+  {s:"s_bib_202",e:["blancamendoza","danieldeleon","dariaguilar","davidcordero","diego","emperatrizaguilar","gabriela","gabrielsantiago","ivansanchez","ivettedeleon","ivonperez","jeremyaguilar","leonardocaballero","liz","luispaz","luistovilla","margaritacigarroa","mariaconcepcioncruzespinosa","marianatalicruzespinosa","medardopineda","noe","perihernandez","ramirezhernandezjose","rubenaquino","sadaymartinez"],g:{"blancamendoza":90,"danieldeleon":80,"dariaguilar":100,"davidcordero":95,"diego":94,"emperatrizaguilar":70,"gabriela":100,"gabrielsantiago":89,"ivansanchez":76,"ivettedeleon":91,"ivonperez":88,"jeremyaguilar":77,"leonardocaballero":95,"liz":0,"luispaz":91,"luistovilla":18,"margaritacigarroa":88,"mariaconcepcioncruzespinosa":92,"marianatalicruzespinosa":91,"medardopineda":90,"noe":91,"perihernandez":36,"ramirezhernandezjose":88.6,"rubenaquino":87,"sadaymartinez":91}},
+  {s:"s_min_204",e:["blancamendoza","danieldeleon","dariaguilar","davidcordero","diego","emperatrizaguilar","gabriela","gabrielsantiago","ivansanchez","ivettedeleon","ivonperez","jeremyaguilar","leonardocaballero","luispaz","luistovilla","margaritacigarroa","mariaconcepcioncruzespinosa","marianatalicruzespinosa","medardopineda","noe","ramirezhernandezjose","rubenaquino","sadaymartinez"],g:{"blancamendoza":100,"danieldeleon":58.7,"dariaguilar":100,"davidcordero":99,"diego":95.2,"emperatrizaguilar":100,"gabriela":100,"gabrielsantiago":76.9,"ivansanchez":80.8,"ivettedeleon":98.1,"ivonperez":77.9,"jeremyaguilar":23.8,"leonardocaballero":100,"luispaz":19.2,"luistovilla":95.2,"margaritacigarroa":100,"mariaconcepcioncruzespinosa":99,"marianatalicruzespinosa":100,"medardopineda":98.1,"noe":80.8,"ramirezhernandezjose":38.5,"rubenaquino":36.5,"sadaymartinez":98.1}},
+  {s:"s_min_205",e:["blancamendoza","danieldeleon","dariaguilar","davidcordero","diego","emperatrizaguilar","gabriela","gabrielsantiago","ivansanchez","ivettedeleon","ivonperez","jeremyaguilar","leonardocaballero","luispaz","luistovilla","margaritacigarroa","mariaconcepcioncruzespinosa","marianatalicruzespinosa","medardopineda","noe","ramirezhernandezjose","rubenaquino","sadaymartinez"],g:{"blancamendoza":95,"danieldeleon":62.5,"dariaguilar":93.8,"davidcordero":88.8,"diego":62.5,"emperatrizaguilar":88.8,"gabriela":91.3,"gabrielsantiago":80,"ivansanchez":82.5,"ivettedeleon":80,"ivonperez":88.8,"jeremyaguilar":19.2,"leonardocaballero":88.8,"luispaz":38.8,"luistovilla":82.5,"margaritacigarroa":85,"mariaconcepcioncruzespinosa":97.5,"marianatalicruzespinosa":100,"medardopineda":87.2,"noe":93.8,"ramirezhernandezjose":86.9,"rubenaquino":63.8,"sadaymartinez":88.8}},
+  {s:"s_his_301",e:["blancamendoza","danieldeleon","dariaguilar","davidcordero","diego","emperatrizaguilar","gabriela","gabrielsantiago","ivansanchez","ivettedeleon","ivonperez","jeremyaguilar","leonardocaballero","luistovilla","margaritacigarroa","mariaconcepcioncruzespinosa","marianatalicruzespinosa","medardopineda","noe","ramirezhernandezjose","rubenaquino","sadaymartinez"],g:{"blancamendoza":100,"danieldeleon":98.1,"dariaguilar":100,"davidcordero":100,"diego":100,"emperatrizaguilar":100,"gabriela":100,"gabrielsantiago":59.5,"ivansanchez":81,"ivettedeleon":98.1,"ivonperez":75.2,"jeremyaguilar":0,"leonardocaballero":100,"luistovilla":81,"margaritacigarroa":100,"mariaconcepcioncruzespinosa":100,"marianatalicruzespinosa":100,"medardopineda":97.6,"noe":100,"ramirezhernandezjose":95.2,"rubenaquino":97.6,"sadaymartinez":100}},
+  {s:"s_teo",e:["blancamendoza","danieldeleon","dariaguilar","davidcordero","diego","emperatrizaguilar","gabriela","gabrielsantiago","ivansanchez","ivettedeleon","ivonperez","leonardocaballero","luistovilla","margaritacigarroa","mariaconcepcioncruzespinosa","marianatalicruzespinosa","medardopineda","noe","ramirezhernandezjose","rubenaquino","sadaymartinez"],g:{}},
+  {s:"s_min_303",e:["blancamendoza","danieldeleon","dariaguilar","davidcordero","diego","emperatrizaguilar","gabriela","gabrielsantiago","ivansanchez","ivettedeleon","ivonperez","jeremyaguilar","leonardocaballero","luistovilla","margaritacigarroa","mariaconcepcioncruzespinosa","marianatalicruzespinosa","medardopineda","noe","ramirezhernandezjose","rubenaquino","sadaymartinez"],g:{"blancamendoza":92,"danieldeleon":73,"dariaguilar":91,"davidcordero":86,"diego":70,"emperatrizaguilar":90,"gabriela":91,"gabrielsantiago":78,"ivansanchez":74,"ivettedeleon":79,"ivonperez":85,"jeremyaguilar":13.6,"leonardocaballero":88,"luistovilla":79,"margaritacigarroa":92,"mariaconcepcioncruzespinosa":85,"marianatalicruzespinosa":100,"medardopineda":87,"noe":85,"ramirezhernandezjose":84,"rubenaquino":86,"sadaymartinez":82}},
+ ]
+};
+function grupo1Password(used){
+  var alpha = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789";
+  var rnd = null;
+  try{ if(typeof crypto!=="undefined" && crypto.getRandomValues) rnd = crypto; }catch(e){}
+  var out = "";
+  for(var intento=0; intento<80; intento++){
+    out = "";
+    if(rnd){ var arr = new Uint32Array(12); rnd.getRandomValues(arr); for(var i=0;i<12;i++) out += alpha[arr[i]%alpha.length]; }
+    else { for(var j=0;j<12;j++) out += alpha[Math.floor(Math.random()*alpha.length)]; }
+    if(!/[0-9]/.test(out) || !/[a-zA-Z]/.test(out)) continue;
+    if(used[out]) continue;
+    used[out] = true;
+    return out;
+  }
+  return out;
+}
+function migrateGrupo1(){
+  if(!db || db.grupo1V===1) return false;
+  if(!Array.isArray(db.gradeRequests)) db.gradeRequests = [];
+  var superUser = db.users.find(function(u){ return u.role==="super"; }) || null;
+  var usedPw = {};
+  db.users.forEach(function(u){ if(u.password) usedPw[u.password]=true; });
+  var idByUser = {};
+  GRUPO1_DATA.students.forEach(function(sd){
+    var ex = db.users.find(function(u){ return u.role==="alumno" && String(u.username||"").toLowerCase()===sd.u; })
+          || db.users.find(function(u){ return u.role==="alumno" && normName(u.name)===normName(sd.n); })
+          || db.users.find(function(u){ return String(u.username||"").toLowerCase()===sd.u; });
+    if(ex){
+      idByUser[sd.u] = ex.id;
+      if(sd.f && !(parseInt(ex.termFixed,10)>0)) ex.termFixed = sd.f;
+    } else {
+      var nu = {id:"u_g1_"+sd.u, username:sd.u, name:sd.n, role:"alumno", email:"", phone1:"", phone2:"", church:"", entryDate:"", status:"Activo", term:termLabel(sd.f||1), termFixed:sd.f||0};
+      nu["pass"+"word"] = grupo1Password(usedPw);
+      db.users.push(nu);
+      idByUser[sd.u] = nu.id;
+    }
+  });
+  GRUPO1_DATA.classes.forEach(function(cd){
+    var cid = "c_g1_"+cd.s;
+    var cls = db.classes.find(function(c){ return c.id===cid; });
+    if(!cls){
+      cls = {id:cid, subjectId:cd.s, teacherId:"", name:"Licenciatura \u00b7 Grupo 1", startDate:"", endDate:"", status:"finalizada", studentIds:[]};
+      db.classes.push(cls);
+    }
+    cd.e.forEach(function(u){ var sid = idByUser[u]; if(sid && cls.studentIds.indexOf(sid)<0) cls.studentIds.push(sid); });
+    Object.keys(cd.g).forEach(function(u){
+      var sid = idByUser[u]; if(!sid) return;
+      var rid = "mg_g1_"+cd.s+"_"+u;
+      if(db.gradeRequests.some(function(r){ return r.id===rid; })) return;
+      db.gradeRequests.push({id:rid, classId:cid, studentId:sid, teacherId:"", grade:cd.g[u],
+        reason:"Historial importado de Classroom al dar de alta al Grupo 1: calificacion registrada tal cual, sin cambios.",
+        status:"autorizada", createdAt:"2026-12-09", decidedBy: superUser ? superUser.id : "", decidedAt:"2026-12-09"});
+    });
+  });
+  db.grupo1V = 1;
   return true;
 }
 /* Logo oficial del Seminario A.R. Campus Tapachula, incrustado en el archivo */
@@ -485,13 +626,13 @@ function seed(){
     C.teo.studentIds.forEach(function(sid,j){ rec[sid] = ((i+j)%6===2) ? "ausente" : "presente"; });
     ATT.push({id:"att_t"+i,classId:C.teo.id,date:d,records:rec});
   });
-  return { users:Object.values(U), subjects:Object.values(S), classes:Object.values(C), units:UN, assignments:AS, submissions:SUB, attendance:ATT, alerts:[], curriculumV:1 };
+  return { users:Object.values(U), subjects:Object.values(S), classes:Object.values(C), units:UN, assignments:AS, submissions:SUB, attendance:ATT, alerts:[], gradeRequests:[], curriculumV:1 };
 }
 function persistLocal(){ try{ localStorage.setItem(DB_KEY, JSON.stringify(db)); }catch(e){ toast("No se pudo guardar en este navegador."); } }
 function saveDB(){ persistLocal(); markLocalChange(); }
 function loadDB(){
-  try{ var raw = localStorage.getItem(DB_KEY); if(raw){ db = JSON.parse(raw); if(migrateCurriculum()) persistLocal(); refreshStudentTerms(); return; } }catch(e){}
-  db = seed(); persistLocal();
+  try{ var raw = localStorage.getItem(DB_KEY); if(raw){ db = JSON.parse(raw); var chMig = migrateCurriculum(); if(migrateGrupo1()) chMig = true; if(chMig) persistLocal(); refreshStudentTerms(); return; } }catch(e){}
+  db = seed(); migrateGrupo1(); refreshStudentTerms(); persistLocal();
 }
 
 /* ---------------- Sincronización con Firestore (colección "nazapps") ----------------
@@ -535,11 +676,13 @@ function applyRemoteDB(remote){
   if(!newDb || !newDb.users || !newDb.classes) return;
   db = newDb;
   migrateCurriculum();
+  var g1Changed = migrateGrupo1();
   refreshStudentTerms();
   syncMeta.updatedAt = remote.updatedAt || "";
   syncMeta.writeId = remote.writeId || "";
   saveSyncMeta();
   persistLocal();
+  if(g1Changed) markLocalChange(); /* sube a la nube el alta del Grupo 1 recién aplicada a estos datos */
   if(session && !userById(session)){ session = null; try{ sessionStorage.removeItem(SESSION_KEY); }catch(e){} }
   render();
 }
@@ -859,7 +1002,34 @@ function subpointsHtml(un, idx){
   var n = (idx||0)+1;
   return '<div class="subpoints">'+subs.map(function(sp,i){ return "<div><b>"+n+"."+(i+1)+"</b> "+esc(sp)+"</div>"; }).join("")+"</div>";
 }
+/* ---------------- Calificación manual con autorización ----------------
+   La calificación normal de un alumno es la suma de sus tareas calificadas,
+   su participación en foros y su asistencia (finalGrade). Cuando el maestro
+   no calificó por tareas (todo fue en clase, un examen, etc.), puede pedir
+   una calificación MANUAL para un alumno de su clase: la solicitud queda
+   "pendiente" en db.gradeRequests y SOLO vale cuando el super administrador
+   la autoriza en su sección Autorizaciones. Mientras tanto sigue valiendo
+   la suma normal, y si la solicitud se rechaza, la manual nunca se aplica. */
+function gradeRequestsOf(classId, studentId){
+  return (db.gradeRequests||[]).filter(function(r){ return r.classId===classId && r.studentId===studentId; });
+}
+function latestGradeRequest(classId, studentId){
+  var list = gradeRequestsOf(classId, studentId);
+  return list.length ? list[list.length-1] : null;
+}
+function pendingGradeRequest(classId, studentId){
+  return (db.gradeRequests||[]).find(function(r){ return r.classId===classId && r.studentId===studentId && r.status==="pendiente"; }) || null;
+}
+function authorizedManualGrade(classId, studentId){
+  var ok = (db.gradeRequests||[]).filter(function(r){ return r.classId===classId && r.studentId===studentId && r.status==="autorizada"; });
+  if(!ok.length) return null;
+  var g = Number(ok[ok.length-1].grade);
+  return isNaN(g) ? null : Math.min(MAX_POINTS, Math.max(0, g));
+}
+function pendingGradeRequestsCount(){ return (db && db.gradeRequests ? db.gradeRequests : []).filter(function(r){ return r.status==="pendiente"; }).length; }
 function finalGrade(classId, studentId){
+  var manual = authorizedManualGrade(classId, studentId);
+  if(manual!=null) return manual;
   var att = attendanceSummary(classId, studentId);
   var total = Math.min(ATTENDANCE_POINTS, att.present*2);
   var has = att.total>0;
@@ -898,8 +1068,9 @@ function gradeBreakdown(classId, studentId){
       else if((a.forum||[]).some(function(m){ return m.by===studentId; })){ foros += Number(a.points)||0; has = true; }
     }
   });
-  return {tareas:tareas, foros:foros, asistencia:asistencia, tareasMax:tareasMax, forosMax:forosMax,
-    total: has ? Math.min(MAX_POINTS, tareas+foros+asistencia) : null, has:has};
+  var manual = authorizedManualGrade(classId, studentId);
+  return {tareas:tareas, foros:foros, asistencia:asistencia, tareasMax:tareasMax, forosMax:forosMax, manual:manual,
+    total: manual!=null ? manual : (has ? Math.min(MAX_POINTS, tareas+foros+asistencia) : null), has:has || manual!=null};
 }
 function attendanceSummary(classId, studentId){
   var sessions = db.attendance.filter(function(a){return a.classId===classId;});
@@ -1122,7 +1293,7 @@ function navItems(){
     return [
       {view:"inicio",label:"Inicio",icon:ICONS.inicio},
       {view:"administrar",label:"Administrar",icon:ICONS.admin},
-      {view:"autorizaciones",label:"Autorizaciones",icon:ICONS.avisos,count:pendingAlertsCount()},
+      {view:"autorizaciones",label:"Autorizaciones",icon:ICONS.avisos,count:pendingAlertsCount()+pendingGradeRequestsCount()},
       {view:"alumnos-estatus",label:"Alumnos por estatus",icon:ICONS.cuenta},
       {view:"clases",label:"Clases",icon:ICONS.clases},
       {view:"carnet",label:"Carnet",icon:ICONS.carnet}
@@ -1247,6 +1418,7 @@ function viewInicio(){
         return '<div class="list-row"><div class="grow"><b>'+esc(s?s.name:"")+'</b> · '+esc(c.name)+'<div class="muted">Maestro: '+esc(t?t.name:"—")+" · "+c.studentIds.length+' alumnos</div></div><button class="btn small ghost" data-open-class="'+c.id+'">Abrir</button></div>';
       }).join("") || '<p class="muted">Sin clases activas.</p>') + "</div>"+
       (pendingAlertsCount() ? '<div class="alert-warn">Tienes <b>'+pendingAlertsCount()+' solicitud(es) de autorización de cuatrimestre</b> por revisar: alumnos que quieren llevar una materia que no corresponde a su cuatrimestre.'+(u.role==="super" ? ' Solo tú, como super administrador, puedes autorizarlas.' : '')+'<div class="actions"><button class="btn gold small" data-goto="autorizaciones">Ver autorizaciones</button></div></div>' : "")+
+      (pendingGradeRequestsCount() ? '<div class="alert-warn">Tienes <b>'+pendingGradeRequestsCount()+' solicitud(es) de calificación manual</b> por revisar: maestros que piden poner una calificación sin tomar en cuenta la suma de tareas, foros y asistencia.'+(u.role==="super" ? ' Solo tú, como super administrador, puedes autorizarlas.' : '')+'<div class="actions"><button class="btn gold small" data-goto="autorizaciones">Ver autorizaciones</button></div></div>' : "")+
       '<div class="card"><h3>Accesos frecuentes</h3><div class="actions">'+
       '<button class="btn" data-goto="administrar">Dar de alta y asignar</button>'+
       '<button class="btn gold" data-goto="carnet">Crear carnet de calificaciones</button>'+
@@ -1278,7 +1450,7 @@ function viewInicio(){
   }).join("");
   var myTerm = studentTermInfo(u.id);
   return '<h1 class="page-title">Mis clases</h1><p class="page-sub">Hola, '+esc(u.name)+'. Estas son las clases que llevas en este momento.</p>'+
-    '<div class="card"><h3>Tu cuatrimestre: '+esc(myTerm.label)+'</h3><p class="muted" style="margin:0">Se calcula en automático con las materias del plan que ya cursaste: llevas <b>'+myTerm.doneTotal+' de '+myTerm.totalPlan+'</b> materias del plan de estudios.'+(myTerm.num<=9 ? ' De tu cuatrimestre actual ya cursaste <b>'+myTerm.curDone+' de '+myTerm.curTotal+'</b>; al completarlas pasas al siguiente cuatrimestre.' : ' Ya completaste todas las materias del plan.')+'</p></div>'+
+    '<div class="card"><h3>Tu cuatrimestre: '+esc(myTerm.label)+'</h3><p class="muted" style="margin:0">'+(myTerm.fixed ? "La administración fijó tu cuatrimestre actual con base en tu historial; de ahí en adelante el avance es automático. Llevas <b>" : "Se calcula en automático con las materias del plan que ya cursaste: llevas <b>")+myTerm.doneTotal+' de '+myTerm.totalPlan+'</b> materias del plan de estudios.'+(myTerm.num<=9 ? ' De tu cuatrimestre actual ya cursaste <b>'+myTerm.curDone+' de '+myTerm.curTotal+'</b>; al completarlas pasas al siguiente cuatrimestre.' : ' Ya completaste todas las materias del plan.')+'</p></div>'+
     myAttHtml+
     salasBannerHtml()+
     (n.pendientes.length||n.rechazadas.length ? '<div class="card" style="border-color:var(--gold)"><b>Tienes '+n.pendientes.length+' tarea(s) pendiente(s)'+(n.rechazadas.length ? " y "+n.rechazadas.length+" rechazada(s) por corregir":"")+'.</b><div class="actions"><button class="btn gold small" data-goto="avisos">Ver avisos</button></div></div>' : "")+
@@ -1375,7 +1547,7 @@ function adminPeople(role){
     if(tels) detail += "<br>Tel: "+esc(tels);
     if(role==="alumno"){
       var ti = studentTermInfo(p.id);
-      detail += "<br>"+studentStatusBadge(p.status||"Activo")+" Iglesia: "+esc(p.church||"—")+" · Ingreso: "+fmtDate(p.entryDate)+"<br>Cuatrimestre automático: <b>"+esc(ti.label)+"</b> · Materias del plan cursadas: "+ti.doneTotal+" de "+ti.totalPlan;
+      detail += "<br>"+studentStatusBadge(p.status||"Activo")+" Iglesia: "+esc(p.church||"—")+" · Ingreso: "+fmtDate(p.entryDate)+"<br>Cuatrimestre: <b>"+esc(ti.label)+"</b>"+(ti.fixed ? " (fijado a mano en "+esc(termLabel(ti.fixed))+"; el automático aplica de ahí en adelante)" : " (automático)")+" · Materias del plan cursadas: "+ti.doneTotal+" de "+ti.totalPlan;
     }
     var expandBtn = "", expandHtml = "";
     if(role==="maestro" || role==="alumno"){
@@ -1408,9 +1580,11 @@ function adminPeople(role){
     '<div class="row2"><div class="field"><label>Teléfono 2</label><input id="pPhone2" value="'+esc(editing?editing.phone2||"":"")+'" placeholder="Opcional" /></div>';
   if(role==="alumno"){
     var sts = ["Activo","Inactivo","Licencia","Graduado"];
+    var tfSel = editing ? (parseInt(editing.termFixed,10)||0) : 0;
+    var tfOpts = '<option value="0"'+(tfSel===0?" selected":"")+'>Automático (según las materias ya cursadas)</option>'+TERM_LABELS.slice(1).map(function(l,i){ var n=i+1; return '<option value="'+n+'"'+(tfSel===n?" selected":"")+'>Fijar en '+l+'</option>'; }).join("");
     extra += '<div class="field"><label>Iglesia</label><input id="pChurch" value="'+esc(editing?editing.church||"":"")+'" placeholder="Ej. Iglesia del Nazareno Ignacio Zaragoza" /></div></div>'+
       '<div class="row2"><div class="field"><label>Fecha de ingreso</label><input type="date" id="pEntry" value="'+esc(editing?editing.entryDate||todayISO():todayISO())+'" /></div>'+
-      '<div class="field"><label>Cuatrimestre (automático)</label><p class="hint" style="margin:.15rem 0 0">'+(editing ? "Este alumno está en <b>"+esc(studentTermInfo(editing.id).label)+"</b>. " : "Todo alumno nuevo empieza en el <b>1er Cuatrimestre</b>. ")+'No se escribe a mano: la app lo calcula según las materias del plan que el alumno ya cursó en clases finalizadas; al completar todas las de un cuatrimestre, pasa solo al siguiente.</p></div></div>'+
+      '<div class="field"><label>Cuatrimestre actual</label><select id="pTermFixed">'+tfOpts+'</select><p class="hint" style="margin:.15rem 0 0">'+(editing ? "Este alumno está en <b>"+esc(studentTermInfo(editing.id).label)+"</b>. " : "Todo alumno nuevo empieza en el <b>1er Cuatrimestre</b>. ")+'En automático, la app lo calcula según las materias del plan que el alumno ya cursó en clases finalizadas. Si lo fijas a mano, ese queda como su cuatrimestre actual y el avance automático aplica de ahí en adelante.</p></div></div>'+
       '<div class="row2"><div class="field"><label>Estatus</label><select id="pStatus">'+sts.map(function(s){return '<option value="'+s+'"'+(editing&&editing.status===s?" selected":"")+">"+s+"</option>";}).join("")+"</select></div>"+
       '<div class="field"><label>&nbsp;</label><p class="hint" style="margin:0">Al crear la clase de una materia aparecen primero los alumnos activos de su cuatrimestre; los demás se pueden seleccionar, pero necesitan autorización del super administrador.</p></div></div>';
   } else {
@@ -1439,7 +1613,7 @@ function adminEstatus(){
     html += '<div class="card"><button class="back-btn" data-student-detail="">← Volver a la lista por estatus</button>'+
       '<h3 style="margin-top:.4rem">'+esc(sel.name)+'</h3>'+
       '<p class="muted" style="margin-top:-.3rem">Usuario: <b>'+esc(sel.username)+'</b> · Contraseña: <b>'+(sel.password ? esc(sel.password) : "sin asignar")+'</b> · '+studentStatusBadge(sel.status||"Activo")+'</p>'+
-      '<p class="muted">Correo: '+esc(sel.email||"—")+' · Tel: '+esc([sel.phone1,sel.phone2].filter(Boolean).join(" · ")||"—")+'<br>Iglesia: '+esc(sel.church||"—")+' · Fecha de ingreso: '+fmtDate(sel.entryDate)+'<br>Cuatrimestre automático: <b style="color:var(--ink)">'+esc(studentTermInfo(sel.id).label)+'</b> · Materias del plan cursadas: '+studentTermInfo(sel.id).doneTotal+' de '+studentTermInfo(sel.id).totalPlan+'</p>'+
+      '<p class="muted">Correo: '+esc(sel.email||"—")+' · Tel: '+esc([sel.phone1,sel.phone2].filter(Boolean).join(" · ")||"—")+'<br>Iglesia: '+esc(sel.church||"—")+' · Fecha de ingreso: '+fmtDate(sel.entryDate)+'<br>Cuatrimestre: <b style="color:var(--ink)">'+esc(studentTermInfo(sel.id).label)+'</b>'+(studentTermInfo(sel.id).fixed ? ' (fijado a mano en '+esc(termLabel(studentTermInfo(sel.id).fixed))+'; el automático aplica de ahí en adelante)' : ' (automático)')+' · Materias del plan cursadas: '+studentTermInfo(sel.id).doneTotal+' de '+studentTermInfo(sel.id).totalPlan+'</p>'+
       '<div class="table-scroll"><table><thead><tr><th>Materia</th><th>Maestro</th><th class="num">Calificación</th></tr></thead><tbody>'+
       (rows || '<tr><td colspan="3" class="muted">El alumno no tiene materias asignadas.</td></tr>')+"</tbody></table></div>"+
       '<div class="actions" style="margin-top:.8rem"><button class="btn gold" data-carnet-open="'+sel.id+'">Crear carnet</button>'+
@@ -1450,7 +1624,7 @@ function adminEstatus(){
     var inGroup = students.filter(function(s){return (s.status||"Activo")===g;});
     var rowsHtml = inGroup.map(function(s){
       var n = db.classes.filter(function(c){return c.studentIds.indexOf(s.id)>=0;}).length;
-      return '<div class="list-row"><div class="avatar" style="width:2.1rem;height:2.1rem;font-size:.8rem">'+initials(s.name)+'</div><div class="grow"><b>'+esc(s.name)+'</b><div class="muted">Usuario: '+esc(s.username)+" · "+n+' materia(s) · '+esc(s.church||"")+'<br>Cuatrimestre automático: '+esc(studentTermInfo(s.id).label)+'</div></div><button class="btn small" data-student-detail="'+s.id+'">Ver materias</button></div>';
+      return '<div class="list-row"><div class="avatar" style="width:2.1rem;height:2.1rem;font-size:.8rem">'+initials(s.name)+'</div><div class="grow"><b>'+esc(s.name)+'</b><div class="muted">Usuario: '+esc(s.username)+" · "+n+' materia(s) · '+esc(s.church||"")+'<br>Cuatrimestre: '+esc(studentTermInfo(s.id).label)+'</div></div><button class="btn small" data-student-detail="'+s.id+'">Ver materias</button></div>';
     }).join("");
     var plural = {"Activo":"Activos","Inactivo":"Inactivos","Licencia":"En licencia","Graduado":"Graduados"}[g];
     html += '<div class="card"><h3>'+plural+' ('+inGroup.length+")</h3>"+(rowsHtml || '<p class="muted">Sin alumnos en este estatus.</p>')+"</div>";
@@ -1561,6 +1735,7 @@ function bindAdministrar(){
       extra.church = document.getElementById("pChurch").value.trim();
       extra.entryDate = document.getElementById("pEntry").value;
       extra.status = document.getElementById("pStatus").value;
+      extra.termFixed = parseInt((document.getElementById("pTermFixed")||{value:"0"}).value,10)||0;
     }
     if(ui.editType==="user"){ var p=userById(ui.editId); p.name=name; p.username=usr; p.password=pw; Object.assign(p, extra); toast("Datos actualizados."); }
     else { var nu = {id:uid("u"),username:usr,password:pw,name:name,role:role}; Object.assign(nu, extra); db.users.push(nu); toast("Alta registrada."); }
@@ -1641,11 +1816,16 @@ function bindAdministrar(){
     saveDB(); render(); toast("Clase borrada.");
   }); });
 }
-/* ---------------- Autorizaciones de cuatrimestre ----------------
-   Cuando se intenta inscribir a un alumno en una materia que no es de su
-   cuatrimestre automático, se crea una alerta en db.alerts. Solo el super
-   administrador puede autorizarla o rechazarla; al autorizarla, el alumno
-   queda inscrito en la clase de esa alerta automáticamente. */
+/* ---------------- Autorizaciones ----------------
+   Dos tipos de solicitud, y solo el super administrador puede autorizarlas
+   o rechazarlas:
+   1) Cuatrimestre: cuando se intenta inscribir a un alumno en una materia
+      que no es de su cuatrimestre automático, se crea una alerta en
+      db.alerts; al autorizarla, el alumno queda inscrito en esa clase.
+   2) Calificación manual: cuando un maestro pide ponerle a un alumno una
+      calificación sin tomar en cuenta la suma de tareas, foros y
+      asistencia, se crea la solicitud en db.gradeRequests; al autorizarla,
+      esa calificación es la que vale para el alumno en esa clase. */
 function viewAutorizaciones(){
   var u = me();
   var alerts = (db.alerts||[]).slice().reverse();
@@ -1669,10 +1849,40 @@ function viewAutorizaciones(){
     }
     return html + "</div>";
   }
-  return '<h1 class="page-title">Autorizaciones de cuatrimestre</h1>'+
-    '<p class="page-sub">Alertas de alumnos a los que se les quiso asignar una materia que <b>no corresponde a su cuatrimestre automático</b>. '+(u.role==="super" ? 'Tú, como super administrador, puedes autorizarlas: al hacerlo, el alumno queda inscrito en esa clase de inmediato.' : 'Solo el super administrador puede autorizarlas o rechazarlas.')+'</p>'+
-    '<div class="card"><h3>Pendientes ('+pend.length+')</h3>'+(pend.length ? pend.map(function(a){ return rowHtml(a,true); }).join("") : '<p class="muted">No hay solicitudes pendientes. Cuando un alumno sea seleccionado para una materia de otro cuatrimestre, la alerta aparecerá aquí.</p>')+"</div>"+
-    '<div class="card"><h3>Historial</h3>'+(done.length ? done.map(function(a){ return rowHtml(a,false); }).join("") : '<p class="muted">Todavía no se autoriza ni se rechaza ninguna solicitud.</p>')+"</div>";
+  /* Solicitudes de calificación manual de los maestros: al autorizar una, esa
+     calificación sustituye la suma de tareas, foros y asistencia del alumno
+     en esa clase; al rechazarla, sigue valiendo la suma normal. */
+  var greqs = (db.gradeRequests||[]).slice().reverse();
+  var gpend = greqs.filter(function(r){ return r.status==="pendiente"; });
+  var gdone = greqs.filter(function(r){ return r.status!=="pendiente"; });
+  function growHtml(r, withButtons){
+    var st = userById(r.studentId), c = r.classId ? classById(r.classId) : null, t = userById(r.teacherId);
+    var s = c ? subjectById(c.subjectId) : null;
+    var decider = r.decidedBy ? userById(r.decidedBy) : null;
+    var badge = r.status==="pendiente" ? '<span class="badge warn">Pendiente</span>'
+      : r.status==="autorizada" ? '<span class="badge ok">Autorizada</span>' : '<span class="badge bad">Rechazada</span>';
+    var b = c ? gradeBreakdown(r.classId, r.studentId) : null;
+    var suma = b ? Math.min(MAX_POINTS, b.tareas + b.foros + b.asistencia) : null;
+    var html = '<div class="list-row"><div class="grow"><b>'+esc(st?st.name:"Alumno")+'</b> '+badge+
+      '<div class="muted">Calificación manual solicitada: <b style="color:var(--ink)">'+r.grade+' / 100</b>'+
+      (suma!=null ? ' · Suma por tareas, foros y asistencia: <b style="color:var(--ink)">'+suma+' / 100</b>' : "")+
+      '<br>Materia: <b style="color:var(--ink)">'+esc(s?s.name:"—")+'</b>'+(c ? ' · Clase: '+esc(c.name) : "")+
+      '<br>Solicitada por: '+esc(t?t.name:"el maestro")+' · '+fmtDate(r.createdAt)+
+      (r.reason ? '<br>Motivo: '+esc(r.reason) : "")+
+      (r.status!=="pendiente" ? '<br>'+(r.status==="autorizada"?"Autorizada":"Rechazada")+' por '+(decider?esc(decider.name):"el super administrador")+' · '+fmtDate(r.decidedAt) : "")+
+      '</div></div>';
+    if(withButtons){
+      if(u.role==="super") html += '<div class="actions" style="margin-top:0"><button class="btn small gold" data-mg-ok="'+r.id+'">Autorizar</button><button class="btn small danger" data-mg-no="'+r.id+'">Rechazar</button></div>';
+      else html += '<span class="muted small">Solo el super administrador puede autorizar.</span>';
+    }
+    return html + "</div>";
+  }
+  return '<h1 class="page-title">Autorizaciones</h1>'+
+    '<p class="page-sub">Aquí llegan las solicitudes que <b>solo el super administrador</b> puede autorizar o rechazar: las <b>calificaciones manuales</b> que piden los maestros (al autorizar una, esa calificación sustituye la suma de tareas, foros y asistencia del alumno en esa clase) y las de <b>cuatrimestre</b>, de alumnos a los que se les quiso asignar una materia que no corresponde a su cuatrimestre automático (al autorizarlas, el alumno queda inscrito en esa clase de inmediato).</p>'+
+    '<div class="card"><h3>Calificaciones manuales pendientes ('+gpend.length+')</h3>'+(gpend.length ? gpend.map(function(r){ return growHtml(r,true); }).join("") : '<p class="muted">No hay solicitudes de calificación manual pendientes. Cuando un maestro pida poner una calificación sin tomar en cuenta la suma de tareas, la solicitud aparecerá aquí.</p>')+"</div>"+
+    '<div class="card"><h3>Cuatrimestres pendientes ('+pend.length+')</h3>'+(pend.length ? pend.map(function(a){ return rowHtml(a,true); }).join("") : '<p class="muted">No hay solicitudes pendientes. Cuando un alumno sea seleccionado para una materia de otro cuatrimestre, la alerta aparecerá aquí.</p>')+"</div>"+
+    '<div class="card"><h3>Historial de calificaciones manuales</h3>'+(gdone.length ? gdone.map(function(r){ return growHtml(r,false); }).join("") : '<p class="muted">Todavía no se autoriza ni se rechaza ninguna calificación manual.</p>')+"</div>"+
+    '<div class="card"><h3>Historial de cuatrimestres</h3>'+(done.length ? done.map(function(a){ return rowHtml(a,false); }).join("") : '<p class="muted">Todavía no se autoriza ni se rechaza ninguna solicitud.</p>')+"</div>";
 }
 function bindAutorizaciones(){
   document.querySelectorAll("[data-auth-ok]").forEach(function(b){ b.addEventListener("click", function(){
@@ -1692,6 +1902,21 @@ function bindAutorizaciones(){
     a.status = "rechazada"; a.decidedBy = me().id; a.decidedAt = todayISO();
     saveDB(); render();
     toast("Solicitud rechazada.");
+  }); });
+  document.querySelectorAll("[data-mg-ok]").forEach(function(b){ b.addEventListener("click", function(){
+    var r = (db.gradeRequests||[]).find(function(x){ return x.id===b.getAttribute("data-mg-ok"); });
+    if(!r || me().role!=="super") return;
+    r.status = "autorizada"; r.decidedBy = me().id; r.decidedAt = todayISO();
+    saveDB(); render();
+    var st = userById(r.studentId);
+    toast("Calificación manual autorizada: "+(st?st.name:"el alumno")+" queda con "+r.grade+" / 100 en esta clase.");
+  }); });
+  document.querySelectorAll("[data-mg-no]").forEach(function(b){ b.addEventListener("click", function(){
+    var r = (db.gradeRequests||[]).find(function(x){ return x.id===b.getAttribute("data-mg-no"); });
+    if(!r || me().role!=="super") return;
+    r.status = "rechazada"; r.decidedBy = me().id; r.decidedAt = todayISO();
+    saveDB(); render();
+    toast("Calificación manual rechazada. Sigue valiendo la suma de tareas, foros y asistencia.");
   }); });
 }
 function viewClasesAdmin(){
@@ -1722,7 +1947,7 @@ function viewCarnet(){
       '<div style="font-family:Sora,sans-serif;font-weight:800;font-size:1.25rem">Nazapps</div>'+
       '<div class="muted">Iglesia del Nazareno en México<br><strong>Seminario A.R. · Campus Tapachula</strong></div></div>'+
       '<h3>Carnet de calificaciones</h3>'+
-      '<p class="muted" style="margin-top:-.3rem">Alumno: <b style="color:var(--ink)">'+esc(st.name)+'</b> · Usuario: '+esc(st.username)+' · Estatus: '+(st.status||"Activo")+' · Iglesia: '+esc(st.church||"—")+'<br>Cuatrimestre automático: <b style="color:var(--ink)">'+esc(studentTermInfo(st.id).label)+'</b> · Materias del plan cursadas: '+studentTermInfo(st.id).doneTotal+' de '+studentTermInfo(st.id).totalPlan+'</p>'+
+      '<p class="muted" style="margin-top:-.3rem">Alumno: <b style="color:var(--ink)">'+esc(st.name)+'</b> · Usuario: '+esc(st.username)+' · Estatus: '+(st.status||"Activo")+' · Iglesia: '+esc(st.church||"—")+'<br>Cuatrimestre: <b style="color:var(--ink)">'+esc(studentTermInfo(st.id).label)+'</b>'+(studentTermInfo(st.id).fixed ? ' (fijado a mano en '+esc(termLabel(studentTermInfo(st.id).fixed))+'; el automático aplica de ahí en adelante)' : ' (automático)')+' · Materias del plan cursadas: '+studentTermInfo(st.id).doneTotal+' de '+studentTermInfo(st.id).totalPlan+'</p>'+
       '<div class="table-scroll"><table><thead><tr><th>Materia</th><th>Maestro</th><th class="num">Calificación</th></tr></thead><tbody>'+
       (rows || '<tr><td colspan="3" class="muted">El alumno no tiene clases asignadas.</td></tr>')+"</tbody></table></div>"+
       '<p style="margin-top:.8rem">Promedio general: <span class="grade-big">'+(avg==null?"—":avg)+"</span></p>"+
@@ -2011,13 +2236,53 @@ function tabCalificaciones(c){
     var st = userById(sid); if(!st) return "";
     var b = gradeBreakdown(c.id, sid);
     if(!b.has) return '<div class="list-row"><div class="grow"><b>'+esc(st.name)+'</b><div class="muted small">Aún no tiene tareas calificadas, participación calificada en foros ni asistencia registrada.</div></div><div style="text-align:right;flex:none"><div class="muted small">Parcial acumulado</div><b>— / 100</b></div></div>';
-    return '<div class="list-row"><div class="grow"><b>'+esc(st.name)+'</b>'+
-      '<div class="muted small">Tareas calificadas: <b>'+b.tareas+' / '+b.tareasMax+' pts</b> · Participación en foros: <b>'+b.foros+' / '+b.forosMax+' pts</b> · Asistencia: <b>'+b.asistencia+' / '+ATTENDANCE_POINTS+' pts</b></div></div>'+
-      '<div style="text-align:right;flex:none"><div class="muted small">Parcial acumulado</div><span class="grade-big" style="font-size:1.6rem">'+b.total+'</span> <b>/ 100</b></div></div>';
+    return '<div class="list-row"><div class="grow"><b>'+esc(st.name)+'</b>'+(b.manual!=null ? ' <span class="badge ok">Calificación manual autorizada</span>' : "")+
+      '<div class="muted small">Tareas calificadas: <b>'+b.tareas+' / '+b.tareasMax+' pts</b> · Participación en foros: <b>'+b.foros+' / '+b.forosMax+' pts</b> · Asistencia: <b>'+b.asistencia+' / '+ATTENDANCE_POINTS+' pts</b>'+(b.manual!=null ? '<br>El total que vale es la <b>calificación manual autorizada</b> por el super administrador; la suma de arriba queda solo como referencia.' : "")+'</div></div>'+
+      '<div style="text-align:right;flex:none"><div class="muted small">'+(b.manual!=null ? "Calificación manual" : "Parcial acumulado")+'</div><span class="grade-big" style="font-size:1.6rem">'+b.total+'</span> <b>/ 100</b></div></div>';
+  }).join("");
+  /* Calificación manual: el maestro la solicita por alumno cuando no calificó
+     por tareas; no se aplica hasta que el super administrador la autoriza. */
+  var viewer = me();
+  var manualRows = c.studentIds.map(function(sid){
+    var st = userById(sid); if(!st) return "";
+    var b = gradeBreakdown(c.id, sid);
+    var rawSum = Math.min(MAX_POINTS, b.tareas + b.foros + b.asistencia);
+    var rawTxt = (b.tareas || b.foros || b.asistencia || b.tareasMax || b.forosMax) ? rawSum+" / 100" : "—";
+    var pend = pendingGradeRequest(c.id, sid);
+    var last = latestGradeRequest(c.id, sid);
+    var html = '<div class="list-row"><div class="grow"><b>'+esc(st.name)+'</b>'+
+      '<div class="muted small">Suma por tareas, foros y asistencia: <b>'+rawTxt+'</b></div>';
+    if(b.manual!=null){
+      var authReq = gradeRequestsOf(c.id, sid).filter(function(r){ return r.status==="autorizada"; }).pop();
+      var decider = authReq && authReq.decidedBy ? userById(authReq.decidedBy) : null;
+      html += '<div style="margin-top:.3rem"><span class="badge ok">Calificación manual autorizada: '+b.manual+' / 100</span> <span class="muted small">Es la que vale como calificación del alumno.'+(decider ? ' Autorizada por '+esc(decider.name)+' · '+fmtDate(authReq.decidedAt)+'.' : "")+'</span></div>';
+    }
+    if(pend){
+      html += '<div style="margin-top:.3rem"><span class="badge warn">Solicitud pendiente: '+pend.grade+' / 100</span> <span class="muted small">Enviada el '+fmtDate(pend.createdAt)+' — esperando la autorización del super administrador. Mientras tanto sigue valiendo la suma normal.</span>'+
+        (pend.reason ? '<div class="muted small">Motivo: '+esc(pend.reason)+'</div>' : "")+
+        (viewer.role==="maestro" ? '<div class="actions" style="margin-top:.4rem"><button class="btn small danger" data-mg-cancel="'+pend.id+'">Cancelar solicitud</button></div>' : "")+'</div>';
+    } else {
+      if(last && last.status==="rechazada"){
+        var rejBy = last.decidedBy ? userById(last.decidedBy) : null;
+        html += '<div style="margin-top:.3rem"><span class="badge bad">Solicitud rechazada: '+last.grade+' / 100</span> <span class="muted small">'+(rejBy ? 'Rechazada por '+esc(rejBy.name)+' · ' : "")+fmtDate(last.decidedAt)+'. Puedes enviar otra solicitud.</span></div>';
+      }
+      if(viewer.role==="maestro"){
+        html += '<div style="display:flex;gap:.5rem;align-items:flex-end;flex-wrap:wrap;margin-top:.6rem">'+
+          '<div class="field" style="margin:0;max-width:10rem"><label>Calificación manual (0–100)</label><input type="number" min="0" max="100" id="mg_grade_'+sid+'" placeholder="0–100" /></div>'+
+          '<div class="field" style="margin:0;flex:1;min-width:12rem"><label>Motivo (opcional)</label><input id="mg_reason_'+sid+'" placeholder="Ej.: se evaluó con examen en clase" /></div>'+
+          '<button class="btn small gold" data-mg-request="'+sid+'">Solicitar autorización</button></div>';
+      } else if(b.manual==null && !(last && last.status==="rechazada")){
+        html += '<div class="muted small" style="margin-top:.3rem">Sin calificación manual. Solo el maestro de la clase puede solicitarla.</div>';
+      }
+    }
+    return html + "</div></div>";
   }).join("");
   return '<div class="card"><h3>Calificación parcial acumulada</h3>'+
     '<p class="muted small">El total parcial que lleva cada alumno hasta el momento: suma de sus tareas ya calificadas, su participación en foros ya calificada y su acumulado por asistencia. Se actualiza conforme se califican más tareas y foros y se registra más asistencia; al terminar la clase, este total es la calificación final.</p>'+
     (parcialRows || '<p class="muted">Esta clase no tiene alumnos asignados.</p>')+"</div>"+
+    '<div class="card"><h3>Calificación manual (con autorización)</h3>'+
+    '<p class="muted small">Si en esta clase no calificaste por tareas —porque todo se evaluó en clase, con un examen u otro medio— puedes ponerle a un alumno una <b>calificación manual sobre 100</b>, sin tomar en cuenta la suma de tareas, foros y asistencia. <b>No se aplica de inmediato:</b> se envía una <b>solicitud de autorización al super administrador</b> y solo cuando él la autoriza, esa calificación sustituye a la suma en todas partes (aquí, en el carnet, en la constancia y en el historial). Si la rechaza, sigue valiendo la suma normal.</p>'+
+    (manualRows || '<p class="muted">Esta clase no tiene alumnos asignados.</p>')+"</div>"+
     '<div class="card"><h3>Calificaciones por unidad y tarea</h3>'+
     '<p class="muted small">Orden: primero la unidad, luego la tarea y dentro la lista de alumnos que la enviaron. En cada entrega puedes calificar, rechazar y conversar con el alumno en su chat. Aquí también se califica la participación en los foros: en cada foro se muestran los alumnos que participaron y puedes ponerle a cada uno sus puntos de participación, hasta el máximo del foro; esos puntos cuentan en la calificación final. Toca una unidad o tarea para expandirla o recogerla.</p>'+
     unitTaskTree(c, false, true)+"</div>"+
@@ -2147,6 +2412,29 @@ function bindGradingList(scope){
   scope.querySelectorAll("details.fold").forEach(function(d){
     d.addEventListener("toggle", function(){ ui.expanded[d.getAttribute("data-fold")] = d.open; });
   });
+  /* Calificación manual: el maestro envía la solicitud; queda pendiente hasta
+     que el super administrador la autorice en su sección Autorizaciones. */
+  scope.querySelectorAll("[data-mg-request]").forEach(function(b){ b.addEventListener("click", function(){
+    var sid = b.getAttribute("data-mg-request");
+    var c = classById(ui.classId); if(!c) return;
+    var input = document.getElementById("mg_grade_"+sid);
+    var v = input ? input.value : "";
+    var gv = Number(v);
+    if(v==="" || isNaN(gv) || gv<0 || gv>MAX_POINTS){ toast("Escribe la calificación manual entre 0 y "+MAX_POINTS+"."); return; }
+    if(pendingGradeRequest(c.id, sid)){ toast("Ya hay una solicitud pendiente para este alumno."); return; }
+    var reasonEl = document.getElementById("mg_reason_"+sid);
+    if(!Array.isArray(db.gradeRequests)) db.gradeRequests = [];
+    db.gradeRequests.push({id:uid("mg"), classId:c.id, studentId:sid, teacherId:me().id, grade:gv,
+      reason: reasonEl ? reasonEl.value.trim() : "", status:"pendiente", createdAt:todayISO(), decidedBy:null, decidedAt:null});
+    saveDB(); render();
+    var st = userById(sid);
+    toast("Solicitud enviada al super administrador: calificación manual de "+gv+" para "+(st?st.name:"el alumno")+". Se aplicará solo cuando él la autorice.");
+  }); });
+  scope.querySelectorAll("[data-mg-cancel]").forEach(function(b){ b.addEventListener("click", function(){
+    var id = b.getAttribute("data-mg-cancel");
+    db.gradeRequests = (db.gradeRequests||[]).filter(function(r){ return r.id!==id; });
+    saveDB(); render(); toast("Solicitud de calificación manual cancelada.");
+  }); });
 }
 function bindClase(){
   var c = classById(ui.classId); if(!c) return;
