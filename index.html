@@ -71,7 +71,7 @@
   .topbar .inst{font-size:.72rem;color:#c8d3e4;line-height:1.15;max-width:16rem}
   .topbar .spacer{flex:1}
   .userchip{display:flex;align-items:center;gap:.55rem}
-  .avatar{width:2.3rem;height:2.3rem;border-radius:50%;background:var(--gold);color:#ffffff;font-weight:800;display:flex;align-items:center;justify-content:center;font-size:.95rem}
+  .avatar{width:2.3rem;height:2.3rem;flex:none;border-radius:50%;background:var(--gold);color:#ffffff;font-weight:800;display:flex;align-items:center;justify-content:center;font-size:.95rem}
   .userchip .who{line-height:1.1}
   .userchip .who b{display:block;font-size:.9rem}
   .userchip .who span{font-size:.72rem;color:#c8d3e4;text-transform:capitalize}
@@ -94,8 +94,9 @@
     .sidenav{display:none}
     .topbar .inst{display:none}
     .userchip .who{display:none}
-    .bottomnav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:40;background:var(--surface);border-top:1px solid var(--line);padding:.35rem .25rem calc(.35rem + env(safe-area-inset-bottom))}
-    .bottomnav button{flex:1;background:none;border:none;color:var(--ink-soft);font-size:.68rem;font-weight:700;display:flex;flex-direction:column;align-items:center;gap:.15rem;padding:.35rem .1rem;border-radius:10px;position:relative}
+    .bottomnav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:40;background:var(--surface);border-top:1px solid var(--line);padding:.35rem .25rem calc(.35rem + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)))}
+    .bottomnav button{flex:1;min-width:0;background:none;border:none;color:var(--ink-soft);font-size:.62rem;font-weight:700;line-height:1.15;text-align:center;display:flex;flex-direction:column;align-items:center;gap:.15rem;padding:.35rem .05rem;border-radius:10px;position:relative}
+    .bottomnav button span{max-width:100%;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:break-word}
     .bottomnav button.active{color:var(--navy)}
     @media (prefers-color-scheme: dark){.bottomnav button.active{color:var(--gold)}}
     .bottomnav button .icon{width:1.35rem;height:1.35rem}
@@ -120,14 +121,25 @@
   .class-card{cursor:pointer;text-align:left;width:100%;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:1rem;color:var(--ink);box-shadow:0 2px 10px rgba(10,31,68,.05)}
   .class-card h3{margin:.35rem 0 .25rem;font-size:1.15rem}
   .class-card p{margin:.1rem 0;color:var(--ink-soft);font-size:.9rem}
-  .badge{display:inline-block;border-radius:999px;padding:.12rem .55rem;font-size:.72rem;font-weight:800;letter-spacing:.02em}
+  .badge{display:inline-block;border-radius:999px;padding:.12rem .55rem;font-size:.72rem;font-weight:800;letter-spacing:.02em;white-space:nowrap;max-width:100%}
   .badge.ok{background:var(--ok-bg);color:var(--ok)} .badge.warn{background:var(--warn-bg);color:var(--warn)}
   .badge.bad{background:var(--bad-bg);color:var(--bad)} .badge.info{background:var(--info-bg);color:var(--info)}
   .badge.gray{background:var(--surface2);color:var(--ink-soft)} .badge.goldb{background:var(--gold-soft);color:#0b6b5f}
   .list-row{display:flex;gap:.7rem;align-items:flex-start;padding:.7rem 0;border-bottom:1px solid var(--line)}
   .list-row:last-child{border-bottom:none}
   .list-row .grow{flex:1;min-width:0}
-  .list-row b{overflow-wrap:anywhere}
+  .list-row b{overflow-wrap:break-word}
+  .list-row .muted{overflow-wrap:break-word}
+  .list-row>.btn{white-space:nowrap;flex:none}
+  /* Prioridad celular (la mayoría entra desde el teléfono): ninguna fila de
+     lista se comprime; el texto conserva un ancho mínimo legible y los
+     botones bajan completos a la línea siguiente. */
+  @media (max-width:640px){
+    .list-row{flex-wrap:wrap;row-gap:.55rem}
+    .list-row .grow{flex:1 1 12.5rem}
+    .list-row .actions{flex:1 1 100%}
+    .list-row>.btn{flex:0 0 auto}
+  }
   .subject-history{background:var(--surface2);border-radius:12px;padding:.35rem .85rem;margin:.1rem 0 .6rem}
   .subject-history .hist-row{padding:.5rem 0;border-bottom:1px solid var(--line)}
   .subject-history .hist-row:last-child{border-bottom:none}
@@ -141,7 +153,34 @@
   th,td{padding:.5rem .55rem;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
   th{font-size:.78rem;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-soft)}
   td.num,th.num{text-align:right}
-  .table-scroll{overflow-x:auto}
+  .table-scroll{overflow-x:auto;max-width:100%}
+  /* Tablas anchas: en celular cada renglón se convierte en una ficha con
+     la etiqueta de su columna, sin scroll horizontal. */
+  @media (max-width:640px){
+    .rtable,.rtable tbody,.rtable tr,.rtable td{display:block;width:100%}
+    .rtable thead{display:none}
+    .rtable tr{padding:.6rem 0;border-bottom:1px solid var(--line)}
+    .rtable tbody tr:last-child{border-bottom:none}
+    .rtable td{border-bottom:none;padding:.16rem 0;text-align:left}
+    .rtable td.num{text-align:left}
+    .rtable td::before{content:attr(data-label);display:block;font-size:.68rem;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-soft);margin-bottom:.05rem}
+    .rtable td:not([data-label])::before{display:none}
+    .rtable td[colspan]{padding:.3rem 0}
+  }
+  /* ---------- Ajustes finos de celular ---------- */
+  @media (max-width:640px){
+    .topbar{flex-wrap:wrap;row-gap:.45rem;padding:.55rem .75rem}
+    .topbar .brand{font-size:1.15rem}
+    .brand-logo{width:2.2rem;height:2.2rem}
+    .userchip{margin-left:auto;flex-wrap:wrap;justify-content:flex-end;row-gap:.4rem;min-width:0}
+    .push-btn.push-note{max-width:100%;text-align:left}
+    .main{padding:1rem .8rem 6.5rem}
+    .card{padding:.9rem}
+    .page-title{font-size:1.45rem}
+    .stat b{font-size:2.2rem}
+    #clsStudentsBox label>span{min-width:0;overflow-wrap:break-word}
+    #clsStudentsBox label .badge{margin-top:.15rem}
+  }
   .att-btns{display:inline-flex;gap:.3rem}
   .att-btns button{border:1px solid var(--line);background:var(--surface);color:var(--ink-soft);border-radius:8px;min-width:2.3rem;font-weight:800;padding:.3rem .4rem}
   .att-btns button.on-p{background:var(--ok);border-color:var(--ok);color:#fff}
@@ -622,7 +661,9 @@ function fmtDate(iso){ if(!iso) return "—"; var p=String(iso).slice(0,10).spli
 function fmtDateTime(iso){ if(!iso) return "—"; var parts=String(iso).split("T"); var t=parts[1]?parts[1].slice(0,5):""; return fmtDate(parts[0])+(t?", "+t+" h":""); }
 function initials(name){ return String(name||"?").split(" ").filter(Boolean).slice(0,2).map(function(w){return w[0];}).join("").toUpperCase(); }
 
-/* ---------------- Seed (datos de demostración) ---------------- */
+/* ---------------- Seed (datos de demostración) ----------------
+   Las cuentas semilla no traen contraseña en el código: las contraseñas
+   reales se asignan desde la propia app y viven en los datos, no aquí. */
 function seed(){
   var U = {
     super:{id:"u_super",username:"sadireccion",password:"",name:"Dirección General",role:"super",email:"direccion@seminarioar.edu",phone1:"962 000 0001",phone2:""},
@@ -1421,38 +1462,40 @@ function navItems(){
   var u = me(); if(!u) return [];
   if(u.role==="admin" || u.role==="super"){
     return [
-      {view:"inicio",label:"Inicio",icon:ICONS.inicio},
-      {view:"administrar",label:"Administrar",icon:ICONS.admin},
-      {view:"autorizaciones",label:"Autorizaciones",icon:ICONS.avisos,count:pendingAlertsCount()+pendingGradeRequestsCount()},
-      {view:"alumnos-estatus",label:"Alumnos por estatus",icon:ICONS.cuenta},
-      {view:"clases",label:"Clases",icon:ICONS.clases},
-      {view:"carnet",label:"Carnet",icon:ICONS.carnet}
+      {view:"inicio",label:"Inicio",short:"Inicio",icon:ICONS.inicio},
+      {view:"administrar",label:"Administrar",short:"Admin",icon:ICONS.admin},
+      {view:"autorizaciones",label:"Autorizaciones",short:"Autorizar",icon:ICONS.avisos,count:pendingAlertsCount()+pendingGradeRequestsCount()},
+      {view:"alumnos-estatus",label:"Alumnos por estatus",short:"Estatus",icon:ICONS.cuenta},
+      {view:"clases",label:"Clases",short:"Clases",icon:ICONS.clases},
+      {view:"carnet",label:"Carnet",short:"Carnet",icon:ICONS.carnet}
     ];
   }
   if(u.role==="maestro"){
     return [
-      {view:"inicio",label:"Mis clases",icon:ICONS.clases},
-      {view:"salas",label:"Salas virtuales",icon:ICONS.video},
-      {view:"historial",label:"Historial",icon:ICONS.historial},
-      {view:"porcalificar",label:"Calificaciones",icon:ICONS.calif,count:pendingGradingCount(u.id)}
+      {view:"inicio",label:"Mis clases",short:"Clases",icon:ICONS.clases},
+      {view:"salas",label:"Salas virtuales",short:"Salas",icon:ICONS.video},
+      {view:"historial",label:"Historial",short:"Historial",icon:ICONS.historial},
+      {view:"porcalificar",label:"Calificaciones",short:"Calificar",icon:ICONS.calif,count:pendingGradingCount(u.id)}
     ];
   }
   var n = studentNotices(u.id);
   return [
-    {view:"inicio",label:"Mis clases",icon:ICONS.clases},
-    {view:"salas",label:"Clase virtual",icon:ICONS.video},
-    {view:"avisos",label:"Avisos",icon:ICONS.avisos,count:n.pendientes.length+n.rechazadas.length},
-    {view:"historial",label:"Historial",icon:ICONS.historial}
+    {view:"inicio",label:"Mis clases",short:"Clases",icon:ICONS.clases},
+    {view:"salas",label:"Clase virtual",short:"Virtual",icon:ICONS.video},
+    {view:"avisos",label:"Avisos",short:"Avisos",icon:ICONS.avisos,count:n.pendientes.length+n.rechazadas.length},
+    {view:"historial",label:"Historial",short:"Historial",icon:ICONS.historial}
   ];
 }
 function renderNav(){
   var items = navItems();
   var active = ui.view==="clase" ? (me().role==="maestro"||me().role==="alumno" ? "inicio":"clases") : ui.view;
-  var html = items.map(function(it){
-    return '<button type="button" data-nav="'+it.view+'" class="'+(active===it.view?"active":"")+'">'+it.icon+"<span>"+it.label+"</span>"+(it.count?'<span class="count">'+it.count+"</span>":"")+"</button>";
-  }).join("");
-  document.getElementById("sideNav").innerHTML = html;
-  document.getElementById("bottomNav").innerHTML = html;
+  function navHtml(useShort){
+    return items.map(function(it){
+      return '<button type="button" data-nav="'+it.view+'" class="'+(active===it.view?"active":"")+'">'+it.icon+"<span>"+(useShort?(it.short||it.label):it.label)+"</span>"+(it.count?'<span class="count">'+it.count+"</span>":"")+"</button>";
+    }).join("");
+  }
+  document.getElementById("sideNav").innerHTML = navHtml(false);
+  document.getElementById("bottomNav").innerHTML = navHtml(true);
   ["sideNav","bottomNav"].forEach(function(id){
     document.getElementById(id).querySelectorAll("[data-nav]").forEach(function(b){
       b.addEventListener("click", function(){ go(b.getAttribute("data-nav")); });
@@ -1589,11 +1632,11 @@ function viewInicio(){
       var s=subjectById(c.subjectId);
       var units = unitsOf(c.id).length;
       var undated = classIsUndated(c);
-      return '<tr data-open-class="'+c.id+'" style="cursor:pointer"><td><b>'+esc(s?s.name:"Materia")+'</b>'+(undated?' <span class="badge warn">Sin fecha</span>':"")+'</td><td>'+esc(c.name)+'</td><td>'+(undated?"Sin fecha":fmtDate(c.startDate))+'</td><td>'+fmtDate(c.endDate)+'</td><td class="num">'+c.studentIds.length+'</td><td class="num">'+units+"</td></tr>";
+      return '<tr data-open-class="'+c.id+'" style="cursor:pointer"><td data-label="Materia"><b>'+esc(s?s.name:"Materia")+'</b>'+(undated?' <span class="badge warn">Sin fecha</span>':"")+'</td><td data-label="Clase">'+esc(c.name)+'</td><td data-label="Inicio">'+(undated?"Sin fecha":fmtDate(c.startDate))+'</td><td data-label="Final">'+fmtDate(c.endDate)+'</td><td class="num" data-label="Alumnos">'+c.studentIds.length+'</td><td class="num" data-label="Unidades">'+units+"</td></tr>";
     }).join("");
     var tableHtml = '<div class="card"><div class="field" style="margin-bottom:.8rem"><label>Año</label><select id="teacherYearSel">'+tYearOpts+"</select></div>"+
       '<h3>CLASES ACTIVAS ('+yearMine.length+')</h3>'+
-      '<div class="table-scroll"><table><thead><tr><th>Materia</th><th>Clase</th><th>Inicio</th><th>Final</th><th class="num">Alumnos</th><th class="num">Unidades</th></tr></thead><tbody>'+
+      '<div class="table-scroll"><table class="rtable"><thead><tr><th>Materia</th><th>Clase</th><th>Inicio</th><th>Final</th><th class="num">Alumnos</th><th class="num">Unidades</th></tr></thead><tbody>'+
       (tRows || '<tr><td colspan="6" class="muted">Sin clases activas en '+tSelYear+'.</td></tr>')+"</tbody></table></div>"+
       '<p class="muted small" style="margin:.7rem 0 0">Toca una clase para abrirla. Cuando una clase se marca como <b>finalizada</b>, sale de esta tabla y pasa a tu Historial.</p>'+
       '<div class="actions"><button class="btn ghost small" data-goto="historial">Ver historial</button></div></div>';
@@ -1873,14 +1916,14 @@ function adminEstatus(){
     var myClasses = db.classes.filter(function(c){return c.studentIds.indexOf(sel.id)>=0;});
     var rows = myClasses.map(function(c){
       var s=subjectById(c.subjectId), t=userById(c.teacherId), g=finalGrade(c.id,sel.id);
-      return "<tr><td><b>"+esc(s?s.name:"")+"</b><br><span class='muted small'>"+esc(c.name)+"</span></td><td>"+esc(t?t.name:"—")+"</td><td class='num'><b>"+(g==null?"—":g)+"</b></td></tr>";
+      return "<tr><td data-label='Materia'><b>"+esc(s?s.name:"")+"</b><br><span class='muted small'>"+esc(c.name)+"</span></td><td data-label='Maestro'>"+esc(t?t.name:"—")+"</td><td class='num' data-label='Calificación'><b>"+(g==null?"—":g)+"</b></td></tr>";
     }).join("");
     html += '<div class="card"><button class="back-btn" data-student-detail="">← Volver a la lista por estatus</button>'+
       '<h3 style="margin-top:.4rem">'+esc(sel.name)+'</h3>'+
       '<p class="muted" style="margin-top:-.3rem">Usuario: <b>'+esc(sel.username)+'</b> · Contraseña: <b>'+(sel.password ? esc(sel.password) : "sin asignar")+'</b> · '+studentStatusBadge(sel.status||"Activo")+'</p>'+
       '<p class="muted">Correo: '+esc(sel.email||"—")+' · Tel: '+esc([sel.phone1,sel.phone2].filter(Boolean).join(" · ")||"—")+'<br>Iglesia: '+esc(sel.church||"—")+' · Fecha de ingreso: '+fmtDate(sel.entryDate)+'<br>Cuatrimestre: <b style="color:var(--ink)">'+esc(studentTermInfo(sel.id).label)+'</b>'+(studentTermInfo(sel.id).fixed ? ' (fijado a mano en '+esc(termLabel(studentTermInfo(sel.id).fixed))+'; el automático aplica de ahí en adelante)' : ' (automático)')+' · Grupo: <b style="color:var(--ink)">'+esc(studentTermInfo(sel.id).program)+'</b> · Materias de su grupo cursadas: '+studentTermInfo(sel.id).doneTotal+' de '+studentTermInfo(sel.id).totalPlan+'</p>'+
       (studentTermInfo(sel.id).programComplete ? '<div class="alert-warn" style="margin-bottom:.8rem"><b>Ya terminó su grupo de '+esc(studentTermInfo(sel.id).program)+'.</b> Puede graduarse o continuar con el siguiente grupo; el cambio de grupo lo autoriza el super administrador.</div>' : "")+
-      '<div class="table-scroll"><table><thead><tr><th>Materia</th><th>Maestro</th><th class="num">Calificación</th></tr></thead><tbody>'+
+      '<div class="table-scroll"><table class="rtable"><thead><tr><th>Materia</th><th>Maestro</th><th class="num">Calificación</th></tr></thead><tbody>'+
       (rows || '<tr><td colspan="3" class="muted">El alumno no tiene materias asignadas.</td></tr>')+"</tbody></table></div>"+
       '<div class="actions" style="margin-top:.8rem"><button class="btn gold" data-carnet-open="'+sel.id+'">Crear carnet</button>'+
       '<button class="btn ghost" data-dl-word="'+sel.id+'">Descargar Word</button>'+
@@ -2002,8 +2045,8 @@ function adminClases(){
     var s=subjectById(c.subjectId), t=userById(c.teacherId);
     var undated = classIsUndated(c);
     var fechasTxt = undated ? "Sin fecha de inicio" : fmtDate(c.startDate)+" — "+fmtDate(c.endDate);
-    return '<div class="list-row"><div class="grow"><b>'+esc(s?s.name:"")+'</b> · '+esc(c.name)+" "+statusBadge(c.status)+(undated?' <span class="badge warn">Sin fecha</span>':"")+
-      '<div class="muted">Maestro: '+esc(t?t.name:"—")+" · Cuatrimestre: "+esc(s?yearDisplay(s.year):"—")+" · "+c.studentIds.length+" alumnos · "+fechasTxt+'</div></div>'+
+    return '<div class="list-row"><div class="grow"><b>'+esc(s?s.name:"")+'</b> · '+esc(s?yearDisplay(s.year):"—")+" "+statusBadge(c.status)+(undated?' <span class="badge warn">Sin fecha</span>':"")+
+      '<div class="muted">Maestro: '+esc(t?t.name:"—")+" · "+c.studentIds.length+" alumnos · "+fechasTxt+'</div></div>'+
       '<button class="btn small" data-open-class="'+c.id+'">Abrir</button><button class="btn small ghost" data-edit-class="'+c.id+'">Editar</button><button class="btn small danger" data-del-class="'+c.id+'">Borrar</button></div>';
   }).join("");
   var clsFormFields = '<div class="row2"><div class="field"><label>Materia</label><select id="clsSubject">'+subjOpts+'</select></div>'+
@@ -2394,7 +2437,7 @@ function viewClasesAdmin(){
   var totalUndated = yearClasses.filter(function(c){ return classIsUndated(c); }).length;
   var html = '<h1 class="page-title">Clases</h1>'+
     '<div class="card"><div class="field"><label>Año</label><select id="clasesYearSel">'+yearOpts+'</select><p class="hint" style="margin:.25rem 0 0">'+yearClasses.length+' clase(s) en '+selYearLabel+(totalUndated?' · '+totalUndated+' sin fecha':'')+'.</p></div>'+
-    '<div class="search-wrap" style="margin-bottom:0"><input type="search" class="search-input" id="searchClasesAdmin" placeholder="Buscar clase por materia, maestro o grupo…" autocomplete="off" aria-label="Buscar clase por materia, maestro o grupo" /></div>'+
+    '<div class="search-wrap" style="margin-bottom:0"><input type="search" class="search-input" id="searchClasesAdmin" placeholder="Buscar clase por materia, maestro o cuatrimestre…" autocomplete="off" aria-label="Buscar clase por materia, maestro o cuatrimestre" /></div>'+
     '<p class="muted" id="clasesAdminSearchEmpty" hidden style="margin:.6rem 0 0">Sin resultados para tu búsqueda en '+selYearLabel+'.</p></div>';
   if(!yearClasses.length) html += '<div class="empty">Sin clases registradas en '+selYearLabel+'.</div>';
   groups.forEach(function(g){
@@ -2406,10 +2449,10 @@ function viewClasesAdmin(){
     var rows = list.map(function(c){
       var s=subjectById(c.subjectId), t=userById(c.teacherId);
       var undated = classIsUndated(c);
-      return '<tr data-open-class="'+c.id+'" data-clase-row style="cursor:pointer"><td><b>'+esc(s?s.name:"Materia")+'</b>'+(undated?' <span class="badge warn">Sin fecha</span>':"")+'</td><td>'+esc(c.name)+'</td><td>'+esc(t?t.name:"—")+'</td><td>'+(undated?"Sin fecha":fmtDate(c.startDate))+'</td><td>'+fmtDate(c.endDate)+'</td><td class="num">'+c.studentIds.length+"</td></tr>";
+      return '<tr data-open-class="'+c.id+'" data-clase-row style="cursor:pointer"><td data-label="Materia"><b>'+esc(s?s.name:"Materia")+'</b>'+(undated?' <span class="badge warn">Sin fecha</span>':"")+'</td><td data-label="Cuatrimestre">'+esc(s?yearDisplay(s.year):"—")+'</td><td data-label="Maestro">'+esc(t?t.name:"—")+'</td><td data-label="Inicio">'+(undated?"Sin fecha":fmtDate(c.startDate))+'</td><td data-label="Final">'+fmtDate(c.endDate)+'</td><td class="num" data-label="Alumnos">'+c.studentIds.length+"</td></tr>";
     }).join("");
     html += '<div class="card" data-clase-group><h3>'+g[1]+' (<span data-group-count>'+list.length+'</span>)</h3>'+
-      '<div class="table-scroll"><table><thead><tr><th>Materia</th><th>Clase</th><th>Maestro</th><th>Inicio</th><th>Final</th><th class="num">Alumnos</th></tr></thead><tbody>'+
+      '<div class="table-scroll"><table class="rtable"><thead><tr><th>Materia</th><th>Cuatrimestre</th><th>Maestro</th><th>Inicio</th><th>Final</th><th class="num">Alumnos</th></tr></thead><tbody>'+
       (rows || '<tr data-group-empty><td colspan="6" class="muted">Sin clases en este grupo.</td></tr>')+"</tbody></table></div></div>";
   });
   return html;
@@ -2455,7 +2498,7 @@ function viewCarnet(){
     var myClasses = db.classes.filter(function(c){return c.studentIds.indexOf(sel)>=0;});
     var rows = myClasses.map(function(c){
       var s=subjectById(c.subjectId), t=userById(c.teacherId), g=finalGrade(c.id,sel);
-      return "<tr><td><b>"+esc(s?s.name:"")+"</b></td><td>"+esc(t?t.name:"—")+"</td><td class='num'><b>"+(g==null?"—":g)+"</b></td></tr>";
+      return "<tr><td data-label='Materia'><b>"+esc(s?s.name:"")+"</b></td><td data-label='Maestro'>"+esc(t?t.name:"—")+"</td><td class='num' data-label='Calificación'><b>"+(g==null?"—":g)+"</b></td></tr>";
     }).join("");
     var graded = myClasses.map(function(c){return finalGrade(c.id,sel);}).filter(function(g){return g!=null;});
     var avg = graded.length ? Math.round(graded.reduce(function(a,b){return a+b;},0)/graded.length) : null;
@@ -2465,7 +2508,7 @@ function viewCarnet(){
       '<div class="muted">Iglesia del Nazareno en México<br><strong>Seminario A.R. · Campus Tapachula</strong></div></div>'+
       '<h3>Carnet de calificaciones</h3>'+
       '<p class="muted" style="margin-top:-.3rem">Alumno: <b style="color:var(--ink)">'+esc(st.name)+'</b> · Estatus: '+(st.status||"Activo")+' · Iglesia: '+esc(st.church||"—")+'<br>Cuatrimestre: <b style="color:var(--ink)">'+esc(studentTermInfo(st.id).label)+'</b></p>'+
-      '<div class="table-scroll"><table><thead><tr><th>Materia</th><th>Maestro</th><th class="num">Calificación</th></tr></thead><tbody>'+
+      '<div class="table-scroll"><table class="rtable"><thead><tr><th>Materia</th><th>Maestro</th><th class="num">Calificación</th></tr></thead><tbody>'+
       (rows || '<tr><td colspan="3" class="muted">El alumno no tiene clases asignadas.</td></tr>')+"</tbody></table></div>"+
       '<p style="margin-top:.8rem">Promedio general: <span class="grade-big">'+(avg==null?"—":avg)+"</span></p>"+
       '<div class="actions no-print"><button class="btn gold" id="carnetWord">Descargar Word</button><button class="btn ghost" id="carnetXls">Descargar Excel</button></div></div>';
@@ -2519,7 +2562,7 @@ function openCarnetModal(studentId){
   var d = carnetData(studentId); if(!d) return;
   var st = d.student;
   var rows = d.rows.map(function(r){
-    return "<tr><td><b>"+esc(r.subject)+"</b></td><td>"+esc(r.teacher)+"</td><td class='num'><b>"+(r.grade==null?"—":r.grade)+"</b></td></tr>";
+    return "<tr><td data-label='Materia'><b>"+esc(r.subject)+"</b></td><td data-label='Maestro'>"+esc(r.teacher)+"</td><td class='num' data-label='Calificación'><b>"+(r.grade==null?"—":r.grade)+"</b></td></tr>";
   }).join("");
   openModal('<div style="text-align:center;border-bottom:2px solid var(--gold);padding-bottom:.6rem;margin-bottom:.7rem">'+
     '<img src="'+LOGO_SRC+'" alt="Logo del Seminario A.R. Campus Tapachula" style="width:4rem;height:4rem;border-radius:50%;object-fit:cover;background:#fff" />'+
@@ -2527,7 +2570,7 @@ function openCarnetModal(studentId){
     '<div class="muted small">Iglesia del Nazareno en México<br><strong>Seminario A.R. · Campus Tapachula</strong></div></div>'+
     '<h2 style="text-align:left">Carnet de calificaciones</h2>'+
     '<p class="muted" style="margin-top:-.6rem">Alumno: <b style="color:var(--ink)">'+esc(st.name)+'</b> · Estatus: '+esc(st.status||"Activo")+' · Iglesia: '+esc(st.church||"—")+'</p>'+
-    '<div class="table-scroll"><table><thead><tr><th>Materia</th><th>Maestro</th><th class="num">Calificación</th></tr></thead><tbody>'+
+    '<div class="table-scroll"><table class="rtable"><thead><tr><th>Materia</th><th>Maestro</th><th class="num">Calificación</th></tr></thead><tbody>'+
     (rows || '<tr><td colspan="3" class="muted">El alumno no tiene materias asignadas.</td></tr>')+"</tbody></table></div>"+
     '<p style="margin-top:.7rem">Promedio general: <span class="grade-big">'+(d.avg==null?"—":d.avg)+"</span></p>"+
     '<div class="actions modal-actions"><button class="btn gold" id="cmWord">Word</button><button class="btn ghost" id="cmXls">Excel</button><button class="btn ghost" onclick="closeModal()">Cerrar</button></div>');
