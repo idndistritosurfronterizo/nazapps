@@ -114,10 +114,9 @@
   button.stat{display:block;width:100%;text-align:left;color:var(--ink);transition:border-color .15s ease,box-shadow .15s ease}
   button.stat:hover{border-color:var(--gold);box-shadow:0 2px 10px rgba(10,31,68,.08)}
   button.stat:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
-  .stat b{display:block;font-size:1.7rem;font-family:"Sora",sans-serif;color:var(--navy)}
+  .stat b{display:block;font-size:2.6rem;line-height:1.05;font-family:"Sora",sans-serif;color:var(--navy)}
   @media (prefers-color-scheme: dark){.stat b{color:var(--gold)}}
-  .stat span{font-size:.82rem;color:var(--ink-soft);font-weight:600}
-  .stat .stat-go{display:block;margin-top:.4rem;font-size:.75rem;font-weight:700;color:var(--gold)}
+  .stat span{font-size:.95rem;color:var(--ink-soft);font-weight:700}
   .class-card{cursor:pointer;text-align:left;width:100%;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:1rem;color:var(--ink);box-shadow:0 2px 10px rgba(10,31,68,.05)}
   .class-card h3{margin:.35rem 0 .25rem;font-size:1.15rem}
   .class-card p{margin:.1rem 0;color:var(--ink-soft);font-size:.9rem}
@@ -151,6 +150,17 @@
   .create-toggle .plus{margin-left:auto;width:2.4rem;height:2.4rem;flex:none;border-radius:50%;background:var(--gold);color:#ffffff;display:flex;align-items:center;justify-content:center;font-size:1.6rem;font-weight:800;line-height:1}
   @media (prefers-color-scheme: dark){.create-toggle .plus{color:#04302a}}
   .create-form{border-top:1px solid var(--line);margin-top:.8rem;padding-top:1rem}
+  .search-wrap{position:relative;margin:.2rem 0 .4rem}
+  .search-input{width:100%;padding:.6rem .75rem;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit}
+  .search-input:focus{outline:2px solid var(--gold);outline-offset:1px;border-color:var(--gold)}
+  .search-results{position:absolute;left:0;right:0;top:calc(100% + .3rem);background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 28px rgba(10,31,68,.18);z-index:30;max-height:16rem;overflow:auto;padding:.3rem}
+  .search-results button{display:block;width:100%;text-align:left;background:none;border:none;color:var(--ink);font:inherit;padding:.5rem .6rem;border-radius:8px;cursor:pointer}
+  .search-results button:hover,.search-results button:focus-visible{background:var(--surface2)}
+  .search-results .sr-name{font-weight:700}
+  .search-results .sr-detail{display:block;color:var(--ink-soft);font-size:.8rem;overflow-wrap:anywhere}
+  .search-results .sr-empty{padding:.5rem .6rem;color:var(--ink-soft);font-size:.88rem}
+  .list-row{transition:background-color .3s ease}
+  .list-row.flash{background:var(--gold-soft);border-radius:10px}
   .fold{border:1px solid var(--line);border-radius:12px;margin-bottom:.65rem;background:var(--surface)}
   .fold>summary{cursor:pointer;padding:.7rem .8rem;font-weight:700;list-style:none;display:flex;gap:.5rem;align-items:center;min-height:2.6rem}
   .fold>summary::-webkit-details-marker{display:none}
@@ -274,7 +284,7 @@ var IMPERSONATOR_KEY = "nazapps_impersonator_v5";
 var db = null;
 var session = null; // user id
 var impersonator = null; // id del administrador que entró al perfil de otro usuario con su propia contraseña
-var ui = { view:"inicio", classId:null, classTab:"unidades", editType:null, editId:null, adminTab:"materias", carnetStudent:null, attDate:null, attClass:null, expanded:{}, statusStudent:null, alumnoFormOpen:false, maestroFormOpen:false, adminFormOpen:false, materiaFormOpen:false, claseFormOpen:false };
+var ui = { view:"inicio", classId:null, classTab:"unidades", editType:null, editId:null, adminTab:"materias", carnetStudent:null, attDate:null, attClass:null, expanded:{}, statusStudent:null, alumnoFormOpen:false, maestroFormOpen:false, adminFormOpen:false, superFormOpen:false, materiaFormOpen:false, claseFormOpen:false, clasesYear:null, teacherYear:null, salaFormOpen:false };
 /* =====================================================================
    Plan de estudios oficial del Seminario A.R. Campus Tapachula:
    52 materias en 9 cuatrimestres (números romanos en los nombres).
@@ -1196,7 +1206,8 @@ function statusBadge(st){
   return {"publicada":'<span class="badge ok">Publicada</span>',"borrador":'<span class="badge warn">Borrador</span>',
     "entregada":'<span class="badge info">Entregada</span>',"calificada":'<span class="badge ok">Calificada</span>',
     "rechazada":'<span class="badge bad">Rechazada</span>',"activa":'<span class="badge ok">Activa</span>',
-    "finalizada":'<span class="badge gray">Finalizada</span>',"presente":'<span class="badge ok">P · Presente</span>',
+    "finalizada":'<span class="badge gray">Finalizada</span>',"desactualizada":'<span class="badge warn">Desactualizada</span>',
+    "propedeutico":'<span class="badge info">Propedéutico</span>',"presente":'<span class="badge ok">P · Presente</span>',
     "ausente":'<span class="badge bad">Ausente (falta)</span>'}[st] || '<span class="badge gray">'+esc(st)+"</span>";
 }
 /* Tipo de archivo según la extensión del nombre (para el distintivo y el visor) */
@@ -1415,12 +1426,12 @@ function viewInicio(){
     return '<h1 class="page-title">Panel '+(u.role==="super"?"del super administrador":"de administración")+'</h1>'+
       '<p class="page-sub">Iglesia del Nazareno en México · Seminario A.R. Campus Tapachula</p>'+
       '<div class="stat-grid">'+
-      '<button type="button" class="stat" data-stat-tab="materias"><b>'+db.subjects.length+'</b><span>Materias</span><span class="stat-go">Ver registro e historial ›</span></button>'+
-      '<button type="button" class="stat" data-stat-tab="clases"><b>'+db.classes.length+'</b><span>Clases ('+active+' activas)</span><span class="stat-go">Ver registro e historial ›</span></button>'+
-      '<button type="button" class="stat" data-stat-tab="maestros"><b>'+teachers+'</b><span>Maestros</span><span class="stat-go">Ver registro e historial ›</span></button>'+
-      '<button type="button" class="stat" data-stat-tab="alumnos"><b>'+students+'</b><span>Alumnos</span><span class="stat-go">Ver registro e historial ›</span></button>'+
-      '<button type="button" class="stat" data-stat-tab="administradores"><b>'+db.users.filter(function(x){return x.role==="admin";}).length+'</b><span>Administradores</span><span class="stat-go">Ver registro e historial ›</span></button>'+
-      '<button type="button" class="stat" data-stat-tab="superadministradores"><b>'+db.users.filter(function(x){return x.role==="super";}).length+'</b><span>Super administradores</span><span class="stat-go">Ver registro e historial ›</span></button></div>'+
+      '<button type="button" class="stat" data-stat-tab="materias"><b>'+db.subjects.length+'</b><span>Materias</span></button>'+
+      '<button type="button" class="stat" data-stat-tab="clases"><b>'+db.classes.length+'</b><span>Clases ('+active+' activas)</span></button>'+
+      '<button type="button" class="stat" data-stat-tab="maestros"><b>'+teachers+'</b><span>Maestros</span></button>'+
+      '<button type="button" class="stat" data-stat-tab="alumnos"><b>'+students+'</b><span>Alumnos</span></button>'+
+      '<button type="button" class="stat" data-stat-tab="administradores"><b>'+db.users.filter(function(x){return x.role==="admin";}).length+'</b><span>Administradores</span></button>'+
+      '<button type="button" class="stat" data-stat-tab="superadministradores"><b>'+db.users.filter(function(x){return x.role==="super";}).length+'</b><span>Super administradores</span></button></div>'+
       '<div class="card"><h3>Clases activas</h3>'+ (db.classes.filter(function(c){return c.status==="activa";}).map(function(c){
         var s=subjectById(c.subjectId), t=userById(c.teacherId);
         return '<div class="list-row"><div class="grow"><b>'+esc(s?s.name:"")+'</b> · '+esc(c.name)+'<div class="muted">Maestro: '+esc(t?t.name:"—")+" · "+c.studentIds.length+' alumnos</div></div><button class="btn small ghost" data-open-class="'+c.id+'">Abrir</button></div>';
@@ -1441,11 +1452,37 @@ function viewInicio(){
       if(al.ab>=2) return '<div class="alert-bad">⚠ '+esc(al.name)+' acumuló '+al.ab+' faltas en '+esc(al.subject)+' y <b>reprobó la clase por faltas</b>.</div>';
       return '<div class="alert-warn">⚠ '+esc(al.name)+' tiene su <b>primera falta</b> en '+esc(al.subject)+'. Si falta una vez más, reprueba la clase.</div>';
     }).join("");
-    return '<h1 class="page-title">Mis clases</h1><p class="page-sub">Hola, '+esc(u.name)+'. Estas son tus materias asignadas en curso.</p>'+
+    var tCurrentYear = new Date().getFullYear();
+    var tMaxYear = Math.max(2025, tCurrentYear);
+    mine.forEach(function(c){ var y = classYearOf(c); if(y && y>tMaxYear) tMaxYear = y; });
+    var tYears = [];
+    for(var ty=2025; ty<=tMaxYear; ty++) tYears.push(ty);
+    var tSelYear = ui.teacherYear;
+    if(!tSelYear || tYears.indexOf(tSelYear)<0 || !mine.some(function(c){ return classYearOf(c)===tSelYear; })){
+      if(mine.some(function(c){ return classYearOf(c)===tCurrentYear; })) tSelYear = tCurrentYear;
+      else{
+        var tWith = tYears.filter(function(yy){ return mine.some(function(c){ return classYearOf(c)===yy; }); });
+        tSelYear = tWith.length ? tWith[tWith.length-1] : tCurrentYear;
+      }
+    }
+    var tYearOpts = tYears.map(function(yy){ return '<option value="'+yy+'"'+(yy===tSelYear?" selected":"")+">"+yy+"</option>"; }).join("");
+    var yearMine = mine.filter(function(c){ return classYearOf(c)===tSelYear; }).slice().sort(function(a,b){ return String(a.startDate||"").localeCompare(String(b.startDate||"")); });
+    var tRows = yearMine.map(function(c){
+      var s=subjectById(c.subjectId);
+      var units = unitsOf(c.id).length;
+      return '<tr data-open-class="'+c.id+'" style="cursor:pointer"><td><b>'+esc(s?s.name:"Materia")+'</b></td><td>'+esc(c.name)+'</td><td>'+fmtDate(c.startDate)+'</td><td>'+fmtDate(c.endDate)+'</td><td class="num">'+c.studentIds.length+'</td><td class="num">'+units+"</td></tr>";
+    }).join("");
+    var tableHtml = '<div class="card"><div class="field" style="margin-bottom:.8rem"><label>Año</label><select id="teacherYearSel">'+tYearOpts+"</select></div>"+
+      '<h3>CLASES ACTIVAS ('+yearMine.length+')</h3>'+
+      '<div class="table-scroll"><table><thead><tr><th>Materia</th><th>Clase</th><th>Inicio</th><th>Final</th><th class="num">Alumnos</th><th class="num">Unidades</th></tr></thead><tbody>'+
+      (tRows || '<tr><td colspan="6" class="muted">Sin clases activas en '+tSelYear+'.</td></tr>')+"</tbody></table></div>"+
+      '<p class="muted small" style="margin:.7rem 0 0">Toca una clase para abrirla. Cuando una clase se marca como <b>finalizada</b>, sale de esta tabla y pasa a tu Historial.</p>'+
+      '<div class="actions"><button class="btn ghost small" data-goto="historial">Ver historial</button></div></div>';
+    return '<h1 class="page-title">Mis clases</h1><p class="page-sub">Hola, '+esc(u.name)+'. Estas son tus clases activas, agrupadas por año según su fecha de inicio.</p>'+
       attAlertHtml+
       salasBannerHtml()+
       (pend ? '<div class="card" style="border-color:var(--gold)"><b>Tienes '+pend+' entrega(s) por calificar.</b><div class="actions"><button class="btn gold small" data-goto="porcalificar">Revisar ahora</button></div></div>' : "")+
-      (mine.length ? '<div class="grid">'+mine.map(function(c){return classCard(c,false);}).join("")+"</div>" : '<div class="empty">Todavía no tienes clases activas asignadas.</div>')+
+      (mine.length ? tableHtml : '<div class="empty">Todavía no tienes clases activas asignadas.</div>')+
       '<p class="muted" style="margin-top:1rem">Usa el botón <b>+</b> para crear rápido una tarea, un foro o un material.</p>';
   }
   // alumno
@@ -1468,6 +1505,8 @@ function viewInicio(){
 function bindInicio(){
   document.querySelectorAll("[data-goto]").forEach(function(b){ b.addEventListener("click", function(){ go(b.getAttribute("data-goto")); }); });
   document.querySelectorAll("[data-stat-tab]").forEach(function(b){ b.addEventListener("click", function(){ ui.adminTab = b.getAttribute("data-stat-tab"); ui.editType = null; ui.editId = null; go("administrar"); }); });
+  var tYearSel = document.getElementById("teacherYearSel");
+  if(tYearSel) tYearSel.addEventListener("change", function(){ ui.teacherYear = parseInt(tYearSel.value,10)||null; render(); });
 }
 function viewHistorial(){
   var u = me();
@@ -1508,6 +1547,64 @@ function bindAlumnosEstatus(){
   document.querySelectorAll("[data-dl-xls]").forEach(function(b){ b.addEventListener("click", function(){ exportCarnet(b.getAttribute("data-dl-xls")); }); });
 }
 var TERMS = ["Propedeutico","1er Cuatrimestre","2do Cuatrimestre","3er Cuatrimestre","4to Cuatrimestre","5to Cuatrimestre","6to Cuatrimestre","7mo Cuatrimestre","8vo Cuatrimestre","9no Cuatrimestre"];
+function normText(s){ return String(s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,""); }
+function searchBoxHtml(id, ph){
+  return '<div class="search-wrap"><input type="search" class="search-input" id="'+id+'" placeholder="'+ph+'" autocomplete="off" aria-label="'+ph+'" /><div class="search-results" id="'+id+'Results" hidden></div></div>';
+}
+function bindSectionSearch(inputId){
+  var input = document.getElementById(inputId);
+  if(!input) return;
+  var card = input.closest(".card");
+  if(!card) return;
+  var listBox = card.querySelector("[data-search-list]");
+  var results = document.getElementById(inputId+"Results");
+  var emptyMsg = card.querySelector("[data-search-empty]");
+  if(!listBox) return;
+  function allRows(){ return Array.prototype.slice.call(listBox.querySelectorAll(".list-row")); }
+  function apply(){
+    var q = normText(input.value.trim());
+    var matches = [];
+    allRows().forEach(function(row){
+      var grow = row.querySelector(".grow");
+      var hit = !q || normText(grow ? grow.textContent : row.textContent).indexOf(q)>=0;
+      row.style.display = hit ? "" : "none";
+      var sib = row.nextElementSibling;
+      if(sib && sib.classList && sib.classList.contains("subject-history")){
+        if(!hit){ if(sib.style.display!=="none"){ sib.setAttribute("data-search-hidden","1"); sib.style.display="none"; } }
+        else if(sib.getAttribute("data-search-hidden")){ sib.style.display=""; sib.removeAttribute("data-search-hidden"); }
+      }
+      if(hit && q) matches.push(row);
+    });
+    if(emptyMsg) emptyMsg.hidden = !(q && allRows().length>0 && matches.length===0);
+    if(!results) return;
+    if(!q){ results.hidden = true; results.innerHTML = ""; return; }
+    if(!matches.length){
+      results.innerHTML = '<div class="sr-empty">Sin resultados para «'+esc(input.value.trim())+'».</div>';
+      results.hidden = false;
+      return;
+    }
+    results.innerHTML = matches.slice(0,8).map(function(row,i){
+      var grow = row.querySelector(".grow");
+      var nameEl = grow ? grow.querySelector("b") : null;
+      var name = nameEl ? nameEl.textContent : "Registro";
+      var muted = grow ? grow.querySelector(".muted") : null;
+      var detail = muted ? muted.textContent.trim() : "";
+      return '<button type="button" data-sr="'+i+'"><span class="sr-name">'+esc(name)+'</span>'+(detail?'<span class="sr-detail">'+esc(detail)+'</span>':"")+"</button>";
+    }).join("");
+    results.hidden = false;
+    Array.prototype.forEach.call(results.querySelectorAll("[data-sr]"), function(btn){
+      btn.addEventListener("mousedown", function(ev){
+        ev.preventDefault();
+        var row = matches[parseInt(btn.getAttribute("data-sr"),10)];
+        results.hidden = true;
+        if(row){ row.scrollIntoView({behavior:"smooth", block:"center"}); row.classList.add("flash"); setTimeout(function(){ row.classList.remove("flash"); }, 1800); }
+      });
+    });
+  }
+  input.addEventListener("input", apply);
+  input.addEventListener("focus", apply);
+  input.addEventListener("blur", function(){ setTimeout(function(){ if(results) results.hidden = true; }, 150); });
+}
 function adminMaterias(){
   var editing = ui.editType==="subject" ? subjectById(ui.editId) : null;
   var years = TERMS;
@@ -1541,7 +1638,7 @@ function adminMaterias(){
   var subFormOpen = editing ? true : !!ui.materiaFormOpen;
   return '<div class="card"><button type="button" class="create-toggle" data-toggle-materia-form aria-expanded="'+(subFormOpen?"true":"false")+'">'+(editing?"Editar materia":"Nueva materia")+'<span class="plus" aria-hidden="true">'+(subFormOpen?"−":"+")+'</span></button>'+
     (subFormOpen ? '<div class="create-form">'+subFormFields+"</div>" : "")+"</div>"+
-    '<div class="card"><h3>Materias registradas</h3>'+(list||'<p class="muted">Sin materias.</p>')+"</div>";
+    '<div class="card"><h3>Materias registradas</h3>'+searchBoxHtml("searchMaterias","Buscar por nombre, clave, cuatrimestre o categoría…")+'<div data-search-list="materias">'+(list||'<p class="muted">Sin materias.</p>')+'</div><p class="muted" data-search-empty hidden>Sin resultados para tu búsqueda.</p></div>';
 }
 var ROLE_SINGULAR = {alumno:"alumno", maestro:"maestro", admin:"administrador", super:"super administrador"};
 var ROLE_PLURAL = {alumno:"Alumnos", maestro:"Maestros", admin:"Administradores", super:"Super administradores"};
@@ -1612,13 +1709,13 @@ function adminPeople(role){
     var formOpen = editing ? true : !!ui.alumnoFormOpen;
     return '<div class="card"><button type="button" class="create-toggle" data-toggle-alumno-form aria-expanded="'+(formOpen?"true":"false")+'">'+(editing?"Editar alumno":"Crear nuevo alumno")+'<span class="plus" aria-hidden="true">'+(formOpen?"−":"+")+'</span></button>'+
       (formOpen ? '<div class="create-form">'+formFields+"</div>" : "")+"</div>"+
-      '<div class="card"><h3>Alumnos registrados</h3>'+(list||'<p class="muted">Sin registros.</p>')+"</div>";
+      '<div class="card"><h3>Alumnos registrados</h3>'+searchBoxHtml("searchAlumnos","Buscar alumno por nombre, usuario o iglesia…")+'<div data-search-list="alumnos">'+(list||'<p class="muted">Sin registros.</p>')+'</div><p class="muted" data-search-empty hidden>Sin resultados para tu búsqueda.</p></div>';
   }
   if(role==="maestro"){
     var mFormOpen = editing ? true : !!ui.maestroFormOpen;
     return '<div class="card"><button type="button" class="create-toggle" data-toggle-maestro-form aria-expanded="'+(mFormOpen?"true":"false")+'">'+(editing?"Editar maestro":"Nuevo maestro")+'<span class="plus" aria-hidden="true">'+(mFormOpen?"−":"+")+'</span></button>'+
       (mFormOpen ? '<div class="create-form">'+formFields+"</div>" : "")+"</div>"+
-      '<div class="card"><h3>Maestros registrados</h3>'+(list||'<p class="muted">Sin registros.</p>')+"</div>";
+      '<div class="card"><h3>Maestros registrados</h3>'+searchBoxHtml("searchMaestros","Buscar maestro por nombre, usuario o correo…")+'<div data-search-list="maestros">'+(list||'<p class="muted">Sin registros.</p>')+'</div><p class="muted" data-search-empty hidden>Sin resultados para tu búsqueda.</p></div>';
   }
   if(role==="admin"){
     var aFormOpen = editing ? true : !!ui.adminFormOpen;
@@ -1626,7 +1723,9 @@ function adminPeople(role){
       (aFormOpen ? '<div class="create-form">'+formFields+"</div>" : "")+"</div>"+
       '<div class="card"><h3>Administradores registrados</h3>'+(list||'<p class="muted">Sin registros.</p>')+"</div>";
   }
-  return '<div class="card"><h3>'+(editing?"Editar ":"Nuevo ")+ROLE_SINGULAR[role]+'</h3>'+formFields+"</div>"+
+  var sFormOpen = editing ? true : !!ui.superFormOpen;
+  return '<div class="card"><button type="button" class="create-toggle" data-toggle-super-form aria-expanded="'+(sFormOpen?"true":"false")+'">'+(editing?"Editar super administrador":"Nuevo super administrador")+'<span class="plus" aria-hidden="true">'+(sFormOpen?"−":"+")+'</span></button>'+
+    (sFormOpen ? '<div class="create-form">'+formFields+"</div>" : "")+"</div>"+
     '<div class="card"><h3>'+ROLE_PLURAL[role]+" registrados</h3>"+(list||'<p class="muted">Sin registros.</p>')+"</div>";
 }
 function adminEstatus(){
@@ -1725,7 +1824,7 @@ function adminClases(){
   var clsFormFields = '<div class="row2"><div class="field"><label>Materia</label><select id="clsSubject">'+subjOpts+'</select></div>'+
     '<div class="field"><label>Maestro asignado</label><select id="clsTeacher">'+teachOpts+"</select></div></div>"+
     '<div class="row2"><div class="field"><label>Grupo / nombre de la clase</label><input id="clsName" value="'+esc(editing?editing.name:"")+'" placeholder="Ej. Licenciatura · Grupo A" /></div>'+
-    '<div class="field"><label>Estado</label><select id="clsStatus"><option value="activa"'+(editing&&editing.status==="activa"?" selected":"")+'>Activa</option><option value="finalizada"'+(editing&&editing.status==="finalizada"?" selected":"")+">Finalizada</option></select></div></div>"+
+    '<div class="field"><label>Estado</label><select id="clsStatus"><option value="activa"'+(editing&&editing.status==="activa"?" selected":"")+'>Activa</option><option value="finalizada"'+(editing&&editing.status==="finalizada"?" selected":"")+'>Finalizada</option><option value="desactualizada"'+(editing&&editing.status==="desactualizada"?" selected":"")+'>Desactualizada</option><option value="propedeutico"'+(editing&&editing.status==="propedeutico"?" selected":"")+">Propedéutico</option></select></div></div>"+
     '<div class="row2"><div class="field"><label>Fecha de inicio</label><input type="date" id="clsStart" value="'+esc(editing?editing.startDate:todayISO())+'" /></div>'+
     '<div class="field"><label>Fecha final</label><input type="date" id="clsEnd" value="'+esc(editing?editing.endDate:todayISO())+'" /></div></div>'+
     '<div class="field"><label>Alumnos asignados a la clase</label><div id="clsStudentsBox" style="border:1px solid var(--line);border-radius:10px;padding:.25rem .6rem">'+studChecks+"</div></div>"+
@@ -1738,6 +1837,9 @@ function adminClases(){
 }
 function bindAdministrar(){
   document.querySelectorAll("[data-atab]").forEach(function(b){ b.addEventListener("click", function(){ ui.adminTab=b.getAttribute("data-atab"); ui.editType=null; render(); }); });
+  bindSectionSearch("searchMaterias");
+  bindSectionSearch("searchAlumnos");
+  bindSectionSearch("searchMaestros");
   var subSave = document.getElementById("subSave");
   if(subSave) subSave.addEventListener("click", function(){
     var name=document.getElementById("subName").value.trim(), code=document.getElementById("subCode").value.trim();
@@ -1760,6 +1862,7 @@ function bindAdministrar(){
   document.querySelectorAll("[data-toggle-alumno-form]").forEach(function(b){ b.addEventListener("click", function(){ if(ui.editType==="user"){ ui.editType=null; ui.editId=null; } ui.alumnoFormOpen=!ui.alumnoFormOpen; render(); }); });
   document.querySelectorAll("[data-toggle-maestro-form]").forEach(function(b){ b.addEventListener("click", function(){ if(ui.editType==="user"){ ui.editType=null; ui.editId=null; } ui.maestroFormOpen=!ui.maestroFormOpen; render(); }); });
   document.querySelectorAll("[data-toggle-admin-form]").forEach(function(b){ b.addEventListener("click", function(){ if(ui.editType==="user"){ ui.editType=null; ui.editId=null; } ui.adminFormOpen=!ui.adminFormOpen; render(); }); });
+  document.querySelectorAll("[data-toggle-super-form]").forEach(function(b){ b.addEventListener("click", function(){ if(ui.editType==="user"){ ui.editType=null; ui.editId=null; } ui.superFormOpen=!ui.superFormOpen; render(); }); });
   document.querySelectorAll("[data-toggle-clase-form]").forEach(function(b){ b.addEventListener("click", function(){ if(ui.editType==="class"){ ui.editType=null; ui.editId=null; } ui.claseFormOpen=!ui.claseFormOpen; render(); }); });
   var pSave=document.getElementById("pSave");
   if(pSave) pSave.addEventListener("click", function(){
@@ -1776,10 +1879,10 @@ function bindAdministrar(){
     }
     if(ui.editType==="user"){ var p=userById(ui.editId); p.name=name; p.username=usr; p.password=pw; Object.assign(p, extra); toast("Datos actualizados."); }
     else { var nu = {id:uid("u"),username:usr,password:pw,name:name,role:role}; Object.assign(nu, extra); db.users.push(nu); toast("Alta registrada."); }
-    ui.editType=null; if(role==="alumno") ui.alumnoFormOpen=false; if(role==="maestro") ui.maestroFormOpen=false; if(role==="admin") ui.adminFormOpen=false; saveDB(); render();
+    ui.editType=null; if(role==="alumno") ui.alumnoFormOpen=false; if(role==="maestro") ui.maestroFormOpen=false; if(role==="admin") ui.adminFormOpen=false; if(role==="super") ui.superFormOpen=false; saveDB(); render();
   });
-  var pCancel=document.getElementById("pCancel"); if(pCancel) pCancel.addEventListener("click", function(){ ui.editType=null; ui.alumnoFormOpen=false; ui.maestroFormOpen=false; ui.adminFormOpen=false; render(); });
-  document.querySelectorAll("[data-edit-user]").forEach(function(b){ b.addEventListener("click", function(){ ui.editType="user"; ui.editId=b.getAttribute("data-edit-user"); var tgt=userById(ui.editId); if(tgt && tgt.role==="alumno") ui.alumnoFormOpen=true; if(tgt && tgt.role==="maestro") ui.maestroFormOpen=true; if(tgt && tgt.role==="admin") ui.adminFormOpen=true; render(); window.scrollTo(0,0); }); });
+  var pCancel=document.getElementById("pCancel"); if(pCancel) pCancel.addEventListener("click", function(){ ui.editType=null; ui.alumnoFormOpen=false; ui.maestroFormOpen=false; ui.adminFormOpen=false; ui.superFormOpen=false; render(); });
+  document.querySelectorAll("[data-edit-user]").forEach(function(b){ b.addEventListener("click", function(){ ui.editType="user"; ui.editId=b.getAttribute("data-edit-user"); var tgt=userById(ui.editId); if(tgt && tgt.role==="alumno") ui.alumnoFormOpen=true; if(tgt && tgt.role==="maestro") ui.maestroFormOpen=true; if(tgt && tgt.role==="admin") ui.adminFormOpen=true; if(tgt && tgt.role==="super") ui.superFormOpen=true; render(); window.scrollTo(0,0); }); });
   document.querySelectorAll("[data-del-user]").forEach(function(b){ b.addEventListener("click", function(){
     var id=b.getAttribute("data-del-user");
     if(me() && id===me().id){ toast("No puedes borrar tu propia cuenta mientras estás dentro de la app."); return; }
@@ -1957,12 +2060,49 @@ function bindAutorizaciones(){
     toast("Calificación manual rechazada. Sigue valiendo la suma de tareas, foros y asistencia.");
   }); });
 }
+function classYearOf(c){ var y = parseInt(String(c.startDate||"").slice(0,4),10); return isNaN(y) ? null : y; }
 function viewClasesAdmin(){
-  var cards = db.classes.map(function(c){ return classCard(c,true); }).join("");
-  return '<h1 class="page-title">Clases</h1><p class="page-sub">Toca una clase para ver sus unidades, tareas, calificaciones y asistencia.</p>'+
-    (cards ? '<div class="grid">'+cards+"</div>" : '<div class="empty">Sin clases registradas.</div>');
+  var currentYear = new Date().getFullYear();
+  var maxYear = Math.max(2025, currentYear);
+  db.classes.forEach(function(c){ var y = classYearOf(c); if(y && y>maxYear) maxYear = y; });
+  var years = [];
+  for(var y=2025; y<=maxYear; y++) years.push(y);
+  var selYear = ui.clasesYear;
+  if(!selYear || years.indexOf(selYear)<0){
+    selYear = years.indexOf(currentYear)>=0 ? currentYear : years[years.length-1];
+    db.classes.forEach(function(c){ if(classYearOf(c)===currentYear) selYear = currentYear; });
+    if(!db.classes.some(function(c){ return classYearOf(c)===selYear; })){
+      var withClasses = years.filter(function(yy){ return db.classes.some(function(c){ return classYearOf(c)===yy; }); });
+      if(withClasses.length) selYear = withClasses[withClasses.length-1];
+    }
+  }
+  var yearOpts = years.map(function(yy){ return '<option value="'+yy+'"'+(yy===selYear?" selected":"")+">"+yy+"</option>"; }).join("");
+  var groups = [
+    ["activa","ACTIVAS"],
+    ["finalizada","FINALIZADAS"],
+    ["desactualizada","DESACTUALIZADAS"],
+    ["propedeutico","PROPEDÉUTICO"]
+  ];
+  var yearClasses = db.classes.filter(function(c){ return classYearOf(c)===selYear; });
+  var html = '<h1 class="page-title">Clases</h1><p class="page-sub">Las clases se agrupan por año, según la fecha de inicio de cada clase, y por su estado. Toca una clase para ver sus unidades, tareas, calificaciones y asistencia.</p>'+
+    '<div class="card"><div class="field" style="margin-bottom:0"><label>Año</label><select id="clasesYearSel">'+yearOpts+"</select></div></div>";
+  if(!yearClasses.length) html += '<div class="empty">Sin clases registradas en '+selYear+'.</div>';
+  groups.forEach(function(g){
+    var list = yearClasses.filter(function(c){ return c.status===g[0]; }).slice().sort(function(a,b){ return String(a.startDate||"").localeCompare(String(b.startDate||"")); });
+    var rows = list.map(function(c){
+      var s=subjectById(c.subjectId), t=userById(c.teacherId);
+      return '<tr data-open-class="'+c.id+'" style="cursor:pointer"><td><b>'+esc(s?s.name:"Materia")+'</b></td><td>'+esc(c.name)+'</td><td>'+esc(t?t.name:"—")+'</td><td>'+fmtDate(c.startDate)+'</td><td>'+fmtDate(c.endDate)+'</td><td class="num">'+c.studentIds.length+"</td></tr>";
+    }).join("");
+    html += '<div class="card"><h3>'+g[1]+' ('+list.length+')</h3>'+
+      '<div class="table-scroll"><table><thead><tr><th>Materia</th><th>Clase</th><th>Maestro</th><th>Inicio</th><th>Final</th><th class="num">Alumnos</th></tr></thead><tbody>'+
+      (rows || '<tr><td colspan="6" class="muted">Sin clases en este grupo.</td></tr>')+"</tbody></table></div></div>";
+  });
+  return html;
 }
-function bindClasesAdmin(){}
+function bindClasesAdmin(){
+  var sel = document.getElementById("clasesYearSel");
+  if(sel) sel.addEventListener("change", function(){ ui.clasesYear = parseInt(sel.value,10)||null; render(); });
+}
 
 /* ---------------- Carnet (super administrador) ---------------- */
 function viewCarnet(){
@@ -1976,7 +2116,7 @@ function viewCarnet(){
     var myClasses = db.classes.filter(function(c){return c.studentIds.indexOf(sel)>=0;});
     var rows = myClasses.map(function(c){
       var s=subjectById(c.subjectId), t=userById(c.teacherId), g=finalGrade(c.id,sel);
-      return "<tr><td><b>"+esc(s?s.name:"")+"</b><br><span class='muted small'>"+esc(c.name)+"</span></td><td>"+esc(t?t.name:"—")+"</td><td class='num'><b>"+(g==null?"—":g)+"</b></td></tr>";
+      return "<tr><td><b>"+esc(s?s.name:"")+"</b></td><td>"+esc(t?t.name:"—")+"</td><td class='num'><b>"+(g==null?"—":g)+"</b></td></tr>";
     }).join("");
     var graded = myClasses.map(function(c){return finalGrade(c.id,sel);}).filter(function(g){return g!=null;});
     var avg = graded.length ? Math.round(graded.reduce(function(a,b){return a+b;},0)/graded.length) : null;
@@ -1985,7 +2125,7 @@ function viewCarnet(){
       '<div style="font-family:Sora,sans-serif;font-weight:800;font-size:1.25rem">Nazapps</div>'+
       '<div class="muted">Iglesia del Nazareno en México<br><strong>Seminario A.R. · Campus Tapachula</strong></div></div>'+
       '<h3>Carnet de calificaciones</h3>'+
-      '<p class="muted" style="margin-top:-.3rem">Alumno: <b style="color:var(--ink)">'+esc(st.name)+'</b> · Usuario: '+esc(st.username)+' · Estatus: '+(st.status||"Activo")+' · Iglesia: '+esc(st.church||"—")+'<br>Cuatrimestre: <b style="color:var(--ink)">'+esc(studentTermInfo(st.id).label)+'</b>'+(studentTermInfo(st.id).fixed ? ' (fijado a mano en '+esc(termLabel(studentTermInfo(st.id).fixed))+'; el automático aplica de ahí en adelante)' : ' (automático)')+' · Materias del plan cursadas: '+studentTermInfo(st.id).doneTotal+' de '+studentTermInfo(st.id).totalPlan+'</p>'+
+      '<p class="muted" style="margin-top:-.3rem">Alumno: <b style="color:var(--ink)">'+esc(st.name)+'</b> · Estatus: '+(st.status||"Activo")+' · Iglesia: '+esc(st.church||"—")+'<br>Cuatrimestre: <b style="color:var(--ink)">'+esc(studentTermInfo(st.id).label)+'</b></p>'+
       '<div class="table-scroll"><table><thead><tr><th>Materia</th><th>Maestro</th><th class="num">Calificación</th></tr></thead><tbody>'+
       (rows || '<tr><td colspan="3" class="muted">El alumno no tiene clases asignadas.</td></tr>')+"</tbody></table></div>"+
       '<p style="margin-top:.8rem">Promedio general: <span class="grade-big">'+(avg==null?"—":avg)+"</span></p>"+
@@ -2040,7 +2180,7 @@ function openCarnetModal(studentId){
   var d = carnetData(studentId); if(!d) return;
   var st = d.student;
   var rows = d.rows.map(function(r){
-    return "<tr><td><b>"+esc(r.subject)+"</b><br><span class='muted small'>"+esc(r.className)+"</span></td><td>"+esc(r.teacher)+"</td><td class='num'><b>"+(r.grade==null?"—":r.grade)+"</b></td></tr>";
+    return "<tr><td><b>"+esc(r.subject)+"</b></td><td>"+esc(r.teacher)+"</td><td class='num'><b>"+(r.grade==null?"—":r.grade)+"</b></td></tr>";
   }).join("");
   openModal('<div style="text-align:center;border-bottom:2px solid var(--gold);padding-bottom:.6rem;margin-bottom:.7rem">'+
     '<img src="'+LOGO_SRC+'" alt="Logo del Seminario A.R. Campus Tapachula" style="width:4rem;height:4rem;border-radius:50%;object-fit:cover;background:#fff" />'+
@@ -2898,14 +3038,16 @@ function viewSalas(){
   if(u.role === "maestro"){
     var myClasses = db.classes.filter(function(c){ return c.teacherId === u.id; });
     var opts = '<option value="">Sala general (sin clase)</option>' + myClasses.map(function(c){ return '<option value="'+c.id+'">'+esc(classLabel(c))+"</option>"; }).join("");
+    var salaFormOpen = !!ui.salaFormOpen;
     return '<h1 class="page-title">Salas virtuales</h1>'+
       '<p class="page-sub">Crea una sala para tu clase virtual con tiempo 100% ilimitado (WebRTC, VDO.Ninja). Tus alumnos inscritos en la clase la verán y podrán unirse.</p>'+
       '<p class="muted small" id="salasStatus">'+esc(salasStatusText())+'</p>'+
-      '<div class="card"><h3>Crear sala ilimitada</h3>'+
+      '<div class="card"><button type="button" class="create-toggle" data-toggle-sala-form aria-expanded="'+(salaFormOpen?"true":"false")+'">Crear sala<span class="plus" aria-hidden="true">'+(salaFormOpen?"−":"+")+'</span></button>'+
+      (salaFormOpen ? '<div class="create-form">'+
       '<div class="field"><label>Clase</label><select id="salaClass">'+opts+'</select></div>'+
       '<div class="field"><label>Nombre o tema de la clase</label><input id="salaName" placeholder="Ej. Clase de Pneumatología · Unidad 2" /></div>'+
-      '<button class="btn gold" id="salaCreate">Crear Sala Ilimitada</button></div>'+
-      '<div class="card"><h3>Mis salas activas</h3><div id="salasList">'+salasListHtml()+"</div></div>";
+      '<button class="btn gold" id="salaCreate">Crear Sala Ilimitada</button></div>' : "")+'</div>'+
+      '<div class="card"><h3>Salas disponibles</h3><div id="salasList">'+salasListHtml()+"</div></div>";
   }
   return '<h1 class="page-title">Clase virtual</h1>'+
     '<p class="page-sub">Salas virtuales de tus clases. Cuando tu maestro cree una sala, aparecerá aquí para que te unas a la conferencia.</p>'+
@@ -2913,6 +3055,7 @@ function viewSalas(){
     '<div class="card"><h3>Salas activas</h3><div id="salasList">'+salasListHtml()+"</div></div>";
 }
 function bindSalas(){
+  document.querySelectorAll("[data-toggle-sala-form]").forEach(function(b){ b.addEventListener("click", function(){ ui.salaFormOpen = !ui.salaFormOpen; render(); }); });
   var btn = document.getElementById("salaCreate");
   if(btn) btn.addEventListener("click", crearSalaVirtual);
 }
