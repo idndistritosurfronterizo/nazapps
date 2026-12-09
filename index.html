@@ -299,19 +299,19 @@ var ui = { view:"inicio", classId:null, classTab:"unidades", editType:null, edit
 var TERM_LABELS = ["","1er Cuatrimestre","2do Cuatrimestre","3er Cuatrimestre","4to Cuatrimestre","5to Cuatrimestre","6to Cuatrimestre","7mo Cuatrimestre","8vo Cuatrimestre","9no Cuatrimestre"];
 function termLabel(n){ return TERM_LABELS[n] || "Sin cuatrimestre"; }
 /* Grupos (programas) del seminario y hasta qué cuatrimestre llega cada uno:
-   Diplomado Cristiano 1º a 4º, Bachillerato en Teología 1º a 7º y
+   Diplomado Cristiano 1º a 6º, Bachillerato en Teología 1º a 7º y
    Licenciatura 1º a 9º. El grupo se define EN EL ALUMNO al darlo de alta,
    NO en la materia: la materia solo lleva su cuatrimestre (1º a 9º).
    Si a un alumno se le asigna una materia cuyo cuatrimestre pasa el límite
-   de su grupo (p. ej. una materia de 5º a un alumno de Diplomado Cristiano),
+   de su grupo (p. ej. una materia de 7º a un alumno de Diplomado Cristiano),
    salta la alerta de autorización para el super administrador, igual que
    cuando la materia no es de su cuatrimestre automático.
    El Curso Propedéutico va antes de todo: no pertenece a ningún
    cuatrimestre (term 0) y lo puede llevar cualquier alumno, sea del
    grupo que sea. */
-var PROGRAM_MAX = { "Diplomado Cristiano":4, "Bachillerato en Teología":7, "Licenciatura":9 };
+var PROGRAM_MAX = { "Diplomado Cristiano":6, "Bachillerato en Teología":7, "Licenciatura":9 };
 var PROGRAM_LIST = ["Diplomado Cristiano","Bachillerato en Teología","Licenciatura"];
-function programForTerm(n){ if(n===0) return "Propedéutico"; if(n>=1 && n<=4) return "Diplomado Cristiano"; if(n>=5 && n<=7) return "Bachillerato en Teología"; return "Licenciatura"; }
+function programForTerm(n){ if(n===0) return "Propedéutico"; if(n>=1 && n<=6) return "Diplomado Cristiano"; if(n===7) return "Bachillerato en Teología"; return "Licenciatura"; }
 function subjectYearLabel(term){ return term===0 ? "Propedeutico" : termLabel(term); }
 function yearDisplay(y){ return y==="Propedeutico" ? "Propedéutico" : (y||"—"); }
 /* La materia solo lleva cuatrimestre: del 1º al 9º, o Propedéutico
@@ -628,9 +628,9 @@ function seed(){
     super:{id:"u_super",username:"sadireccion",password:"",name:"Dirección General",role:"super",email:"direccion@seminarioar.edu",phone1:"962 000 0001",phone2:""},
     admin:{id:"u_admin",username:"adcabrera",password:"",name:"Lic. Ruth Cabrera Fuentes",role:"admin",email:"ruth.cabrera@seminarioar.edu",phone1:"962 000 0002",phone2:"962 000 0012"},
     admin2:{id:"u_admin2",username:"adherrera",password:"",name:"Marco Herrera",role:"admin",email:"",phone1:"",phone2:""},
-    m1:{id:"u_m1",username:"maortega",password:"",name:"Pr. Daniel Ortega Salazar",role:"maestro",email:"daniel.ortega@seminarioar.edu",phone1:"962 111 2233",phone2:"962 111 2244"},
-    m2:{id:"u_m2",username:"maluna",password:"",name:"Mtra. Sara Luna Villatoro",role:"maestro",email:"sara.luna@seminarioar.edu",phone1:"962 222 3344",phone2:""},
-    m3:{id:"u_m3",username:"mareyes",password:"",name:"Pr. Josué Reyes Camacho",role:"maestro",email:"josue.reyes@seminarioar.edu",phone1:"962 333 4455",phone2:"962 333 4466"},
+    m1:{id:"u_m1",username:"maortega",password:"",name:"Pr. Daniel Ortega Salazar",role:"maestro",level:"Maestría",email:"daniel.ortega@seminarioar.edu",phone1:"962 111 2233",phone2:"962 111 2244"},
+    m2:{id:"u_m2",username:"maluna",password:"",name:"Mtra. Sara Luna Villatoro",role:"maestro",level:"Licenciatura",email:"sara.luna@seminarioar.edu",phone1:"962 222 3344",phone2:""},
+    m3:{id:"u_m3",username:"mareyes",password:"",name:"Pr. Josué Reyes Camacho",role:"maestro",level:"Doctorado",email:"josue.reyes@seminarioar.edu",phone1:"962 333 4455",phone2:"962 333 4466"},
     a1:{id:"u_a1",username:"almendez",password:"",name:"Ana Lucía Méndez Ríos",role:"alumno",email:"ana.mendez@correo.com",phone1:"962 444 5566",phone2:"962 444 5577",church:"Iglesia del Nazareno Ignacio Zaragoza",entryDate:"2025-08-18",status:"Activo",term:"1er Cuatrimestre",program:"Licenciatura"},
     a2:{id:"u_a2",username:"alcruz",password:"",name:"Pedro Cruz Hernández",role:"alumno",email:"pedro.cruz@correo.com",phone1:"962 555 6677",phone2:"",church:"Iglesia del Nazareno Ignacio Zaragoza",entryDate:"2025-08-18",status:"Activo",term:"1er Cuatrimestre",program:"Diplomado Cristiano"},
     a3:{id:"u_a3",username:"algomez",password:"",name:"María Gómez Pérez",role:"alumno",email:"maria.gomez@correo.com",phone1:"962 666 7788",phone2:"962 666 7799",church:"Iglesia del Nazareno Central Tapachula",entryDate:"2026-01-12",status:"Activo",term:"4to Cuatrimestre",program:"Bachillerato en Teología"},
@@ -1735,6 +1735,7 @@ function adminPeople(role){
       detail += "<br>"+studentStatusBadge(p.status||"Activo")+" · Iglesia: "+esc(p.church||"—")+" · Ingreso: "+fmtDate(p.entryDate)+"<br>Cuatrimestre: <b>"+esc(ti.label)+"</b> · Grupo: <b>"+esc(ti.program)+"</b> (hasta el "+esc(termLabel(ti.programMax))+")";
       if(ti.programComplete) detail += '<br><b style="color:var(--ok,#1a7f37)">✔ Ya terminó su grupo de '+esc(ti.program)+': puede graduarse o continuar con el siguiente grupo.</b>';
     } else {
+      if(role==="maestro") detail += "<br>Nivel: <b>"+esc(p.level||"Licenciatura")+"</b>";
       if(p.email) detail += '<br>Correo: '+esc(p.email);
       var tels = [p.phone1,p.phone2].filter(Boolean).join(" · ");
       if(tels) detail += "<br>Tel: "+esc(tels);
@@ -1776,8 +1777,11 @@ function adminPeople(role){
       '<div class="row2"><div class="field"><label>Fecha de ingreso</label><input type="date" id="pEntry" value="'+esc(editing?editing.entryDate||todayISO():todayISO())+'" /></div>'+
       '<div class="field"><label>Cuatrimestre actual</label><select id="pTermFixed">'+tfOpts+'</select><p class="hint" style="margin:.15rem 0 0">'+(editing ? "Este alumno está en <b>"+esc(studentTermInfo(editing.id).label)+"</b>. " : "Todo alumno nuevo empieza en el <b>1er Cuatrimestre</b>. ")+'En automático, la app lo calcula según las materias del plan que el alumno ya cursó en clases finalizadas. Si lo fijas a mano, ese queda como su cuatrimestre actual y el avance automático aplica de ahí en adelante.</p></div></div>'+
       '<div class="row2"><div class="field"><label>Estatus</label><select id="pStatus">'+sts.map(function(s){return '<option value="'+s+'"'+(editing&&editing.status===s?" selected":"")+">"+s+"</option>";}).join("")+"</select></div>"+
-      '<div class="field"><label>Grupo (programa)</label><select id="pProgram">'+PROGRAM_LIST.map(function(pr){return '<option value="'+pr+'"'+((editing?editing.program||"Licenciatura":"Licenciatura")===pr?" selected":"")+">"+pr+"</option>";}).join("")+'</select><p class="hint" style="margin:.15rem 0 0">El grupo se define aquí, en el alumno (la materia solo lleva su cuatrimestre). Diplomado Cristiano llega hasta el 4º cuatrimestre, Bachillerato en Teología hasta el 7º y Licenciatura hasta el 9º. Si se le asigna una materia fuera del límite de su grupo, la app pide <b>autorización al super administrador</b> y el alumno <b>no queda inscrito</b> hasta que se autorice. Al completar las materias de su grupo, la app avisa que el alumno <b>ya terminó su etapa</b>: puede graduarse o continuar.'+(function(){ var pp = editing ? (db.alerts||[]).find(function(a){ return a.type==="programa" && a.studentId===editing.id && a.status==="pendiente"; }) : null; return pp ? '<br><b>Hay un cambio de grupo pendiente de autorización:</b> de '+esc(pp.fromProgram||"")+' a '+esc(pp.toProgram||"")+'. El alumno sigue en su grupo actual hasta que el super administrador lo autorice.' : ""; })()+'</p></div></div>'+
+      '<div class="field"><label>Grupo (programa)</label><select id="pProgram">'+PROGRAM_LIST.map(function(pr){return '<option value="'+pr+'"'+((editing?editing.program||"Licenciatura":"Licenciatura")===pr?" selected":"")+">"+pr+"</option>";}).join("")+'</select><p class="hint" style="margin:.15rem 0 0">El grupo se define aquí, en el alumno (la materia solo lleva su cuatrimestre). Diplomado Cristiano llega hasta el 6º cuatrimestre, Bachillerato en Teología hasta el 7º y Licenciatura hasta el 9º. Si se le asigna una materia fuera del límite de su grupo, la app pide <b>autorización al super administrador</b> y el alumno <b>no queda inscrito</b> hasta que se autorice. Al completar las materias de su grupo, la app avisa que el alumno <b>ya terminó su etapa</b>: puede graduarse o continuar.'+(function(){ var pp = editing ? (db.alerts||[]).find(function(a){ return a.type==="programa" && a.studentId===editing.id && a.status==="pendiente"; }) : null; return pp ? '<br><b>Hay un cambio de grupo pendiente de autorización:</b> de '+esc(pp.fromProgram||"")+' a '+esc(pp.toProgram||"")+'. El alumno sigue en su grupo actual hasta que el super administrador lo autorice.' : ""; })()+'</p></div></div>'+
       '<div class="field"><label>&nbsp;</label><p class="hint" style="margin:0">Al crear la clase de una materia aparecen primero los alumnos activos de su cuatrimestre; los demás se pueden seleccionar, pero necesitan autorización del super administrador.</p></div>';
+  } else if(role==="maestro"){
+    var levels = ["Licenciatura","Maestría","Doctorado"];
+    extra += '<div class="field"><label>Nivel académico</label><select id="pLevel">'+levels.map(function(l){return '<option value="'+l+'"'+(editing&&editing.level===l?" selected":"")+">"+l+"</option>";}).join("")+'</select></div></div>';
   } else {
     extra += '<div class="field"><label>&nbsp;</label><p class="hint" style="margin:0">El usuario y la contraseña se escriben libremente, tal como los escribas.</p></div></div>';
   }
@@ -1877,7 +1881,7 @@ function classStudentListHTML(subjectId, keepIds){
   else html += '<p class="muted" style="padding:.4rem .25rem">Ningún alumno activo está en el cuatrimestre de esta materia.</p>';
   if(otherRows.length){
     html += '<details class="fold" style="margin:.5rem 0 .25rem"><summary>Otros alumnos activos (no les corresponde esta materia)<span class="chev">▾</span></summary><div class="fold-body">' +
-      '<p class="hint" style="margin:.2rem 0 .35rem">Si seleccionas a un alumno de otro cuatrimestre, o de un grupo al que esta materia ya no le corresponde porque pasa el límite de su grupo (Diplomado Cristiano hasta el 4º, Bachillerato en Teología hasta el 7º), al guardar la clase <b>no quedará inscrito todavía</b>: se enviará una <b>alerta de autorización al super administrador</b> y, cuando él la autorice, el alumno quedará inscrito en esta clase automáticamente.</p>' +
+      '<p class="hint" style="margin:.2rem 0 .35rem">Si seleccionas a un alumno de otro cuatrimestre, o de un grupo al que esta materia ya no le corresponde porque pasa el límite de su grupo (Diplomado Cristiano hasta el 6º, Bachillerato en Teología hasta el 7º), al guardar la clase <b>no quedará inscrito todavía</b>: se enviará una <b>alerta de autorización al super administrador</b> y, cuando él la autorice, el alumno quedará inscrito en esta clase automáticamente.</p>' +
       otherRows.join("") + "</div></details>";
   }
   html += '<p class="hint" style="margin:.35rem .25rem .3rem">El cuatrimestre de cada alumno se calcula <b>en automático</b> con las materias del plan que ya cursó en clases finalizadas.</p>';
@@ -1984,6 +1988,7 @@ function bindAdministrar(){
     if(!name||!usr){ toast("Completa el nombre y el usuario. Si la contraseña queda vacía, el usuario no podrá entrar hasta que un administrador le asigne una desde el registro."); return; }
     if(db.users.some(function(u){return u.username.toLowerCase()===usr.toLowerCase() && u.id!==ui.editId;})){ toast("Ese usuario ya existe."); return; }
     var extra = { email:document.getElementById("pEmail").value.trim(), phone1:document.getElementById("pPhone1").value.trim(), phone2:document.getElementById("pPhone2").value.trim() };
+    if(role==="maestro") extra.level = (document.getElementById("pLevel")||{value:"Licenciatura"}).value;
     var progReq = null, progPending = false;
     if(role==="alumno"){
       extra.church = document.getElementById("pChurch").value.trim();
@@ -2045,7 +2050,7 @@ function bindAdministrar(){
       var inf = studentTermInfo(sid);
       /* No se inscribe si la materia no es de su cuatrimestre automático NI
          si el cuatrimestre de la materia pasa el límite del grupo del alumno
-         (p. ej. materia de 5º para un alumno de Diplomado Cristiano):
+         (p. ej. materia de 7º para un alumno de Diplomado Cristiano):
          en ambos casos se pide autorización al super administrador. */
       if(!sNum || (inf.num===sNum && sNum<=inf.programMax) || isAuthorizedForSubject(sid, data.subjectId)){ allowed.push(sid); return; }
       blocked.push(sid);
