@@ -964,12 +964,12 @@ function initPushForeground(){
   }catch(e){ pushForegroundListo = false; }
 }
 /* Envío de avisos: "fire and forget", nunca bloquea ni rompe el flujo.
-   Cada envío lleva senderId y senderPassword del usuario en sesión
-   (me(); si un administrador entró al perfil de otra persona, van las
-   credenciales de ese administrador, que fue quien se autenticó) para
-   que el Worker verifique del lado servidor quién manda el aviso.
-   NUNCA se pone un secreto compartido en esta página: la única
-   credencial que viaja es la del propio usuario que ya inició sesión.
+   Cada envío lleva solo el senderId del usuario en sesión (me(); si un
+   administrador entró al perfil de otra persona, va el id de ese
+   administrador) como dato de atribución. NUNCA viaja ninguna contraseña
+   ni secreto: las contraseñas guardadas de los usuarios no salen de la
+   app hacia el Worker de avisos. La verificación de quién puede mandar
+   avisos corresponde al lado servidor del Worker, no a esta página.
    Si el servidorcito reporta tokens inválidos, se quitan de los
    registros de los usuarios y se guarda. */
 function enviarPush(tokens, titulo, cuerpo){
@@ -983,7 +983,7 @@ function enviarPush(tokens, titulo, cuerpo){
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ tokens: lista, title: titulo, body: cuerpo, url: location.href,
-        senderId: remitente ? remitente.id : "", senderPassword: remitente ? (remitente.password || "") : "" })
+        senderId: remitente ? remitente.id : "" })
     }).then(function(r){ return r.json().catch(function(){ return null; }); })
     .then(function(res){
       if(res && res.invalid && res.invalid.length){
@@ -1571,19 +1571,25 @@ function viewInicio(){
     var tYears = [];
     for(var ty=2025; ty<=tMaxYear; ty++) tYears.push(ty);
     var tSelYear = ui.teacherYear;
-    if(!tSelYear || tYears.indexOf(tSelYear)<0 || !mine.some(function(c){ return classYearOf(c)===tSelYear; })){
-      if(mine.some(function(c){ return classYearOf(c)===tCurrentYear; })) tSelYear = tCurrentYear;
+    if(!tSelYear || tYears.indexOf(tSelYear)<0 || !mine.some(function(c){ return classMatchesYear(c,tSelYear); })){
+      if(mine.some(function(c){ return classMatchesYear(c,tCurrentYear); })) tSelYear = tCurrentYear;
       else{
-        var tWith = tYears.filter(function(yy){ return mine.some(function(c){ return classYearOf(c)===yy; }); });
+        var tWith = tYears.filter(function(yy){ return mine.some(function(c){ return classMatchesYear(c,yy); }); });
         tSelYear = tWith.length ? tWith[tWith.length-1] : tCurrentYear;
       }
+      ui.teacherYear = tSelYear;
     }
     var tYearOpts = tYears.map(function(yy){ return '<option value="'+yy+'"'+(yy===tSelYear?" selected":"")+">"+yy+"</option>"; }).join("");
-    var yearMine = mine.filter(function(c){ return classYearOf(c)===tSelYear; }).slice().sort(function(a,b){ return String(a.startDate||"").localeCompare(String(b.startDate||"")); });
+    var yearMine = mine.filter(function(c){ return classMatchesYear(c,tSelYear); }).slice().sort(function(a,b){
+      var ad = a.startDate||a.endDate||"", bd = b.startDate||b.endDate||"";
+      if(!!ad !== !!bd) return ad ? -1 : 1;
+      return String(ad).localeCompare(String(bd));
+    });
     var tRows = yearMine.map(function(c){
       var s=subjectById(c.subjectId);
       var units = unitsOf(c.id).length;
-      return '<tr data-open-class="'+c.id+'" style="cursor:pointer"><td><b>'+esc(s?s.name:"Materia")+'</b></td><td>'+esc(c.name)+'</td><td>'+fmtDate(c.startDate)+'</td><td>'+fmtDate(c.endDate)+'</td><td class="num">'+c.studentIds.length+'</td><td class="num">'+units+"</td></tr>";
+      var undated = classIsUndated(c);
+      return '<tr data-open-class="'+c.id+'" style="cursor:pointer"><td><b>'+esc(s?s.name:"Materia")+'</b>'+(undated?' <span class="badge warn">Sin fecha</span>':"")+'</td><td>'+esc(c.name)+'</td><td>'+(undated?"Sin fecha":fmtDate(c.startDate))+'</td><td>'+fmtDate(c.endDate)+'</td><td class="num">'+c.studentIds.length+'</td><td class="num">'+units+"</td></tr>";
     }).join("");
     var tableHtml = '<div class="card"><div class="field" style="margin-bottom:.8rem"><label>Año</label><select id="teacherYearSel">'+tYearOpts+"</select></div>"+
       '<h3>CLASES ACTIVAS ('+yearMine.length+')</h3>'+
@@ -1591,7 +1597,7 @@ function viewInicio(){
       (tRows || '<tr><td colspan="6" class="muted">Sin clases activas en '+tSelYear+'.</td></tr>')+"</tbody></table></div>"+
       '<p class="muted small" style="margin:.7rem 0 0">Toca una clase para abrirla. Cuando una clase se marca como <b>finalizada</b>, sale de esta tabla y pasa a tu Historial.</p>'+
       '<div class="actions"><button class="btn ghost small" data-goto="historial">Ver historial</button></div></div>';
-    return '<h1 class="page-title">Mis clases</h1><p class="page-sub">Hola, '+esc(u.name)+'. Estas son tus clases activas, agrupadas por año según su fecha de inicio.</p>'+
+    return '<h1 class="page-title">Mis clases</h1><p class="page-sub">Hola, '+esc(u.name)+'. Estas son tus clases activas, agrupadas por año según su fecha de inicio. Las que aún no tienen fecha se muestran en todos los años.</p>'+
       attAlertHtml+
       salasBannerHtml()+
       (pend ? '<div class="card" style="border-color:var(--gold)"><b>Tienes '+pend+' entrega(s) por calificar.</b><div class="actions"><button class="btn gold small" data-goto="porcalificar">Revisar ahora</button></div></div>' : "")+
@@ -1966,28 +1972,43 @@ function adminClases(){
   db.classes.forEach(function(c){ var y=classYearOf(c); if(y && y>maxYear) maxYear=y; });
   var years = [];
   for(var yy=2025; yy<=maxYear; yy++) years.push(yy);
+  var hasUndated = db.classes.some(function(c){ return classIsUndated(c); });
   var selYear = ui.clasesAdminYear;
-  if(!selYear || years.indexOf(selYear)<0){
-    var activeYears = years.filter(function(y2){ return db.classes.some(function(c){ return classYearOf(c)===y2 && c.status==="activa"; }); });
+  var selIsSpecial = (selYear==="all" || selYear==="sin-fecha");
+  if(!selYear || (!selIsSpecial && years.indexOf(selYear)<0)){
+    /* Prioridad a las activas, contando también las sin fecha:
+       una activa sin fecha hace válido cualquier año. */
+    var activeYears = years.filter(function(y2){ return db.classes.some(function(c){ return classMatchesYear(c,y2) && c.status==="activa"; }); });
     if(activeYears.length) selYear = activeYears[activeYears.length-1];
-    else if(db.classes.some(function(c){ return classYearOf(c)===currentYear; })) selYear = currentYear;
+    else if(db.classes.some(function(c){ return classMatchesYear(c,currentYear); })) selYear = currentYear;
     else {
-      var withClasses = years.filter(function(y3){ return db.classes.some(function(c){ return classYearOf(c)===y3; }); });
+      var withClasses = years.filter(function(y3){ return db.classes.some(function(c){ return classMatchesYear(c,y3); }); });
       selYear = withClasses.length ? withClasses[withClasses.length-1] : currentYear;
     }
+    ui.clasesAdminYear = selYear;
   }
-  var yearOpts = years.map(function(y4){ return '<option value="'+y4+'"'+(y4===selYear?" selected":"")+">"+y4+"</option>"; }).join("");
+  var yearOpts = '<option value="all"'+(selYear==="all"?" selected":"")+">Todos los años</option>"+
+    years.map(function(y4){ return '<option value="'+y4+'"'+(y4===selYear?" selected":"")+">"+y4+"</option>"; }).join("")+
+    '<option value="sin-fecha"'+(selYear==="sin-fecha"?" selected":"")+">Sin fecha</option>";
+  var selYearLabel = selYear==="all" ? "todos los años" : selYear==="sin-fecha" ? "sin fecha" : String(selYear);
   var statusOrder = { activa:0, propedeutico:1, finalizada:2, desactualizada:3 };
-  var yearClasses = db.classes.filter(function(c){ return classYearOf(c)===selYear; }).slice().sort(function(a,b){
+  var yearClasses = db.classes.filter(function(c){ return classMatchesYear(c, selYear); }).slice().sort(function(a,b){
     var d = (statusOrder[a.status]==null?9:statusOrder[a.status]) - (statusOrder[b.status]==null?9:statusOrder[b.status]);
     if(d) return d;
-    return String(b.startDate||"").localeCompare(String(a.startDate||""));
+    /* Con fecha primero (más reciente primero); sin fecha al final de su grupo */
+    var ad = a.startDate||a.endDate||"", bd = b.startDate||b.endDate||"";
+    if(!!ad !== !!bd) return ad ? -1 : 1;
+    return String(bd).localeCompare(String(ad));
   });
   var activeCount = yearClasses.filter(function(c){ return c.status==="activa"; }).length;
+  var finCount = yearClasses.filter(function(c){ return c.status==="finalizada"; }).length;
+  var undatedCount = yearClasses.filter(function(c){ return classIsUndated(c); }).length;
   var list = yearClasses.map(function(c){
     var s=subjectById(c.subjectId), t=userById(c.teacherId);
-    return '<div class="list-row"><div class="grow"><b>'+esc(s?s.name:"")+'</b> · '+esc(c.name)+" "+statusBadge(c.status)+
-      '<div class="muted">Maestro: '+esc(t?t.name:"—")+" · "+c.studentIds.length+" alumnos · "+fmtDate(c.startDate)+" — "+fmtDate(c.endDate)+'</div></div>'+
+    var undated = classIsUndated(c);
+    var fechasTxt = undated ? "Sin fecha de inicio" : fmtDate(c.startDate)+" — "+fmtDate(c.endDate);
+    return '<div class="list-row"><div class="grow"><b>'+esc(s?s.name:"")+'</b> · '+esc(c.name)+" "+statusBadge(c.status)+(undated?' <span class="badge warn">Sin fecha</span>':"")+
+      '<div class="muted">Maestro: '+esc(t?t.name:"—")+" · "+c.studentIds.length+" alumnos · "+fechasTxt+'</div></div>'+
       '<button class="btn small" data-open-class="'+c.id+'">Abrir</button><button class="btn small ghost" data-edit-class="'+c.id+'">Editar</button><button class="btn small danger" data-del-class="'+c.id+'">Borrar</button></div>';
   }).join("");
   var clsFormFields = '<div class="row2"><div class="field"><label>Materia</label><select id="clsSubject">'+subjOpts+'</select></div>'+
@@ -2003,9 +2024,9 @@ function adminClases(){
   return '<div class="card"><button type="button" class="create-toggle" data-toggle-clase-form aria-expanded="'+(clsFormOpen?"true":"false")+'">'+(editing?"Editar clase":"Nueva clase")+'<span class="plus" aria-hidden="true">'+(clsFormOpen?"−":"+")+'</span></button>'+
     (clsFormOpen ? '<div class="create-form">'+clsFormFields+"</div>" : "")+"</div>"+
     '<div class="card"><h3>Clases registradas</h3>'+
-    '<div class="field"><label>Año</label><select id="clasesAdminYearSel">'+yearOpts+'</select><p class="hint" style="margin:.25rem 0 0">'+yearClasses.length+' clase(s) en '+selYear+' · '+activeCount+' activa(s). Las activas van primero.</p></div>'+
+    '<div class="field"><label>Año</label><select id="clasesAdminYearSel">'+yearOpts+'</select><p class="hint" style="margin:.25rem 0 0">'+yearClasses.length+' clase(s) en '+selYearLabel+' · '+activeCount+' activa(s) · '+finCount+' finalizada(s)'+(undatedCount?' · '+undatedCount+' sin fecha':'')+'. Las activas van primero.'+(hasUndated && selYear!=="all" && selYear!=="sin-fecha" ? ' Las clases sin fecha de inicio se muestran en todos los años hasta que se les ponga fecha.' : '')+'</p></div>'+
     searchBoxHtml("searchClases","Buscar clase por materia, maestro o grupo…")+
-    '<div data-search-list="clases">'+(list||'<p class="muted">Sin clases registradas en '+selYear+'.</p>')+'</div><p class="muted" data-search-empty hidden>Sin resultados para tu búsqueda.</p></div>';
+    '<div data-search-list="clases">'+(list||'<p class="muted">Sin clases registradas en '+selYearLabel+'.</p>')+'</div><p class="muted" data-search-empty hidden>Sin resultados para tu búsqueda.</p></div>';
 }
 function bindAdministrar(){
   document.querySelectorAll("[data-atab]").forEach(function(b){ b.addEventListener("click", function(){ ui.adminTab=b.getAttribute("data-atab"); ui.editType=null; render(); }); });
@@ -2014,7 +2035,7 @@ function bindAdministrar(){
   bindSectionSearch("searchMaestros");
   bindSectionSearch("searchClases");
   var clasesAdminYearSel = document.getElementById("clasesAdminYearSel");
-  if(clasesAdminYearSel) clasesAdminYearSel.addEventListener("change", function(){ ui.clasesAdminYear = parseInt(clasesAdminYearSel.value,10)||null; render(); });
+  if(clasesAdminYearSel) clasesAdminYearSel.addEventListener("change", function(){ var v = clasesAdminYearSel.value; ui.clasesAdminYear = (v==="all"||v==="sin-fecha") ? v : (parseInt(v,10)||null); render(); });
   var subSave = document.getElementById("subSave");
   if(subSave) subSave.addEventListener("click", function(){
     var name=document.getElementById("subName").value.trim(), code=document.getElementById("subCode").value.trim();
@@ -2319,48 +2340,104 @@ function bindAutorizaciones(){
     toast("Calificación manual rechazada. Sigue valiendo la suma de tareas, foros y asistencia.");
   }); });
 }
-function classYearOf(c){ var y = parseInt(String(c.startDate||"").slice(0,4),10); return isNaN(y) ? null : y; }
+function classYearOf(c){
+  var y = parseInt(String((c && c.startDate) || "").slice(0,4),10);
+  if(!isNaN(y) && y>=1900 && y<=2200) return y;
+  var y2 = parseInt(String((c && c.endDate) || "").slice(0,4),10);
+  if(!isNaN(y2) && y2>=1900 && y2<=2200) return y2;
+  return null;
+}
+function classIsUndated(c){ return classYearOf(c)===null; }
+function classMatchesYear(c, year){
+  if(year==="all") return true;
+  if(year==="sin-fecha") return classIsUndated(c);
+  var cy = classYearOf(c);
+  /* Sin fecha de inicio (ni de fin): se muestra en TODOS los años.
+     Así una clase activa o finalizada nunca queda oculta por falta
+     de fecha; cuando se le ponga fecha, ya solo saldrá en su año. */
+  return cy===null || cy===year;
+}
 function viewClasesAdmin(){
   var currentYear = new Date().getFullYear();
   var maxYear = Math.max(2025, currentYear);
   db.classes.forEach(function(c){ var y = classYearOf(c); if(y && y>maxYear) maxYear = y; });
   var years = [];
   for(var y=2025; y<=maxYear; y++) years.push(y);
+  var hasUndated = db.classes.some(function(c){ return classIsUndated(c); });
   var selYear = ui.clasesYear;
-  if(!selYear || years.indexOf(selYear)<0){
-    selYear = years.indexOf(currentYear)>=0 ? currentYear : years[years.length-1];
-    db.classes.forEach(function(c){ if(classYearOf(c)===currentYear) selYear = currentYear; });
-    if(!db.classes.some(function(c){ return classYearOf(c)===selYear; })){
-      var withClasses = years.filter(function(yy){ return db.classes.some(function(c){ return classYearOf(c)===yy; }); });
-      if(withClasses.length) selYear = withClasses[withClasses.length-1];
+  var selIsSpecial = (selYear==="all" || selYear==="sin-fecha");
+  if(!selYear || (!selIsSpecial && years.indexOf(selYear)<0)){
+    /* Prioridad: año en curso si tiene clases (incluidas las sin fecha);
+       si no, el año más reciente con clases. Las sin fecha cuentan
+       para todos los años, así nunca queda una vista vacía por ellas. */
+    if(db.classes.some(function(c){ return classMatchesYear(c,currentYear); })) selYear = currentYear;
+    else {
+      var withClasses = years.filter(function(yy){ return db.classes.some(function(c){ return classMatchesYear(c,yy); }); });
+      selYear = withClasses.length ? withClasses[withClasses.length-1] : currentYear;
     }
+    ui.clasesYear = selYear;
   }
-  var yearOpts = years.map(function(yy){ return '<option value="'+yy+'"'+(yy===selYear?" selected":"")+">"+yy+"</option>"; }).join("");
+  var yearOpts = '<option value="all"'+(selYear==="all"?" selected":"")+">Todos los años</option>"+
+    years.map(function(yy){ return '<option value="'+yy+'"'+(yy===selYear?" selected":"")+">"+yy+"</option>"; }).join("")+
+    '<option value="sin-fecha"'+(selYear==="sin-fecha"?" selected":"")+">Sin fecha</option>";
+  var selYearLabel = selYear==="all" ? "todos los años" : selYear==="sin-fecha" ? "sin fecha" : String(selYear);
   var groups = [
     ["activa","ACTIVAS"],
     ["finalizada","FINALIZADAS"],
     ["desactualizada","DESACTUALIZADAS"],
     ["propedeutico","PROPEDÉUTICO"]
   ];
-  var yearClasses = db.classes.filter(function(c){ return classYearOf(c)===selYear; });
-  var html = '<h1 class="page-title">Clases</h1><p class="page-sub">Las clases se agrupan por año, según la fecha de inicio de cada clase, y por su estado. Toca una clase para ver sus unidades, tareas, calificaciones y asistencia.</p>'+
-    '<div class="card"><div class="field" style="margin-bottom:0"><label>Año</label><select id="clasesYearSel">'+yearOpts+"</select></div></div>";
-  if(!yearClasses.length) html += '<div class="empty">Sin clases registradas en '+selYear+'.</div>';
+  var yearClasses = db.classes.filter(function(c){ return classMatchesYear(c, selYear); });
+  var totalUndated = yearClasses.filter(function(c){ return classIsUndated(c); }).length;
+  var html = '<h1 class="page-title">Clases</h1><p class="page-sub">Las clases se agrupan por año, según la fecha de inicio de cada clase, y por su estado: primero las activas y luego las finalizadas. Las clases sin fecha de inicio se muestran en todos los años hasta que se les ponga fecha. Toca una clase para ver sus unidades, tareas, calificaciones y asistencia.</p>'+
+    '<div class="card"><div class="field"><label>Año</label><select id="clasesYearSel">'+yearOpts+'</select><p class="hint" style="margin:.25rem 0 0">'+yearClasses.length+' clase(s) en '+selYearLabel+(totalUndated?' · '+totalUndated+' sin fecha':'')+'.</p></div>'+
+    '<div class="search-wrap" style="margin-bottom:0"><input type="search" class="search-input" id="searchClasesAdmin" placeholder="Buscar clase por materia, maestro o grupo…" autocomplete="off" aria-label="Buscar clase por materia, maestro o grupo" /></div>'+
+    '<p class="muted" id="clasesAdminSearchEmpty" hidden style="margin:.6rem 0 0">Sin resultados para tu búsqueda en '+selYearLabel+'.</p></div>';
+  if(!yearClasses.length) html += '<div class="empty">Sin clases registradas en '+selYearLabel+'.</div>';
   groups.forEach(function(g){
-    var list = yearClasses.filter(function(c){ return c.status===g[0]; }).slice().sort(function(a,b){ return String(a.startDate||"").localeCompare(String(b.startDate||"")); });
+    var list = yearClasses.filter(function(c){ return c.status===g[0]; }).slice().sort(function(a,b){
+      var ad = a.startDate||a.endDate||"", bd = b.startDate||b.endDate||"";
+      if(!!ad !== !!bd) return ad ? -1 : 1;
+      return String(ad).localeCompare(String(bd));
+    });
     var rows = list.map(function(c){
       var s=subjectById(c.subjectId), t=userById(c.teacherId);
-      return '<tr data-open-class="'+c.id+'" style="cursor:pointer"><td><b>'+esc(s?s.name:"Materia")+'</b></td><td>'+esc(c.name)+'</td><td>'+esc(t?t.name:"—")+'</td><td>'+fmtDate(c.startDate)+'</td><td>'+fmtDate(c.endDate)+'</td><td class="num">'+c.studentIds.length+"</td></tr>";
+      var undated = classIsUndated(c);
+      return '<tr data-open-class="'+c.id+'" data-clase-row style="cursor:pointer"><td><b>'+esc(s?s.name:"Materia")+'</b>'+(undated?' <span class="badge warn">Sin fecha</span>':"")+'</td><td>'+esc(c.name)+'</td><td>'+esc(t?t.name:"—")+'</td><td>'+(undated?"Sin fecha":fmtDate(c.startDate))+'</td><td>'+fmtDate(c.endDate)+'</td><td class="num">'+c.studentIds.length+"</td></tr>";
     }).join("");
-    html += '<div class="card"><h3>'+g[1]+' ('+list.length+')</h3>'+
+    html += '<div class="card" data-clase-group><h3>'+g[1]+' (<span data-group-count>'+list.length+'</span>)</h3>'+
       '<div class="table-scroll"><table><thead><tr><th>Materia</th><th>Clase</th><th>Maestro</th><th>Inicio</th><th>Final</th><th class="num">Alumnos</th></tr></thead><tbody>'+
-      (rows || '<tr><td colspan="6" class="muted">Sin clases en este grupo.</td></tr>')+"</tbody></table></div></div>";
+      (rows || '<tr data-group-empty><td colspan="6" class="muted">Sin clases en este grupo.</td></tr>')+"</tbody></table></div></div>";
   });
   return html;
 }
 function bindClasesAdmin(){
   var sel = document.getElementById("clasesYearSel");
-  if(sel) sel.addEventListener("change", function(){ ui.clasesYear = parseInt(sel.value,10)||null; render(); });
+  if(sel) sel.addEventListener("change", function(){ var v = sel.value; ui.clasesYear = (v==="all"||v==="sin-fecha") ? v : (parseInt(v,10)||null); render(); });
+  var search = document.getElementById("searchClasesAdmin");
+  if(search) search.addEventListener("input", function(){
+    var q = normText(search.value.trim());
+    var anyVisible = false;
+    document.querySelectorAll("[data-clase-group]").forEach(function(card){
+      var visible = 0;
+      card.querySelectorAll("[data-clase-row]").forEach(function(row){
+        var hit = !q || normText(row.textContent).indexOf(q)>=0;
+        row.style.display = hit ? "" : "none";
+        if(hit) visible++;
+      });
+      var cnt = card.querySelector("[data-group-count]");
+      /* El contador del grupo refleja lo visible con la búsqueda */
+      var totalRows = card.querySelectorAll("[data-clase-row]").length;
+      if(cnt) cnt.textContent = q ? (visible+" de "+totalRows) : String(totalRows);
+      var emptyRow = card.querySelector("[data-group-empty]");
+      if(emptyRow) emptyRow.style.display = visible ? "none" : "";
+      if(visible) anyVisible = true;
+      card.style.display = (q && !visible && totalRows>0) ? "none" : "";
+      if(q && !totalRows) card.style.display = "";
+    });
+    var emptyMsg = document.getElementById("clasesAdminSearchEmpty");
+    if(emptyMsg) emptyMsg.hidden = !(q && !anyVisible);
+  });
 }
 
 /* ---------------- Carnet (super administrador) ---------------- */
