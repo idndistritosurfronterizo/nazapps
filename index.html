@@ -1647,7 +1647,7 @@ function viewHistorial(){
 function viewAdministrar(){
   var tab = ui.adminTab;
   var tabs = [["materias","Materias"],["maestros","Maestros"],["alumnos","Alumnos"],["administradores","Administradores"],["superadministradores","Super administradores"],["clases","Clases y asignación"]];
-  var html = '<h1 class="page-title">Administrar</h1><p class="page-sub">Da de alta materias, maestros, alumnos, administradores y super administradores, y las clases, y asigna cada clase a su maestro y a sus alumnos.</p>'+
+  var html = '<h1 class="page-title">Administrar</h1>'+
     '<div class="tabs">'+tabs.map(function(t){return '<button type="button" data-atab="'+t[0]+'" class="'+(tab===t[0]?"active":"")+'">'+t[1]+"</button>";}).join("")+"</div>";
   if(tab==="materias") html += adminMaterias();
   if(tab==="maestros") html += adminPeople("maestro");
@@ -1658,7 +1658,7 @@ function viewAdministrar(){
   return html;
 }
 function viewAlumnosEstatus(){
-  return '<h1 class="page-title">Alumnos por estatus</h1><p class="page-sub">Los alumnos divididos por estatus: Activo, Inactivo, Licencia y Graduado. Toca un alumno para ver sus materias y crear su carnet.</p>' + adminEstatus();
+  return '<h1 class="page-title">Alumnos por estatus</h1>' + adminEstatus();
 }
 function bindAlumnosEstatus(){
   document.querySelectorAll("[data-student-detail]").forEach(function(b){ b.addEventListener("click", function(){ ui.statusStudent = b.getAttribute("data-student-detail") || null; render(); window.scrollTo(0,0); }); });
@@ -1758,12 +1758,11 @@ function adminMaterias(){
   var unitBlocks = (editing && Array.isArray(editing.units) ? editing.units : []).map(function(un){ return subjectUnitBlockHtml(un); }).join("");
   var subFormFields = '<div class="row2"><div class="field"><label>Nombre de la materia</label><input id="subName" value="'+esc(editing?editing.name:"")+'" placeholder="Ej. Teología Pastoral" /></div>'+
     '<div class="field"><label>Clave</label><input id="subCode" value="'+esc(editing?editing.code:"")+'" placeholder="Ej. TEO-401" /></div></div>'+
-    '<div class="row2"><div class="field"><label>Cuatrimestre</label><select id="subYear">'+yearOpts+'</select><p class="hint" style="margin:.15rem 0 0">La materia solo lleva su cuatrimestre, <b>sin grupo</b>: el grupo (Diplomado Cristiano, Bachillerato en Teología o Licenciatura) se define en el alumno al darlo de alta. El Curso Propedéutico va antes de todo, sin cuatrimestre.</p></div>'+
+    '<div class="row2"><div class="field"><label>Cuatrimestre</label><select id="subYear">'+yearOpts+'</select></div>'+
     '<div class="field"><label>Categoría</label><select id="subCategory">'+catOpts+'</select></div></div>'+
     '<div class="field"><label>Unidades de la materia (con sus subpuntos)</label>'+
     '<div id="subUnitsWrap">'+unitBlocks+'</div>'+
-    '<button type="button" class="btn small ghost" id="subAddUnit">+ Agregar unidad</button>'+
-    '<p class="hint" style="margin:.3rem 0 0">Estas unidades se copian solas a <b>cada clase nueva</b> que se cree de esta materia, para que el maestro ya no tenga que volver a crearlas. Y si el maestro crea unidades dentro de una clase, también quedan guardadas aquí para la próxima clase.</p></div>'+
+    '<button type="button" class="btn small ghost" id="subAddUnit">+ Agregar unidad</button></div>'+
     '<div class="actions"><button class="btn gold" id="subSave">'+(editing?"Guardar cambios":"Agregar materia")+"</button>"+
     (editing?'<button class="btn ghost" id="subCancel">Cancelar</button>':"")+"</div>";
   var subFormOpen = editing ? true : !!ui.materiaFormOpen;
@@ -1826,10 +1825,10 @@ function adminPeople(role){
     var tfOpts = '<option value="0"'+(tfSel===0?" selected":"")+'>Automático (según las materias ya cursadas)</option>'+TERM_LABELS.slice(1).map(function(l,i){ var n=i+1; return '<option value="'+n+'"'+(tfSel===n?" selected":"")+'>Fijar en '+l+'</option>'; }).join("");
     extra += '<div class="field"><label>Iglesia</label><input id="pChurch" value="'+esc(editing?editing.church||"":"")+'" placeholder="Ej. Iglesia del Nazareno Ignacio Zaragoza" /></div></div>'+
       '<div class="row2"><div class="field"><label>Fecha de ingreso</label><input type="date" id="pEntry" value="'+esc(editing?editing.entryDate||todayISO():todayISO())+'" /></div>'+
-      '<div class="field"><label>Cuatrimestre actual</label><select id="pTermFixed">'+tfOpts+'</select><p class="hint" style="margin:.15rem 0 0">'+(editing ? "Este alumno está en <b>"+esc(studentTermInfo(editing.id).label)+"</b>. " : "Todo alumno nuevo empieza en el <b>1er Cuatrimestre</b>. ")+'En automático, la app lo calcula según las materias del plan que el alumno ya cursó en clases finalizadas. Si lo fijas a mano, ese queda como su cuatrimestre actual y el avance automático aplica de ahí en adelante.</p></div></div>'+
+      '<div class="field"><label>Cuatrimestre actual</label><select id="pTermFixed">'+tfOpts+'</select></div></div>'+
       '<div class="row2"><div class="field"><label>Estatus</label><select id="pStatus">'+sts.map(function(s){return '<option value="'+s+'"'+(editing&&editing.status===s?" selected":"")+">"+s+"</option>";}).join("")+"</select></div>"+
-      '<div class="field"><label>Grupo (programa)</label><select id="pProgram">'+PROGRAM_LIST.map(function(pr){return '<option value="'+pr+'"'+((editing?editing.program||"Licenciatura":"Licenciatura")===pr?" selected":"")+">"+pr+"</option>";}).join("")+'</select><p class="hint" style="margin:.15rem 0 0">El grupo se define aquí, en el alumno (la materia solo lleva su cuatrimestre). Diplomado Cristiano llega hasta el 6º cuatrimestre, Bachillerato en Teología hasta el 7º y Licenciatura hasta el 9º. Si se le asigna una materia fuera del límite de su grupo, la app pide <b>autorización al super administrador</b> y el alumno <b>no queda inscrito</b> hasta que se autorice. Al completar las materias de su grupo, la app avisa que el alumno <b>ya terminó su etapa</b>: puede graduarse o continuar.'+(function(){ var pp = editing ? (db.alerts||[]).find(function(a){ return a.type==="programa" && a.studentId===editing.id && a.status==="pendiente"; }) : null; return pp ? '<br><b>Hay un cambio de grupo pendiente de autorización:</b> de '+esc(pp.fromProgram||"")+' a '+esc(pp.toProgram||"")+'. El alumno sigue en su grupo actual hasta que el super administrador lo autorice.' : ""; })()+'</p></div></div>'+
-      '<div class="field"><label>&nbsp;</label><p class="hint" style="margin:0">Al crear la clase de una materia aparecen primero los alumnos activos de su cuatrimestre; los demás se pueden seleccionar, pero necesitan autorización del super administrador.</p></div>';
+      '<div class="field"><label>Grupo (programa)</label><select id="pProgram">'+PROGRAM_LIST.map(function(pr){return '<option value="'+pr+'"'+((editing?editing.program||"Licenciatura":"Licenciatura")===pr?" selected":"")+">"+pr+"</option>";}).join("")+'</select>'+(function(){ var pp = editing ? (db.alerts||[]).find(function(a){ return a.type==="programa" && a.studentId===editing.id && a.status==="pendiente"; }) : null; return pp ? '<p class="hint" style="margin:.15rem 0 0"><b>Hay un cambio de grupo pendiente de autorización:</b> de '+esc(pp.fromProgram||"")+' a '+esc(pp.toProgram||"")+'. El alumno sigue en su grupo actual hasta que el super administrador lo autorice.</p>' : ""; })()+'</div></div>'+
+      '';
   } else if(role==="maestro"){
     var levels = ["Licenciatura","Maestría","Doctorado"];
     extra += '<div class="field"><label>Nivel académico</label><select id="pLevel">'+levels.map(function(l){return '<option value="'+l+'"'+(editing&&editing.level===l?" selected":"")+">"+l+"</option>";}).join("")+'</select></div></div>';
@@ -1837,7 +1836,7 @@ function adminPeople(role){
     extra += '<div class="field"><label>&nbsp;</label><p class="hint" style="margin:0">El usuario y la contraseña se escriben libremente, tal como los escribas.</p></div></div>';
   }
   var formFields = '<div class="field"><label>Nombre completo</label><input id="pName" value="'+esc(editing?editing.name:"")+'" /></div>'+
-    '<div class="row2"><div class="field"><label>Usuario</label><input id="pUser" value="'+esc(editing?editing.username:"")+'" placeholder="Escribe el usuario que quieras" /><p class="hint">Libre, sin clave de rol: queda tal como lo escribas y debe ser único.</p></div>'+
+    '<div class="row2"><div class="field"><label>Usuario</label><input id="pUser" value="'+esc(editing?editing.username:"")+'" placeholder="Escribe el usuario que quieras" /></div>'+
     '<div class="field"><label>Contraseña</label><input id="pPass" value="'+esc(editing?editing.password:"")+'" /></div></div>'+
     extra+
     '<div class="actions"><button class="btn gold" id="pSave" data-role="'+role+'">'+(editing?"Guardar cambios":"Dar de alta")+"</button>"+
@@ -1926,16 +1925,12 @@ function classStudentListHTML(subjectId, keepIds){
     if(r.mismatch) otherRows.push(r.html); else matchRows.push(r.html);
   });
   var html = "";
-  if(matchRows.length) html += (sNum===0
-    ? '<p class="hint" style="margin:.35rem .25rem .2rem"><b>El Curso Propedéutico va antes de todo</b>: no pertenece a ningún cuatrimestre y lo puede llevar cualquier alumno, sea del grupo que sea:</p>'
-    : '<p class="hint" style="margin:.35rem .25rem .2rem"><b>Les corresponde esta materia</b> (su cuatrimestre automático es el '+esc(term||"de la materia")+'):</p>') + matchRows.join("");
+  if(matchRows.length) html += matchRows.join("");
   else html += '<p class="muted" style="padding:.4rem .25rem">Ningún alumno activo está en el cuatrimestre de esta materia.</p>';
   if(otherRows.length){
     html += '<details class="fold" style="margin:.5rem 0 .25rem"><summary>Otros alumnos activos (no les corresponde esta materia)<span class="chev">▾</span></summary><div class="fold-body">' +
-      '<p class="hint" style="margin:.2rem 0 .35rem">Si seleccionas a un alumno de otro cuatrimestre, o de un grupo al que esta materia ya no le corresponde porque pasa el límite de su grupo (Diplomado Cristiano hasta el 6º, Bachillerato en Teología hasta el 7º), al guardar la clase <b>no quedará inscrito todavía</b>: se enviará una <b>alerta de autorización al super administrador</b> y, cuando él la autorice, el alumno quedará inscrito en esta clase automáticamente.</p>' +
       otherRows.join("") + "</div></details>";
   }
-  html += '<p class="hint" style="margin:.35rem .25rem .3rem">El cuatrimestre de cada alumno se calcula <b>en automático</b> con las materias del plan que ya cursó en clases finalizadas.</p>';
   return html;
 }
 function bindStudentChecks(){
@@ -2008,24 +2003,23 @@ function adminClases(){
     var undated = classIsUndated(c);
     var fechasTxt = undated ? "Sin fecha de inicio" : fmtDate(c.startDate)+" — "+fmtDate(c.endDate);
     return '<div class="list-row"><div class="grow"><b>'+esc(s?s.name:"")+'</b> · '+esc(c.name)+" "+statusBadge(c.status)+(undated?' <span class="badge warn">Sin fecha</span>':"")+
-      '<div class="muted">Maestro: '+esc(t?t.name:"—")+" · "+c.studentIds.length+" alumnos · "+fechasTxt+'</div></div>'+
+      '<div class="muted">Maestro: '+esc(t?t.name:"—")+" · Cuatrimestre: "+esc(s?yearDisplay(s.year):"—")+" · "+c.studentIds.length+" alumnos · "+fechasTxt+'</div></div>'+
       '<button class="btn small" data-open-class="'+c.id+'">Abrir</button><button class="btn small ghost" data-edit-class="'+c.id+'">Editar</button><button class="btn small danger" data-del-class="'+c.id+'">Borrar</button></div>';
   }).join("");
   var clsFormFields = '<div class="row2"><div class="field"><label>Materia</label><select id="clsSubject">'+subjOpts+'</select></div>'+
     '<div class="field"><label>Maestro asignado</label><select id="clsTeacher">'+teachOpts+"</select></div></div>"+
-    '<div class="row2"><div class="field"><label>Grupo / nombre de la clase</label><input id="clsName" value="'+esc(editing?editing.name:"")+'" placeholder="Ej. Licenciatura · Grupo A" /></div>'+
-    '<div class="field"><label>Estado</label><select id="clsStatus"><option value="activa"'+(editing&&editing.status==="activa"?" selected":"")+'>Activa</option><option value="finalizada"'+(editing&&editing.status==="finalizada"?" selected":"")+'>Finalizada</option><option value="desactualizada"'+(editing&&editing.status==="desactualizada"?" selected":"")+'>Desactualizada</option><option value="propedeutico"'+(editing&&editing.status==="propedeutico"?" selected":"")+">Propedéutico</option></select></div></div>"+
+    '<div class="field"><label>Estado</label><select id="clsStatus"><option value="activa"'+(editing&&editing.status==="activa"?" selected":"")+'>Activa</option><option value="finalizada"'+(editing&&editing.status==="finalizada"?" selected":"")+'>Finalizada</option><option value="desactualizada"'+(editing&&editing.status==="desactualizada"?" selected":"")+'>Desactualizada</option><option value="propedeutico"'+(editing&&editing.status==="propedeutico"?" selected":"")+">Propedéutico</option></select></div>"+
     '<div class="row2"><div class="field"><label>Fecha de inicio</label><input type="date" id="clsStart" value="'+esc(editing?editing.startDate:todayISO())+'" /></div>'+
     '<div class="field"><label>Fecha final</label><input type="date" id="clsEnd" value="'+esc(editing?editing.endDate:todayISO())+'" /></div></div>'+
-    '<div class="field"><label>Alumnos asignados a la clase</label><div id="clsStudentsBox" style="border:1px solid var(--line);border-radius:10px;padding:.25rem .6rem">'+studChecks+"</div></div>"+
+    '<div class="field"><label>Alumnos asignados a la clase</label><div style="margin-bottom:.45rem"><button type="button" class="btn small" id="clsSelectAll">Seleccionar todos los habilitados</button></div><div id="clsStudentsBox" style="border:1px solid var(--line);border-radius:10px;padding:.25rem .6rem">'+studChecks+"</div></div>"+
     '<div class="actions"><button class="btn gold" id="clsSave">'+(editing?"Guardar cambios":"Crear clase")+"</button>"+
     (editing?'<button class="btn ghost" id="clsCancel">Cancelar</button>':"")+"</div>";
   var clsFormOpen = editing ? true : !!ui.claseFormOpen;
   return '<div class="card"><button type="button" class="create-toggle" data-toggle-clase-form aria-expanded="'+(clsFormOpen?"true":"false")+'">'+(editing?"Editar clase":"Nueva clase")+'<span class="plus" aria-hidden="true">'+(clsFormOpen?"−":"+")+'</span></button>'+
     (clsFormOpen ? '<div class="create-form">'+clsFormFields+"</div>" : "")+"</div>"+
     '<div class="card"><h3>Clases registradas</h3>'+
-    '<div class="field"><label>Año</label><select id="clasesAdminYearSel">'+yearOpts+'</select><p class="hint" style="margin:.25rem 0 0">'+yearClasses.length+' clase(s) en '+selYearLabel+' · '+activeCount+' activa(s) · '+finCount+' finalizada(s)'+(undatedCount?' · '+undatedCount+' sin fecha':'')+'. Las activas van primero.'+(hasUndated && selYear!=="all" && selYear!=="sin-fecha" ? ' Las clases sin fecha de inicio se muestran en todos los años hasta que se les ponga fecha.' : '')+'</p></div>'+
-    searchBoxHtml("searchClases","Buscar clase por materia, maestro o grupo…")+
+    '<div class="field"><label>Año</label><select id="clasesAdminYearSel">'+yearOpts+'</select><p class="hint" style="margin:.25rem 0 0">'+yearClasses.length+' clase(s) en '+selYearLabel+' · '+activeCount+' activa(s) · '+finCount+' finalizada(s)'+(undatedCount?' · '+undatedCount+' sin fecha':'')+'</p></div>'+
+    searchBoxHtml("searchClases","Buscar clase por materia, maestro o cuatrimestre…")+
     '<div data-search-list="clases">'+(list||'<p class="muted">Sin clases registradas en '+selYearLabel+'.</p>')+'</div><p class="muted" data-search-empty hidden>Sin resultados para tu búsqueda.</p></div>';
 }
 function bindAdministrar(){
@@ -2140,8 +2134,9 @@ function bindAdministrar(){
   var clsSave=document.getElementById("clsSave");
   if(clsSave) clsSave.addEventListener("click", function(){
     var students = Array.prototype.map.call(document.querySelectorAll(".clsStudent:checked"), function(x){return x.value;});
+    var prevCls = ui.editType==="class" ? classById(ui.editId) : null;
     var data = { subjectId:document.getElementById("clsSubject").value, teacherId:document.getElementById("clsTeacher").value,
-      name:document.getElementById("clsName").value.trim()||"Grupo único", status:document.getElementById("clsStatus").value,
+      name:(prevCls && prevCls.name) || "Grupo único", status:document.getElementById("clsStatus").value,
       startDate:document.getElementById("clsStart").value, endDate:document.getElementById("clsEnd").value, studentIds:[] };
     var subj = subjectById(data.subjectId);
     var sNum = subjectTermNum(subj);
@@ -2210,6 +2205,14 @@ function bindAdministrar(){
     bindStudentChecks();
   });
   bindStudentChecks();
+  var clsSelectAll=document.getElementById("clsSelectAll");
+  if(clsSelectAll) clsSelectAll.addEventListener("click", function(){
+    var n=0;
+    document.querySelectorAll(".clsStudent").forEach(function(cb){
+      if(cb.getAttribute("data-mismatch")!=="1" && !cb.checked){ cb.checked=true; n++; }
+    });
+    toast(n ? "Se seleccionaron "+n+" alumno(s) habilitado(s) para esta materia." : "Ya estaban seleccionados todos los alumnos habilitados.");
+  });
   document.querySelectorAll("[data-edit-class]").forEach(function(b){ b.addEventListener("click", function(){ ui.editType="class"; ui.editId=b.getAttribute("data-edit-class"); ui.adminTab="clases"; ui.claseFormOpen=true; render(); window.scrollTo(0,0); }); });
   document.querySelectorAll("[data-del-class]").forEach(function(b){ b.addEventListener("click", function(){
     var id=b.getAttribute("data-del-class");
@@ -2389,7 +2392,7 @@ function viewClasesAdmin(){
   ];
   var yearClasses = db.classes.filter(function(c){ return classMatchesYear(c, selYear); });
   var totalUndated = yearClasses.filter(function(c){ return classIsUndated(c); }).length;
-  var html = '<h1 class="page-title">Clases</h1><p class="page-sub">Las clases se agrupan por año, según la fecha de inicio de cada clase, y por su estado: primero las activas y luego las finalizadas. Las clases sin fecha de inicio se muestran en todos los años hasta que se les ponga fecha. Toca una clase para ver sus unidades, tareas, calificaciones y asistencia.</p>'+
+  var html = '<h1 class="page-title">Clases</h1>'+
     '<div class="card"><div class="field"><label>Año</label><select id="clasesYearSel">'+yearOpts+'</select><p class="hint" style="margin:.25rem 0 0">'+yearClasses.length+' clase(s) en '+selYearLabel+(totalUndated?' · '+totalUndated+' sin fecha':'')+'.</p></div>'+
     '<div class="search-wrap" style="margin-bottom:0"><input type="search" class="search-input" id="searchClasesAdmin" placeholder="Buscar clase por materia, maestro o grupo…" autocomplete="off" aria-label="Buscar clase por materia, maestro o grupo" /></div>'+
     '<p class="muted" id="clasesAdminSearchEmpty" hidden style="margin:.6rem 0 0">Sin resultados para tu búsqueda en '+selYearLabel+'.</p></div>';
@@ -2653,7 +2656,7 @@ function tabUnidades(c, isTeacherSide, isStudent){
   if(isTeacherSide){
     html += '<div class="card"><h3>Nueva unidad</h3>'+
       '<div class="field"><label>Nombre de la unidad</label><input id="newUnitTitle" placeholder="Ej. UNIDAD I. EL ORIGEN DE LA BIBLIA" /></div>'+
-      '<div class="field"><label>Subpuntos de la unidad (uno por línea)</label><textarea id="newUnitSubs" rows="4" placeholder="La tradición oral y escrita.&#10;La tradición oral, escrita, conceptos e historia.&#10;Antiguo testamento, Nuevo testamento, tiempo inter testamentario, origen e historia."></textarea><p class="hint">Se numeran solos según el número de la unidad: 1.1, 1.2, 1.3…</p></div>'+
+      '<div class="field"><label>Subpuntos de la unidad (uno por línea)</label><textarea id="newUnitSubs" rows="4" placeholder="La tradición oral y escrita.&#10;La tradición oral, escrita, conceptos e historia.&#10;Antiguo testamento, Nuevo testamento, tiempo inter testamentario, origen e historia."></textarea></div>'+
       '<div class="actions"><button class="btn gold" id="addUnitBtn">Crear unidad</button></div></div>';
   }
   if(!units.length) html += '<div class="empty">Esta clase aún no tiene unidades. '+(isTeacherSide?"Crea la primera con el formulario de arriba.":"")+"</div>";
@@ -3007,7 +3010,7 @@ function bindClase(){
   document.querySelectorAll("[data-edit-unit]").forEach(function(b){ b.addEventListener("click", function(){
     var un = unitById(b.getAttribute("data-edit-unit")); if(!un) return;
     openModal('<h2>Editar unidad</h2><div class="field"><label>Nombre de la unidad</label><input id="euTitle" value="'+esc(un.title)+'" /></div>'+
-      '<div class="field"><label>Subpuntos de la unidad (uno por línea)</label><textarea id="euSubs" rows="5">'+esc((un.subpoints||[]).join("\n"))+'</textarea><p class="hint">Se numeran solos según el número de la unidad: 1.1, 1.2, 1.3…</p></div>'+
+      '<div class="field"><label>Subpuntos de la unidad (uno por línea)</label><textarea id="euSubs" rows="5">'+esc((un.subpoints||[]).join("\n"))+'</textarea></div>'+
       '<div class="actions modal-actions"><button class="btn gold" id="euSave" style="flex:1">Guardar</button><button class="btn ghost" onclick="closeModal()">Cancelar</button></div>');
     var oldTitle = un.title;
     document.getElementById("euSave").addEventListener("click", function(){
