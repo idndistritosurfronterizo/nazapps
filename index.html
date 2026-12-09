@@ -125,6 +125,9 @@
   .list-row:last-child{border-bottom:none}
   .list-row .grow{flex:1;min-width:0}
   .list-row b{overflow-wrap:anywhere}
+  .subject-history{background:var(--surface2);border-radius:12px;padding:.35rem .85rem;margin:.1rem 0 .6rem}
+  .subject-history .hist-row{padding:.5rem 0;border-bottom:1px solid var(--line)}
+  .subject-history .hist-row:last-child{border-bottom:none}
   .muted{color:var(--ink-soft);font-size:.88rem}
   .small{font-size:.85rem}
   .actions{display:flex;gap:.45rem;flex-wrap:wrap;margin-top:.55rem}
@@ -1331,9 +1334,22 @@ function adminMaterias(){
   var yearOpts = years.map(function(y){return '<option value="'+y+'"'+(editing&&editing.year===y?" selected":"")+">"+y+"</option>";}).join("");
   var catOpts = cats.map(function(ct){return '<option value="'+ct+'"'+(editing&&editing.category===ct?" selected":"")+">"+ct+"</option>";}).join("");
   var list = db.subjects.map(function(s){
-    var n = db.classes.filter(function(c){return c.subjectId===s.id;}).length;
-    return '<div class="list-row"><div class="grow"><b>'+esc(s.name)+'</b> <span class="badge gray">'+esc(s.code)+'</span> <span class="badge info">'+esc(s.year||"—")+'</span> <span class="badge goldb">'+esc(s.category||"General")+'</span><div class="muted">'+n+' clase(s)</div></div>'+
+    var clases = db.classes.filter(function(c){return c.subjectId===s.id;}).slice().sort(function(a,b){ return String(b.startDate||"").localeCompare(String(a.startDate||"")); });
+    var n = clases.length;
+    var open = !!ui.expanded["sub_"+s.id];
+    var html = '<div class="list-row"><div class="grow"><b>'+esc(s.name)+'</b> <span class="badge gray">'+esc(s.code)+'</span> <span class="badge info">'+esc(s.year||"—")+'</span> <span class="badge goldb">'+esc(s.category||"General")+'</span><div class="muted">'+n+' clase(s)</div></div>'+
+      '<button class="btn small ghost" data-expand-subject="'+s.id+'" aria-expanded="'+(open?"true":"false")+'">'+(open?"Ocultar historial":"Ver historial")+'</button>'+
       '<button class="btn small ghost" data-edit-subject="'+s.id+'">Editar</button><button class="btn small danger" data-del-subject="'+s.id+'">Borrar</button></div>';
+    if(open){
+      if(!n) html += '<div class="subject-history"><p class="muted" style="margin:.45rem 0">Esta materia todavía no se ha impartido en ninguna clase.</p></div>';
+      else html += '<div class="subject-history">'+clases.map(function(c){
+        var t = userById(c.teacherId);
+        return '<div class="hist-row"><b>'+esc(c.name)+'</b> '+statusBadge(c.status)+
+          '<div class="muted">Maestro: '+esc(t?t.name:"—")+' · Inicio: '+fmtDate(c.startDate)+' · Fin: '+fmtDate(c.endDate)+' · '+(c.studentIds?c.studentIds.length:0)+' alumno(s)</div>'+
+          '<div class="actions"><button class="btn small ghost" data-edit-class="'+c.id+'">Editar</button><button class="btn small danger" data-del-class="'+c.id+'">Borrar</button></div></div>';
+      }).join("")+"</div>";
+    }
+    return html;
   }).join("");
   return '<div class="card"><h3>'+(editing?"Editar materia":"Nueva materia")+'</h3>'+
     '<div class="row2"><div class="field"><label>Nombre de la materia</label><input id="subName" value="'+esc(editing?editing.name:"")+'" placeholder="Ej. Teología Pastoral" /></div>'+
@@ -1361,8 +1377,31 @@ function adminPeople(role){
       var ti = studentTermInfo(p.id);
       detail += "<br>"+studentStatusBadge(p.status||"Activo")+" Iglesia: "+esc(p.church||"—")+" · Ingreso: "+fmtDate(p.entryDate)+"<br>Cuatrimestre automático: <b>"+esc(ti.label)+"</b> · Materias del plan cursadas: "+ti.doneTotal+" de "+ti.totalPlan;
     }
+    var expandBtn = "", expandHtml = "";
+    if(role==="maestro" || role==="alumno"){
+      var openU = !!ui.expanded["usr_"+p.id];
+      var btnLabel = role==="maestro" ? (openU?"Ocultar materias":"Ver materias impartidas") : (openU?"Ocultar materias":"Ver materias");
+      expandBtn = '<button class="btn small ghost" data-expand-user="'+p.id+'" aria-expanded="'+(openU?"true":"false")+'">'+btnLabel+'</button>';
+      if(openU){
+        var myClasses = db.classes.filter(function(c){ return role==="maestro" ? c.teacherId===p.id : c.studentIds.indexOf(p.id)>=0; }).slice().sort(function(a,b){ return String(b.startDate||"").localeCompare(String(a.startDate||"")); });
+        if(!myClasses.length) expandHtml = '<div class="subject-history"><p class="muted" style="margin:.45rem 0">'+(role==="maestro" ? "Este maestro todavía no ha impartido ninguna clase." : "Este alumno todavía no lleva ninguna materia.")+"</p></div>";
+        else expandHtml = '<div class="subject-history">'+myClasses.map(function(c){
+          var s = subjectById(c.subjectId);
+          var line = '<div class="hist-row"><b>'+esc(s?s.name:"")+'</b> · '+esc(c.name)+' '+statusBadge(c.status)+'<div class="muted">';
+          if(role==="maestro"){
+            line += 'Inicio: '+fmtDate(c.startDate)+' · Fin: '+fmtDate(c.endDate);
+          } else {
+            var t = userById(c.teacherId);
+            var g = finalGrade(c.id, p.id);
+            line += 'Maestro: '+esc(t?t.name:"—")+' · Inicio: '+fmtDate(c.startDate)+' · Fin: '+fmtDate(c.endDate)+' · Calificación: <b style="color:var(--ink)">'+(g==null?"—":g)+'</b>';
+          }
+          return line+"</div></div>";
+        }).join("")+"</div>";
+      }
+    }
     return '<div class="list-row"><div class="avatar" style="width:2.1rem;height:2.1rem;font-size:.8rem">'+initials(p.name)+'</div><div class="grow"><b>'+esc(p.name)+'</b><div class="muted">'+detail+'</div></div>'+
-      '<button class="btn small ghost" data-edit-user="'+p.id+'">Editar</button><button class="btn small danger" data-del-user="'+p.id+'">Borrar</button></div>';
+      expandBtn+
+      '<button class="btn small ghost" data-edit-user="'+p.id+'">Editar</button><button class="btn small danger" data-del-user="'+p.id+'">Borrar</button></div>'+expandHtml;
   }).join("");
   var extra = '<div class="row2"><div class="field"><label>Correo electrónico</label><input id="pEmail" type="email" value="'+esc(editing?editing.email||"":"")+'" placeholder="nombre@correo.com" /></div>'+
     '<div class="field"><label>Teléfono 1</label><input id="pPhone1" value="'+esc(editing?editing.phone1||"":"")+'" placeholder="Ej. 962 000 0000" /></div></div>'+
@@ -1509,6 +1548,8 @@ function bindAdministrar(){
     if(db.classes.some(function(c){return c.subjectId===id;})){ toast("No se puede borrar: la materia tiene clases registradas."); return; }
     db.subjects = db.subjects.filter(function(s){return s.id!==id;}); saveDB(); render(); toast("Materia borrada.");
   }); });
+  document.querySelectorAll("[data-expand-subject]").forEach(function(b){ b.addEventListener("click", function(){ var k="sub_"+b.getAttribute("data-expand-subject"); ui.expanded[k]=!ui.expanded[k]; render(); }); });
+  document.querySelectorAll("[data-expand-user]").forEach(function(b){ b.addEventListener("click", function(){ var k="usr_"+b.getAttribute("data-expand-user"); ui.expanded[k]=!ui.expanded[k]; render(); }); });
   var pSave=document.getElementById("pSave");
   if(pSave) pSave.addEventListener("click", function(){
     var role=pSave.getAttribute("data-role");
@@ -1590,7 +1631,7 @@ function bindAdministrar(){
     bindStudentChecks();
   });
   bindStudentChecks();
-  document.querySelectorAll("[data-edit-class]").forEach(function(b){ b.addEventListener("click", function(){ ui.editType="class"; ui.editId=b.getAttribute("data-edit-class"); render(); window.scrollTo(0,0); }); });
+  document.querySelectorAll("[data-edit-class]").forEach(function(b){ b.addEventListener("click", function(){ ui.editType="class"; ui.editId=b.getAttribute("data-edit-class"); ui.adminTab="clases"; render(); window.scrollTo(0,0); }); });
   document.querySelectorAll("[data-del-class]").forEach(function(b){ b.addEventListener("click", function(){
     var id=b.getAttribute("data-del-class");
     db.classes=db.classes.filter(function(c){return c.id!==id;});
