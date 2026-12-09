@@ -298,26 +298,28 @@ var ui = { view:"inicio", classId:null, classTab:"unidades", editType:null, edit
    ===================================================================== */
 var TERM_LABELS = ["","1er Cuatrimestre","2do Cuatrimestre","3er Cuatrimestre","4to Cuatrimestre","5to Cuatrimestre","6to Cuatrimestre","7mo Cuatrimestre","8vo Cuatrimestre","9no Cuatrimestre"];
 function termLabel(n){ return TERM_LABELS[n] || "Sin cuatrimestre"; }
-/* Programas (grupos) del seminario y hasta qué cuatrimestre llega cada uno:
+/* Grupos (programas) del seminario y hasta qué cuatrimestre llega cada uno:
    Diplomado Cristiano 1º a 4º, Bachillerato en Teología 1º a 7º y
-   Licenciatura 1º a 9º. El Curso Propedéutico va antes de todo: no
-   pertenece a ningún cuatrimestre (term 0) y lo puede llevar cualquier
-   alumno, sea del programa que sea. */
+   Licenciatura 1º a 9º. El grupo se define EN EL ALUMNO al darlo de alta,
+   NO en la materia: la materia solo lleva su cuatrimestre (1º a 9º).
+   Si a un alumno se le asigna una materia cuyo cuatrimestre pasa el límite
+   de su grupo (p. ej. una materia de 5º a un alumno de Diplomado Cristiano),
+   salta la alerta de autorización para el super administrador, igual que
+   cuando la materia no es de su cuatrimestre automático.
+   El Curso Propedéutico va antes de todo: no pertenece a ningún
+   cuatrimestre (term 0) y lo puede llevar cualquier alumno, sea del
+   grupo que sea. */
 var PROGRAM_MAX = { "Diplomado Cristiano":4, "Bachillerato en Teología":7, "Licenciatura":9 };
 var PROGRAM_LIST = ["Diplomado Cristiano","Bachillerato en Teología","Licenciatura"];
 function programForTerm(n){ if(n===0) return "Propedéutico"; if(n>=1 && n<=4) return "Diplomado Cristiano"; if(n>=5 && n<=7) return "Bachillerato en Teología"; return "Licenciatura"; }
 function subjectYearLabel(term){ return term===0 ? "Propedeutico" : termLabel(term); }
 function yearDisplay(y){ return y==="Propedeutico" ? "Propedéutico" : (y||"—"); }
-function yearOptionsForProgram(prog, sel){
-  var opts = "";
-  if(prog==="Propedéutico"){
-    opts = '<option value="Propedeutico" selected>Propedéutico (antes de todo, sin cuatrimestre)</option>';
-  } else {
-    var max = PROGRAM_MAX[prog] || 9;
-    for(var n=1; n<=max; n++) opts += '<option value="'+TERM_LABELS[n]+'"'+(sel===TERM_LABELS[n]?" selected":"")+">"+TERM_LABELS[n]+"</option>";
-    if(sel && sel!=="Propedeutico" && TERM_LABELS.indexOf(sel)<1) opts = '<option value="'+esc(sel)+'" selected>'+esc(sel)+"</option>"+opts;
-    if(sel==="Propedeutico") opts = '<option value="Propedeutico" selected>Propedéutico (antes de todo, sin cuatrimestre)</option>'+opts;
-  }
+/* La materia solo lleva cuatrimestre: del 1º al 9º, o Propedéutico
+   (antes de todo, sin cuatrimestre). Sin grupo. */
+function yearOptionsAll(sel){
+  var opts = '<option value="Propedeutico"'+(sel==="Propedeutico"?" selected":"")+'>Propedéutico (antes de todo, sin cuatrimestre)</option>';
+  for(var n=1; n<=9; n++) opts += '<option value="'+TERM_LABELS[n]+'"'+(sel===TERM_LABELS[n]?" selected":"")+">"+TERM_LABELS[n]+"</option>";
+  if(sel && sel!=="Propedeutico" && TERM_LABELS.indexOf(sel)<1) opts = '<option value="'+esc(sel)+'" selected>'+esc(sel)+"</option>"+opts;
   return opts;
 }
 var CURRICULUM = [
@@ -459,16 +461,19 @@ function migrateCurriculum(){
     });
     if(db.subjects.length!==before) changed = true;
   }
-  /* v2: Curso Propedéutico (antes de todo, sin cuatrimestre), grupo/programa
-     de cada materia y sus unidades guardadas (plantilla de la materia).
+  /* v2: Curso Propedéutico (antes de todo, sin cuatrimestre) y las unidades
+     guardadas de cada materia (plantilla de la materia). La materia solo
+     lleva cuatrimestre: el grupo/programa va en el alumno, no en la materia.
      Solo se AGREGA lo que falta: no se borra ninguna materia ni se cambia
      lo que la administración ya haya capturado o editado. */
   if(!db.subjects.some(function(s){ return normName(s.name)==="curso propedeutico"; })){
-    db.subjects.push({id:"s_prop_000", name:"Curso Propedéutico", code:"PRO-000", year:"Propedeutico", category:"General", program:"Propedéutico", units:[]});
+    db.subjects.push({id:"s_prop_000", name:"Curso Propedéutico", code:"PRO-000", year:"Propedeutico", category:"General", units:[]});
     changed = true;
   }
   db.subjects.forEach(function(s){
-    if(!s.program){ s.program = programForTerm(subjectTermNum(s)); changed = true; }
+    /* La materia ya NO lleva grupo (el grupo va en el alumno): se quita el
+       campo program que versiones anteriores guardaban en la materia. */
+    if("program" in s){ delete s.program; changed = true; }
     if(!Array.isArray(s.units)){ s.units = []; changed = true; }
   });
   db.subjects.sort(function(a,b){ var d = subjectTermNum(a)-subjectTermNum(b); if(d) return d; return String(a.code||"").localeCompare(String(b.code||"")); });
@@ -1497,10 +1502,10 @@ function viewInicio(){
         var s=subjectById(c.subjectId), t=userById(c.teacherId);
         return '<div class="list-row"><div class="grow"><b>'+esc(s?s.name:"")+'</b> · '+esc(c.name)+'<div class="muted">Maestro: '+esc(t?t.name:"—")+" · "+c.studentIds.length+' alumnos</div></div><button class="btn small ghost" data-open-class="'+c.id+'">Abrir</button></div>';
       }).join("") || '<p class="muted">Sin clases activas.</p>') + "</div>"+
-      (pendingAlertsCount() ? '<div class="alert-warn">Tienes <b>'+pendingAlertsCount()+' solicitud(es) de autorización de cuatrimestre</b> por revisar: alumnos que quieren llevar una materia que no corresponde a su cuatrimestre.'+(u.role==="super" ? ' Solo tú, como super administrador, puedes autorizarlas.' : '')+'<div class="actions"><button class="btn gold small" data-goto="autorizaciones">Ver autorizaciones</button></div></div>' : "")+
+      (pendingAlertsCount() ? '<div class="alert-warn">Tienes <b>'+pendingAlertsCount()+' solicitud(es) de autorización</b> por revisar: alumnos que quieren llevar una materia que no corresponde a su cuatrimestre o a su grupo, o cambios de grupo por autorizar.'+(u.role==="super" ? ' Solo tú, como super administrador, puedes autorizarlas.' : '')+'<div class="actions"><button class="btn gold small" data-goto="autorizaciones">Ver autorizaciones</button></div></div>' : "")+
       (pendingGradeRequestsCount() ? '<div class="alert-warn">Tienes <b>'+pendingGradeRequestsCount()+' solicitud(es) de calificación manual</b> por revisar: maestros que piden poner una calificación sin tomar en cuenta la suma de tareas, foros y asistencia.'+(u.role==="super" ? ' Solo tú, como super administrador, puedes autorizarlas.' : '')+'<div class="actions"><button class="btn gold small" data-goto="autorizaciones">Ver autorizaciones</button></div></div>' : "")+
       (function(){ var fin = db.users.filter(function(x){ return x.role==="alumno" && (x.status||"Activo")==="Activo" && studentTermInfo(x.id).programComplete; });
-        return fin.length ? '<div class="alert-warn"><b>'+fin.length+' alumno(s) ya terminaron su programa</b> y pueden graduarse o continuar con el siguiente: '+fin.map(function(x){ return esc(x.name)+' ('+esc(studentTermInfo(x.id).program)+')'; }).join(", ")+".</div>" : ""; })()+
+        return fin.length ? '<div class="alert-warn"><b>'+fin.length+' alumno(s) ya terminaron su grupo</b> y pueden graduarse o continuar con el siguiente (el cambio de grupo lo autoriza el super administrador): '+fin.map(function(x){ return esc(x.name)+' ('+esc(studentTermInfo(x.id).program)+')'; }).join(", ")+".</div>" : ""; })()+
       '<div class="card"><h3>Accesos frecuentes</h3><div class="actions">'+
       '<button class="btn" data-goto="administrar">Dar de alta y asignar</button>'+
       '<button class="btn gold" data-goto="carnet">Crear carnet de calificaciones</button>'+
@@ -1558,8 +1563,8 @@ function viewInicio(){
   }).join("");
   var myTerm = studentTermInfo(u.id);
   return '<h1 class="page-title">Mis clases</h1><p class="page-sub">Hola, '+esc(u.name)+'. Estas son las clases que llevas en este momento.</p>'+
-    '<div class="card"><h3>Tu cuatrimestre: '+esc(myTerm.label)+'</h3><p class="muted" style="margin:0">Tu programa: <b>'+esc(myTerm.program)+'</b> (hasta el '+esc(termLabel(myTerm.programMax))+'). '+(myTerm.fixed ? "La administración fijó tu cuatrimestre actual con base en tu historial; de ahí en adelante el avance es automático. Llevas <b>" : "Se calcula en automático con las materias del plan que ya cursaste: llevas <b>")+myTerm.doneTotal+' de '+myTerm.totalPlan+'</b> materias de tu programa.'+(myTerm.programComplete ? '' : (myTerm.num<=9 ? ' De tu cuatrimestre actual ya cursaste <b>'+myTerm.curDone+' de '+myTerm.curTotal+'</b>; al completarlas pasas al siguiente cuatrimestre.' : ''))+'</p></div>'+
-    (myTerm.programComplete ? '<div class="alert-warn"><b>Ya terminaste tu programa de '+esc(myTerm.program)+'.</b> Cursaste todas las materias de tu etapa, hasta el '+esc(termLabel(myTerm.programMax))+'. Habla con administración: puedes <b>graduarte</b> o <b>continuar</b> con el siguiente programa.</div>' : "")+
+    '<div class="card"><h3>Tu cuatrimestre: '+esc(myTerm.label)+'</h3><p class="muted" style="margin:0">Tu grupo: <b>'+esc(myTerm.program)+'</b> (hasta el '+esc(termLabel(myTerm.programMax))+'). '+(myTerm.fixed ? "La administración fijó tu cuatrimestre actual con base en tu historial; de ahí en adelante el avance es automático. Llevas <b>" : "Se calcula en automático con las materias del plan que ya cursaste: llevas <b>")+myTerm.doneTotal+' de '+myTerm.totalPlan+'</b> materias de tu grupo.'+(myTerm.programComplete ? '' : (myTerm.num<=9 ? ' De tu cuatrimestre actual ya cursaste <b>'+myTerm.curDone+' de '+myTerm.curTotal+'</b>; al completarlas pasas al siguiente cuatrimestre.' : ''))+'</p></div>'+
+    (myTerm.programComplete ? '<div class="alert-warn"><b>Ya terminaste tu grupo de '+esc(myTerm.program)+'.</b> Cursaste todas las materias de tu etapa, hasta el '+esc(termLabel(myTerm.programMax))+'. Habla con administración: puedes <b>graduarte</b> o <b>continuar</b> con el siguiente grupo (el cambio lo autoriza el super administrador).</div>' : "")+
     myAttHtml+
     salasBannerHtml()+
     (n.pendientes.length||n.rechazadas.length ? '<div class="card" style="border-color:var(--gold)"><b>Tienes '+n.pendientes.length+' tarea(s) pendiente(s)'+(n.rechazadas.length ? " y "+n.rechazadas.length+" rechazada(s) por corregir":"")+'.</b><div class="actions"><button class="btn gold small" data-goto="avisos">Ver avisos</button></div></div>' : "")+
@@ -1679,15 +1684,13 @@ function subjectUnitBlockHtml(un){
 function adminMaterias(){
   var editing = ui.editType==="subject" ? subjectById(ui.editId) : null;
   var cats = ["Biblia","Teología","Historia","Ministerio","Lenguas bíblicas","General"];
-  var progSel = editing ? (editing.program || programForTerm(subjectTermNum(editing))) : "Licenciatura";
-  var progOpts = ["Propedéutico"].concat(PROGRAM_LIST).map(function(p){return '<option value="'+p+'"'+(progSel===p?" selected":"")+">"+p+"</option>";}).join("");
-  var yearOpts = yearOptionsForProgram(progSel, editing ? editing.year : "");
+  var yearOpts = yearOptionsAll(editing ? editing.year : "");
   var catOpts = cats.map(function(ct){return '<option value="'+ct+'"'+(editing&&editing.category===ct?" selected":"")+">"+ct+"</option>";}).join("");
   var list = db.subjects.map(function(s){
     var clases = db.classes.filter(function(c){return c.subjectId===s.id;}).slice().sort(function(a,b){ return String(b.startDate||"").localeCompare(String(a.startDate||"")); });
     var n = clases.length;
     var open = !!ui.expanded["sub_"+s.id];
-    var html = '<div class="list-row"><div class="grow"><b>'+esc(s.name)+'</b> <span class="badge gray">'+esc(s.code)+'</span> <span class="badge info">'+esc(yearDisplay(s.year))+'</span> <span class="badge goldb">'+esc(s.category||"General")+'</span> <span class="badge info">'+esc(s.program || programForTerm(subjectTermNum(s)))+'</span><div class="muted">'+n+' clase(s) · '+((s.units||[]).length)+' unidad(es) guardadas en la materia</div></div>'+
+    var html = '<div class="list-row"><div class="grow"><b>'+esc(s.name)+'</b> <span class="badge gray">'+esc(s.code)+'</span> <span class="badge info">'+esc(yearDisplay(s.year))+'</span> <span class="badge goldb">'+esc(s.category||"General")+'</span><div class="muted">'+n+' clase(s) · '+((s.units||[]).length)+' unidad(es) guardadas en la materia</div></div>'+
       '<button class="btn small ghost" data-expand-subject="'+s.id+'" aria-expanded="'+(open?"true":"false")+'">'+(open?"Ocultar historial":"Ver historial")+'</button>'+
       '<button class="btn small ghost" data-edit-subject="'+s.id+'">Editar</button><button class="btn small danger" data-del-subject="'+s.id+'">Borrar</button></div>';
     if(open){
@@ -1704,9 +1707,8 @@ function adminMaterias(){
   var unitBlocks = (editing && Array.isArray(editing.units) ? editing.units : []).map(function(un){ return subjectUnitBlockHtml(un); }).join("");
   var subFormFields = '<div class="row2"><div class="field"><label>Nombre de la materia</label><input id="subName" value="'+esc(editing?editing.name:"")+'" placeholder="Ej. Teología Pastoral" /></div>'+
     '<div class="field"><label>Clave</label><input id="subCode" value="'+esc(editing?editing.code:"")+'" placeholder="Ej. TEO-401" /></div></div>'+
-    '<div class="row2"><div class="field"><label>Grupo</label><select id="subProgram">'+progOpts+'</select><p class="hint" style="margin:.15rem 0 0">El grupo define hasta qué cuatrimestre llega la materia: Diplomado Cristiano hasta el 4º, Bachillerato en Teología hasta el 7º y Licenciatura hasta el 9º. El Curso Propedéutico va antes de todo, sin cuatrimestre.</p></div>'+
-    '<div class="field"><label>Cuatrimestre</label><select id="subYear">'+yearOpts+'</select></div></div>'+
-    '<div class="row2"><div class="field"><label>Categoría</label><select id="subCategory">'+catOpts+'</select></div><div class="field"><label>&nbsp;</label><p class="hint" style="margin:0">Al cambiar el grupo, el cuatrimestre se ajusta solo a los que le corresponden.</p></div></div>'+
+    '<div class="row2"><div class="field"><label>Cuatrimestre</label><select id="subYear">'+yearOpts+'</select><p class="hint" style="margin:.15rem 0 0">La materia solo lleva su cuatrimestre, <b>sin grupo</b>: el grupo (Diplomado Cristiano, Bachillerato en Teología o Licenciatura) se define en el alumno al darlo de alta. El Curso Propedéutico va antes de todo, sin cuatrimestre.</p></div>'+
+    '<div class="field"><label>Categoría</label><select id="subCategory">'+catOpts+'</select></div></div>'+
     '<div class="field"><label>Unidades de la materia (con sus subpuntos)</label>'+
     '<div id="subUnitsWrap">'+unitBlocks+'</div>'+
     '<button type="button" class="btn small ghost" id="subAddUnit">+ Agregar unidad</button>'+
@@ -1730,8 +1732,8 @@ function adminPeople(role){
     var detail = "Usuario: <b>"+esc(p.username)+"</b> · Contraseña: <b>"+(p.password ? esc(p.password) : "sin asignar")+"</b> · "+n;
     if(role==="alumno"){
       var ti = studentTermInfo(p.id);
-      detail += "<br>"+studentStatusBadge(p.status||"Activo")+" · Iglesia: "+esc(p.church||"—")+" · Ingreso: "+fmtDate(p.entryDate)+"<br>Cuatrimestre: <b>"+esc(ti.label)+"</b> · Programa: <b>"+esc(ti.program)+"</b>";
-      if(ti.programComplete) detail += '<br><b style="color:var(--ok,#1a7f37)">✔ Ya terminó su programa de '+esc(ti.program)+': puede graduarse o continuar con el siguiente programa.</b>';
+      detail += "<br>"+studentStatusBadge(p.status||"Activo")+" · Iglesia: "+esc(p.church||"—")+" · Ingreso: "+fmtDate(p.entryDate)+"<br>Cuatrimestre: <b>"+esc(ti.label)+"</b> · Grupo: <b>"+esc(ti.program)+"</b> (hasta el "+esc(termLabel(ti.programMax))+")";
+      if(ti.programComplete) detail += '<br><b style="color:var(--ok,#1a7f37)">✔ Ya terminó su grupo de '+esc(ti.program)+': puede graduarse o continuar con el siguiente grupo.</b>';
     } else {
       if(p.email) detail += '<br>Correo: '+esc(p.email);
       var tels = [p.phone1,p.phone2].filter(Boolean).join(" · ");
@@ -1774,7 +1776,7 @@ function adminPeople(role){
       '<div class="row2"><div class="field"><label>Fecha de ingreso</label><input type="date" id="pEntry" value="'+esc(editing?editing.entryDate||todayISO():todayISO())+'" /></div>'+
       '<div class="field"><label>Cuatrimestre actual</label><select id="pTermFixed">'+tfOpts+'</select><p class="hint" style="margin:.15rem 0 0">'+(editing ? "Este alumno está en <b>"+esc(studentTermInfo(editing.id).label)+"</b>. " : "Todo alumno nuevo empieza en el <b>1er Cuatrimestre</b>. ")+'En automático, la app lo calcula según las materias del plan que el alumno ya cursó en clases finalizadas. Si lo fijas a mano, ese queda como su cuatrimestre actual y el avance automático aplica de ahí en adelante.</p></div></div>'+
       '<div class="row2"><div class="field"><label>Estatus</label><select id="pStatus">'+sts.map(function(s){return '<option value="'+s+'"'+(editing&&editing.status===s?" selected":"")+">"+s+"</option>";}).join("")+"</select></div>"+
-      '<div class="field"><label>Programa</label><select id="pProgram">'+PROGRAM_LIST.map(function(pr){return '<option value="'+pr+'"'+((editing?editing.program||"Licenciatura":"Licenciatura")===pr?" selected":"")+">"+pr+"</option>";}).join("")+'</select><p class="hint" style="margin:.15rem 0 0">Diplomado Cristiano llega hasta el 4º cuatrimestre, Bachillerato en Teología hasta el 7º y Licenciatura hasta el 9º. Al completar las materias de su programa, la app avisa que el alumno <b>ya terminó su etapa</b>: puede graduarse o continuar.</p></div></div>'+
+      '<div class="field"><label>Grupo (programa)</label><select id="pProgram">'+PROGRAM_LIST.map(function(pr){return '<option value="'+pr+'"'+((editing?editing.program||"Licenciatura":"Licenciatura")===pr?" selected":"")+">"+pr+"</option>";}).join("")+'</select><p class="hint" style="margin:.15rem 0 0">El grupo se define aquí, en el alumno (la materia solo lleva su cuatrimestre). Diplomado Cristiano llega hasta el 4º cuatrimestre, Bachillerato en Teología hasta el 7º y Licenciatura hasta el 9º. Si se le asigna una materia fuera del límite de su grupo, la app pide <b>autorización al super administrador</b> y el alumno <b>no queda inscrito</b> hasta que se autorice. Al completar las materias de su grupo, la app avisa que el alumno <b>ya terminó su etapa</b>: puede graduarse o continuar.'+(function(){ var pp = editing ? (db.alerts||[]).find(function(a){ return a.type==="programa" && a.studentId===editing.id && a.status==="pendiente"; }) : null; return pp ? '<br><b>Hay un cambio de grupo pendiente de autorización:</b> de '+esc(pp.fromProgram||"")+' a '+esc(pp.toProgram||"")+'. El alumno sigue en su grupo actual hasta que el super administrador lo autorice.' : ""; })()+'</p></div></div>'+
       '<div class="field"><label>&nbsp;</label><p class="hint" style="margin:0">Al crear la clase de una materia aparecen primero los alumnos activos de su cuatrimestre; los demás se pueden seleccionar, pero necesitan autorización del super administrador.</p></div>';
   } else {
     extra += '<div class="field"><label>&nbsp;</label><p class="hint" style="margin:0">El usuario y la contraseña se escriben libremente, tal como los escribas.</p></div></div>';
@@ -1822,8 +1824,8 @@ function adminEstatus(){
     html += '<div class="card"><button class="back-btn" data-student-detail="">← Volver a la lista por estatus</button>'+
       '<h3 style="margin-top:.4rem">'+esc(sel.name)+'</h3>'+
       '<p class="muted" style="margin-top:-.3rem">Usuario: <b>'+esc(sel.username)+'</b> · Contraseña: <b>'+(sel.password ? esc(sel.password) : "sin asignar")+'</b> · '+studentStatusBadge(sel.status||"Activo")+'</p>'+
-      '<p class="muted">Correo: '+esc(sel.email||"—")+' · Tel: '+esc([sel.phone1,sel.phone2].filter(Boolean).join(" · ")||"—")+'<br>Iglesia: '+esc(sel.church||"—")+' · Fecha de ingreso: '+fmtDate(sel.entryDate)+'<br>Cuatrimestre: <b style="color:var(--ink)">'+esc(studentTermInfo(sel.id).label)+'</b>'+(studentTermInfo(sel.id).fixed ? ' (fijado a mano en '+esc(termLabel(studentTermInfo(sel.id).fixed))+'; el automático aplica de ahí en adelante)' : ' (automático)')+' · Programa: <b style="color:var(--ink)">'+esc(studentTermInfo(sel.id).program)+'</b> · Materias de su programa cursadas: '+studentTermInfo(sel.id).doneTotal+' de '+studentTermInfo(sel.id).totalPlan+'</p>'+
-      (studentTermInfo(sel.id).programComplete ? '<div class="alert-warn" style="margin-bottom:.8rem"><b>Ya terminó su programa de '+esc(studentTermInfo(sel.id).program)+'.</b> Puede graduarse o continuar con el siguiente programa.</div>' : "")+
+      '<p class="muted">Correo: '+esc(sel.email||"—")+' · Tel: '+esc([sel.phone1,sel.phone2].filter(Boolean).join(" · ")||"—")+'<br>Iglesia: '+esc(sel.church||"—")+' · Fecha de ingreso: '+fmtDate(sel.entryDate)+'<br>Cuatrimestre: <b style="color:var(--ink)">'+esc(studentTermInfo(sel.id).label)+'</b>'+(studentTermInfo(sel.id).fixed ? ' (fijado a mano en '+esc(termLabel(studentTermInfo(sel.id).fixed))+'; el automático aplica de ahí en adelante)' : ' (automático)')+' · Grupo: <b style="color:var(--ink)">'+esc(studentTermInfo(sel.id).program)+'</b> · Materias de su grupo cursadas: '+studentTermInfo(sel.id).doneTotal+' de '+studentTermInfo(sel.id).totalPlan+'</p>'+
+      (studentTermInfo(sel.id).programComplete ? '<div class="alert-warn" style="margin-bottom:.8rem"><b>Ya terminó su grupo de '+esc(studentTermInfo(sel.id).program)+'.</b> Puede graduarse o continuar con el siguiente grupo; el cambio de grupo lo autoriza el super administrador.</div>' : "")+
       '<div class="table-scroll"><table><thead><tr><th>Materia</th><th>Maestro</th><th class="num">Calificación</th></tr></thead><tbody>'+
       (rows || '<tr><td colspan="3" class="muted">El alumno no tiene materias asignadas.</td></tr>')+"</tbody></table></div>"+
       '<div class="actions" style="margin-top:.8rem"><button class="btn gold" data-carnet-open="'+sel.id+'">Crear carnet</button>'+
@@ -1851,10 +1853,12 @@ function classStudentListHTML(subjectId, keepIds){
     var info = studentTermInfo(st.id);
     var enrolled = keepIds.indexOf(st.id)>=0;
     var authorized = isAuthorizedForSubject(st.id, subjectId);
-    var mismatch = sNum>0 && info.num!==sNum && !authorized;
+    var overProgram = sNum>0 && sNum>info.programMax;
+    var mismatch = sNum>0 && (info.num!==sNum || overProgram) && !authorized;
     var chk = enrolled ? " checked" : "";
-    var tags = ' <span class="badge '+(mismatch ? "warn" : "info")+'">'+esc(info.label)+'</span>';
-    if(authorized && sNum>0 && info.num!==sNum) tags += ' <span class="badge ok">Autorizado por el super administrador</span>';
+    var tags = ' <span class="badge '+(mismatch ? "warn" : "info")+'">'+esc(info.label)+'</span> <span class="badge gray">Grupo: '+esc(info.program)+'</span>';
+    if(overProgram && !authorized) tags += ' <span class="badge warn">Fuera de su grupo: llega hasta el '+esc(termLabel(info.programMax))+'</span>';
+    if(authorized && sNum>0 && (info.num!==sNum || overProgram)) tags += ' <span class="badge ok">Autorizado por el super administrador</span>';
     if(enrolled && mismatch && !authorized) tags += ' <span class="badge gray">Ya inscrito en esta clase</span>';
     if((st.status||"Activo")!=="Activo") tags += ' <span class="badge gray">'+esc(st.status||"Activo")+'</span>';
     return { html:'<label style="display:flex;gap:.55rem;align-items:center;padding:.5rem .25rem;min-height:2.5rem"><input type="checkbox" class="clsStudent" value="'+st.id+'"'+chk+' data-mismatch="'+((mismatch && !enrolled) ? "1" : "0")+'" style="width:1.15rem;height:1.15rem" /> <span>'+esc(st.name)+tags+"</span></label>", mismatch:(mismatch && !enrolled), enrolled:enrolled };
@@ -1868,12 +1872,12 @@ function classStudentListHTML(subjectId, keepIds){
   });
   var html = "";
   if(matchRows.length) html += (sNum===0
-    ? '<p class="hint" style="margin:.35rem .25rem .2rem"><b>El Curso Propedéutico va antes de todo</b>: no pertenece a ningún cuatrimestre y lo puede llevar cualquier alumno, sea del programa que sea:</p>'
+    ? '<p class="hint" style="margin:.35rem .25rem .2rem"><b>El Curso Propedéutico va antes de todo</b>: no pertenece a ningún cuatrimestre y lo puede llevar cualquier alumno, sea del grupo que sea:</p>'
     : '<p class="hint" style="margin:.35rem .25rem .2rem"><b>Les corresponde esta materia</b> (su cuatrimestre automático es el '+esc(term||"de la materia")+'):</p>') + matchRows.join("");
   else html += '<p class="muted" style="padding:.4rem .25rem">Ningún alumno activo está en el cuatrimestre de esta materia.</p>';
   if(otherRows.length){
-    html += '<details class="fold" style="margin:.5rem 0 .25rem"><summary>Otros alumnos activos (no les corresponde este cuatrimestre)<span class="chev">▾</span></summary><div class="fold-body">' +
-      '<p class="hint" style="margin:.2rem 0 .35rem">Si seleccionas a un alumno de otro cuatrimestre, al guardar la clase <b>no quedará inscrito todavía</b>: se enviará una <b>alerta de autorización al super administrador</b> y, cuando él la autorice, el alumno quedará inscrito en esta clase automáticamente.</p>' +
+    html += '<details class="fold" style="margin:.5rem 0 .25rem"><summary>Otros alumnos activos (no les corresponde esta materia)<span class="chev">▾</span></summary><div class="fold-body">' +
+      '<p class="hint" style="margin:.2rem 0 .35rem">Si seleccionas a un alumno de otro cuatrimestre, o de un grupo al que esta materia ya no le corresponde porque pasa el límite de su grupo (Diplomado Cristiano hasta el 4º, Bachillerato en Teología hasta el 7º), al guardar la clase <b>no quedará inscrito todavía</b>: se enviará una <b>alerta de autorización al super administrador</b> y, cuando él la autorice, el alumno quedará inscrito en esta clase automáticamente.</p>' +
       otherRows.join("") + "</div></details>";
   }
   html += '<p class="hint" style="margin:.35rem .25rem .3rem">El cuatrimestre de cada alumno se calcula <b>en automático</b> con las materias del plan que ya cursó en clases finalizadas.</p>';
@@ -1886,7 +1890,13 @@ function bindStudentChecks(){
         var st = userById(cb.value);
         var sel = document.getElementById("clsSubject");
         var subj = sel ? subjectById(sel.value) : null;
-        toast("⚠ A "+(st?st.name:"este alumno")+" no le corresponde llevar "+(subj?subj.name:"esta materia")+" (está en "+studentTermInfo(cb.value).label+"). Al guardar, se enviará la solicitud de autorización al super administrador.");
+        var info = studentTermInfo(cb.value);
+        var sN = subj ? subjectTermNum(subj) : 0;
+        if(subj && sN>0 && sN>info.programMax){
+          toast("⚠ A "+(st?st.name:"este alumno")+" no le corresponde llevar "+subj.name+": la materia es del "+(subj.year||"")+" y su grupo ("+info.program+") solo llega hasta el "+termLabel(info.programMax)+". No quedará inscrito: al guardar, se enviará la solicitud de autorización al super administrador.");
+        } else {
+          toast("⚠ A "+(st?st.name:"este alumno")+" no le corresponde llevar "+(subj?subj.name:"esta materia")+" (está en "+info.label+"). Al guardar, se enviará la solicitud de autorización al super administrador.");
+        }
       }
     });
   });
@@ -1927,7 +1937,6 @@ function bindAdministrar(){
   if(subSave) subSave.addEventListener("click", function(){
     var name=document.getElementById("subName").value.trim(), code=document.getElementById("subCode").value.trim();
     var year=document.getElementById("subYear").value, category=document.getElementById("subCategory").value;
-    var program=document.getElementById("subProgram").value;
     if(!name||!code){ toast("Escribe el nombre y la clave de la materia."); return; }
     var units = Array.prototype.map.call(document.querySelectorAll("#subUnitsWrap .sub-unit"), function(b){
       var t = b.querySelector(".sub-unit-title").value.trim();
@@ -1935,14 +1944,9 @@ function bindAdministrar(){
       var subs = b.querySelector(".sub-unit-subs").value.split("\n").map(function(x){return x.trim();}).filter(Boolean);
       return { title:t, subpoints:subs };
     }).filter(Boolean);
-    if(ui.editType==="subject"){ var s=subjectById(ui.editId); s.name=name; s.code=code; s.year=year; s.category=category; s.program=program; s.units=units; toast("Materia actualizada."); }
-    else { db.subjects.push({id:uid("s"),name:name,code:code,year:year,category:category,program:program,units:units}); toast("Materia agregada."); }
+    if(ui.editType==="subject"){ var s=subjectById(ui.editId); s.name=name; s.code=code; s.year=year; s.category=category; delete s.program; s.units=units; toast("Materia actualizada."); }
+    else { db.subjects.push({id:uid("s"),name:name,code:code,year:year,category:category,units:units}); toast("Materia agregada."); }
     ui.editType=null; ui.materiaFormOpen=false; saveDB(); render();
-  });
-  var subProgram=document.getElementById("subProgram");
-  if(subProgram) subProgram.addEventListener("change", function(){
-    var y=document.getElementById("subYear"); if(!y) return;
-    y.innerHTML = yearOptionsForProgram(subProgram.value, y.value);
   });
   var subAddUnit=document.getElementById("subAddUnit");
   if(subAddUnit) subAddUnit.addEventListener("click", function(){
@@ -1980,16 +1984,40 @@ function bindAdministrar(){
     if(!name||!usr){ toast("Completa el nombre y el usuario. Si la contraseña queda vacía, el usuario no podrá entrar hasta que un administrador le asigne una desde el registro."); return; }
     if(db.users.some(function(u){return u.username.toLowerCase()===usr.toLowerCase() && u.id!==ui.editId;})){ toast("Ese usuario ya existe."); return; }
     var extra = { email:document.getElementById("pEmail").value.trim(), phone1:document.getElementById("pPhone1").value.trim(), phone2:document.getElementById("pPhone2").value.trim() };
+    var progReq = null, progPending = false;
     if(role==="alumno"){
       extra.church = document.getElementById("pChurch").value.trim();
       extra.entryDate = document.getElementById("pEntry").value;
       extra.status = document.getElementById("pStatus").value;
-      extra.program = (document.getElementById("pProgram")||{value:"Licenciatura"}).value;
+      var newProgram = (document.getElementById("pProgram")||{value:"Licenciatura"}).value;
+      extra.program = newProgram;
       extra.termFixed = parseInt((document.getElementById("pTermFixed")||{value:"0"}).value,10)||0;
+      /* Cambio de grupo de un alumno YA registrado (p. ej. terminó su etapa
+         y decide continuar con el siguiente grupo): NO se aplica directo.
+         Se notifica al super administrador y el cambio solo vale cuando él
+         lo autoriza en Autorizaciones. El alta nueva sí lleva su grupo
+         desde el principio, sin autorización. */
+      if(ui.editType==="user"){
+        var curP = userById(ui.editId);
+        var curProgram = curP ? (curP.program || "Licenciatura") : "Licenciatura";
+        if(curP && curProgram!==newProgram){
+          extra.program = curProgram;
+          var yaPend = (db.alerts||[]).some(function(a){ return a.type==="programa" && a.studentId===curP.id && a.status==="pendiente"; });
+          if(yaPend) progPending = true;
+          else progReq = { studentId:curP.id, fromProgram:curProgram, toProgram:newProgram };
+        }
+      }
     }
     if(ui.editType==="user"){ var p=userById(ui.editId); p.name=name; p.username=usr; p.password=pw; Object.assign(p, extra); toast("Datos actualizados."); }
     else { var nu = {id:uid("u"),username:usr,password:pw,name:name,role:role}; Object.assign(nu, extra); db.users.push(nu); toast("Alta registrada."); }
+    if(progReq){
+      if(!Array.isArray(db.alerts)) db.alerts = [];
+      db.alerts.push({ id:uid("al"), type:"programa", studentId:progReq.studentId, fromProgram:progReq.fromProgram, toProgram:progReq.toProgram,
+        requestedBy: me() ? me().id : "", requestedByName: me() ? me().name : "", createdAt: todayISO(), status:"pendiente", decidedBy:"", decidedAt:"" });
+    }
     ui.editType=null; if(role==="alumno") ui.alumnoFormOpen=false; if(role==="maestro") ui.maestroFormOpen=false; if(role==="admin") ui.adminFormOpen=false; if(role==="super") ui.superFormOpen=false; saveDB(); render();
+    if(progReq) toast("Datos guardados. El cambio de grupo de "+progReq.fromProgram+" a "+progReq.toProgram+" se notificó al super administrador: aplica solo cuando él lo autorice en Autorizaciones.");
+    else if(progPending) toast("Datos guardados. Ya hay un cambio de grupo pendiente de autorización del super administrador para este alumno.");
   });
   var pCancel=document.getElementById("pCancel"); if(pCancel) pCancel.addEventListener("click", function(){ ui.editType=null; ui.alumnoFormOpen=false; ui.maestroFormOpen=false; ui.adminFormOpen=false; ui.superFormOpen=false; render(); });
   document.querySelectorAll("[data-edit-user]").forEach(function(b){ b.addEventListener("click", function(){ ui.editType="user"; ui.editId=b.getAttribute("data-edit-user"); var tgt=userById(ui.editId); if(tgt && tgt.role==="alumno") ui.alumnoFormOpen=true; if(tgt && tgt.role==="maestro") ui.maestroFormOpen=true; if(tgt && tgt.role==="admin") ui.adminFormOpen=true; if(tgt && tgt.role==="super") ui.superFormOpen=true; render(); window.scrollTo(0,0); }); });
@@ -2014,7 +2042,12 @@ function bindAdministrar(){
     var allowed = [], blocked = [];
     students.forEach(function(sid){
       if(editingClass && editingClass.studentIds.indexOf(sid)>=0){ allowed.push(sid); return; }
-      if(!sNum || studentTermInfo(sid).num===sNum || isAuthorizedForSubject(sid, data.subjectId)){ allowed.push(sid); return; }
+      var inf = studentTermInfo(sid);
+      /* No se inscribe si la materia no es de su cuatrimestre automático NI
+         si el cuatrimestre de la materia pasa el límite del grupo del alumno
+         (p. ej. materia de 5º para un alumno de Diplomado Cristiano):
+         en ambos casos se pide autorización al super administrador. */
+      if(!sNum || (inf.num===sNum && sNum<=inf.programMax) || isAuthorizedForSubject(sid, data.subjectId)){ allowed.push(sid); return; }
       blocked.push(sid);
     });
     data.studentIds = allowed;
@@ -2033,7 +2066,7 @@ function bindAdministrar(){
     blocked.forEach(function(sid){
       if(!pendingAlertFor(sid, data.subjectId)){
         db.alerts.push({ id:uid("al"), type:"cuatrimestre", studentId:sid, subjectId:data.subjectId, classId:classId,
-          subjectTerm: subj ? (subj.year||"") : "", studentTerm: studentTermInfo(sid).label,
+          subjectTerm: subj ? (subj.year||"") : "", studentTerm: studentTermInfo(sid).label, studentProgram: studentTermInfo(sid).program,
           requestedBy: me() ? me().id : "", requestedByName: myName, createdAt: todayISO(), status:"pendiente", decidedBy:"", decidedAt:"" });
       }
     });
@@ -2041,9 +2074,9 @@ function bindAdministrar(){
     ui.claseFormOpen = false;
     saveDB(); render();
     if(blocked.length){
-      var names = blocked.map(function(sid){ var st = userById(sid); return "<b>"+esc(st?st.name:"Alumno")+"</b> (está en "+esc(studentTermInfo(sid).label)+")"; }).join("<br>");
+      var names = blocked.map(function(sid){ var st = userById(sid); var inf2 = studentTermInfo(sid); var why = (sNum>0 && sNum>inf2.programMax) ? "su grupo es "+inf2.program+" y solo llega hasta el "+termLabel(inf2.programMax) : "está en "+inf2.label; return "<b>"+esc(st?st.name:"Alumno")+"</b> ("+esc(why)+")"; }).join("<br>");
       openModal('<h2>⚠ Materia que no corresponde</h2>'+
-        '<div class="alert-warn">A este(os) alumno(s) <b>no le(s) corresponde</b> llevar <b>'+esc(subj?subj.name:"esta materia")+'</b>, porque la materia es del '+esc(subj?subj.year:"")+' y su cuatrimestre automático es otro:</div>'+
+        '<div class="alert-warn">A este(os) alumno(s) <b>no le(s) corresponde</b> llevar <b>'+esc(subj?subj.name:"esta materia")+'</b>, porque la materia es del '+esc(subj?subj.year:"")+' y no corresponde a su cuatrimestre automático o queda fuera del límite de su grupo:</div>'+
         '<p style="margin:.4rem 0 .8rem">'+names+'</p>'+
         '<p>La clase <b>sí se guardó</b> con los demás alumnos, pero ellos <b>no quedaron inscritos todavía</b>. Se envió la <b>alerta de autorización al super administrador</b>: cuando él la autorice desde su sección <b>Autorizaciones</b>, quedarán inscritos en esta clase automáticamente.</p>'+
         '<div class="modal-actions"><button class="btn gold block" id="authAlertClose">Entendido</button></div>');
@@ -2094,13 +2127,22 @@ function viewAutorizaciones(){
     var decider = a.decidedBy ? userById(a.decidedBy) : null;
     var badge = a.status==="pendiente" ? '<span class="badge warn">Pendiente</span>'
       : a.status==="autorizada" ? '<span class="badge ok">Autorizada</span>' : '<span class="badge bad">Rechazada</span>';
-    var html = '<div class="list-row"><div class="grow"><b>'+esc(st?st.name:"Alumno")+'</b> '+badge+
-      '<div class="muted">Materia: <b style="color:var(--ink)">'+esc(s?s.name:"—")+'</b> · '+esc(a.subjectTerm||(s?s.year:"")||"")+
-      '<br>Cuatrimestre automático del alumno: <b style="color:var(--ink)">'+esc(a.studentTerm||"")+'</b>'+
-      (c ? '<br>Clase: '+esc(classLabel(c)) : "")+
-      '<br>Solicitado por: '+esc(a.requestedByName||"Administración")+' · '+fmtDate(a.createdAt)+
-      (a.status!=="pendiente" ? '<br>'+(a.status==="autorizada"?"Autorizada":"Rechazada")+' por '+(decider?esc(decider.name):"el super administrador")+' · '+fmtDate(a.decidedAt) : "")+
-      '</div></div>';
+    var detail;
+    if(a.type==="programa"){
+      detail = '<div class="muted"><b style="color:var(--ink)">Cambio de grupo</b> (el alumno terminó su etapa o se le reasigna de grupo): de <b style="color:var(--ink)">'+esc(a.fromProgram||"")+'</b> a <b style="color:var(--ink)">'+esc(a.toProgram||"")+'</b>'+
+        '<br>Solicitado por: '+esc(a.requestedByName||"Administración")+' · '+fmtDate(a.createdAt)+
+        (a.status!=="pendiente" ? '<br>'+(a.status==="autorizada"?"Autorizada":"Rechazada")+' por '+(decider?esc(decider.name):"el super administrador")+' · '+fmtDate(a.decidedAt) : "")+
+        '</div>';
+    } else {
+      detail = '<div class="muted">Materia: <b style="color:var(--ink)">'+esc(s?s.name:"—")+'</b> · '+esc(a.subjectTerm||(s?s.year:"")||"")+
+        '<br>Cuatrimestre automático del alumno: <b style="color:var(--ink)">'+esc(a.studentTerm||"")+'</b>'+
+        (a.studentProgram ? '<br>Grupo del alumno: <b style="color:var(--ink)">'+esc(a.studentProgram)+'</b> (llega hasta el '+esc(termLabel(PROGRAM_MAX[a.studentProgram]||9))+')' : "")+
+        (c ? '<br>Clase: '+esc(classLabel(c)) : "")+
+        '<br>Solicitado por: '+esc(a.requestedByName||"Administración")+' · '+fmtDate(a.createdAt)+
+        (a.status!=="pendiente" ? '<br>'+(a.status==="autorizada"?"Autorizada":"Rechazada")+' por '+(decider?esc(decider.name):"el super administrador")+' · '+fmtDate(a.decidedAt) : "")+
+        '</div>';
+    }
+    var html = '<div class="list-row"><div class="grow"><b>'+esc(st?st.name:"Alumno")+'</b> '+badge+detail+'</div>';
     if(withButtons){
       if(u.role==="super") html += '<div class="actions" style="margin-top:0"><button class="btn small gold" data-auth-ok="'+a.id+'">Autorizar</button><button class="btn small danger" data-auth-no="'+a.id+'">Rechazar</button></div>';
       else html += '<span class="muted small">Solo el super administrador puede autorizar.</span>';
@@ -2136,22 +2178,30 @@ function viewAutorizaciones(){
     return html + "</div>";
   }
   return '<h1 class="page-title">Autorizaciones</h1>'+
-    '<p class="page-sub">Aquí llegan las solicitudes que <b>solo el super administrador</b> puede autorizar o rechazar: las <b>calificaciones manuales</b> que piden los maestros (al autorizar una, esa calificación sustituye la suma de tareas, foros y asistencia del alumno en esa clase) y las de <b>cuatrimestre</b>, de alumnos a los que se les quiso asignar una materia que no corresponde a su cuatrimestre automático (al autorizarlas, el alumno queda inscrito en esa clase de inmediato).</p>'+
+    '<p class="page-sub">Aquí llegan las solicitudes que <b>solo el super administrador</b> puede autorizar o rechazar: las <b>calificaciones manuales</b> que piden los maestros (al autorizar una, esa calificación sustituye la suma de tareas, foros y asistencia del alumno en esa clase), las de <b>cuatrimestre</b>, de alumnos a los que se les quiso asignar una materia que no corresponde a su cuatrimestre automático o que queda fuera del límite de su grupo (al autorizarlas, el alumno queda inscrito en esa clase de inmediato), y los <b>cambios de grupo</b> de un alumno ya registrado, por ejemplo cuando terminó su etapa y decide continuar con el siguiente grupo (al autorizarlos, el alumno pasa al nuevo grupo).</p>'+
     '<div class="card"><h3>Calificaciones manuales pendientes ('+gpend.length+')</h3>'+(gpend.length ? gpend.map(function(r){ return growHtml(r,true); }).join("") : '<p class="muted">No hay solicitudes de calificación manual pendientes. Cuando un maestro pida poner una calificación sin tomar en cuenta la suma de tareas, la solicitud aparecerá aquí.</p>')+"</div>"+
-    '<div class="card"><h3>Cuatrimestres pendientes ('+pend.length+')</h3>'+(pend.length ? pend.map(function(a){ return rowHtml(a,true); }).join("") : '<p class="muted">No hay solicitudes pendientes. Cuando un alumno sea seleccionado para una materia de otro cuatrimestre, la alerta aparecerá aquí.</p>')+"</div>"+
+    '<div class="card"><h3>Cuatrimestres y cambios de grupo pendientes ('+pend.length+')</h3>'+(pend.length ? pend.map(function(a){ return rowHtml(a,true); }).join("") : '<p class="muted">No hay solicitudes pendientes. Cuando un alumno sea seleccionado para una materia de otro cuatrimestre o fuera del límite de su grupo, o se pida un cambio de grupo, la alerta aparecerá aquí.</p>')+"</div>"+
     '<div class="card"><h3>Historial de calificaciones manuales</h3>'+(gdone.length ? gdone.map(function(r){ return growHtml(r,false); }).join("") : '<p class="muted">Todavía no se autoriza ni se rechaza ninguna calificación manual.</p>')+"</div>"+
-    '<div class="card"><h3>Historial de cuatrimestres</h3>'+(done.length ? done.map(function(a){ return rowHtml(a,false); }).join("") : '<p class="muted">Todavía no se autoriza ni se rechaza ninguna solicitud.</p>')+"</div>";
+    '<div class="card"><h3>Historial de cuatrimestres y grupos</h3>'+(done.length ? done.map(function(a){ return rowHtml(a,false); }).join("") : '<p class="muted">Todavía no se autoriza ni se rechaza ninguna solicitud.</p>')+"</div>";
 }
 function bindAutorizaciones(){
   document.querySelectorAll("[data-auth-ok]").forEach(function(b){ b.addEventListener("click", function(){
     var a = (db.alerts||[]).find(function(x){ return x.id===b.getAttribute("data-auth-ok"); });
     if(!a || me().role!=="super") return;
     a.status = "autorizada"; a.decidedBy = me().id; a.decidedAt = todayISO();
+    var st = userById(a.studentId);
+    if(a.type==="programa"){
+      if(st && a.toProgram) st.program = a.toProgram;
+      refreshStudentTerms();
+      saveDB(); render();
+      toast("Autorizado: "+(st?st.name:"el alumno")+" ahora está en el grupo "+(a.toProgram||"")+".");
+      return;
+    }
     var c = a.classId ? classById(a.classId) : null;
     var enrolled = false;
     if(c && c.studentIds.indexOf(a.studentId)<0){ c.studentIds.push(a.studentId); enrolled = true; }
     saveDB(); render();
-    var st = userById(a.studentId), s = subjectById(a.subjectId);
+    var s = subjectById(a.subjectId);
     toast("Autorizado: "+(st?st.name:"el alumno")+" ya puede llevar "+(s?s.name:"la materia")+(enrolled ? " y quedó inscrito en la clase." : "."));
   }); });
   document.querySelectorAll("[data-auth-no]").forEach(function(b){ b.addEventListener("click", function(){
