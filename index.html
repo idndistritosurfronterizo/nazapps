@@ -635,7 +635,7 @@ function migrateGrupo1(){
     var cid = "c_g1_"+cd.s;
     var cls = db.classes.find(function(c){ return c.id===cid; });
     if(!cls){
-      cls = {id:cid, subjectId:cd.s, teacherId:"", name:"Licenciatura \u00b7 Grupo 1", startDate:"", endDate:"", status:"finalizada", studentIds:[]};
+      cls = {id:cid, subjectId:cd.s, teacherId:"", name:"Licenciatura", startDate:"", endDate:"", status:"finalizada", studentIds:[]};
       db.classes.push(cls);
     }
     cd.e.forEach(function(u){ var sid = idByUser[u]; if(sid && cls.studentIds.indexOf(sid)<0) cls.studentIds.push(sid); });
@@ -656,6 +656,16 @@ var LOGO_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/4gHYSUNDX1BST
 
 function uid(p){ return (p||"id") + "_" + Math.random().toString(36).slice(2,9) + Date.now().toString(36).slice(-4); }
 function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
+/* Nombre de clase SIN el grupo: los nombres guardados traen cosas como
+   "Licenciatura · Grupo 1" o "Grupo único"; al mostrarlos se quita la
+   parte del grupo, como pidió Marco (el grupo ya no se muestra en
+   ninguna vista: ni en historiales, ni en tarjetas, ni en el carnet). */
+function classNameClean(c){
+  var n = String((c && c.name) || "");
+  n = n.replace(/\s*·\s*Grupo\s+[^·]*/gi, "");
+  n = n.replace(/^\s*Grupo\s+.*$/i, "");
+  return n.trim();
+}
 function todayISO(){ var d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
 function fmtDate(iso){ if(!iso) return "—"; var p=String(iso).slice(0,10).split("-"); if(p.length<3) return esc(iso); var meses=["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"]; return p[2]+" "+meses[parseInt(p[1],10)-1]+" "+p[0]; }
 function fmtDateTime(iso){ if(!iso) return "—"; var parts=String(iso).split("T"); var t=parts[1]?parts[1].slice(0,5):""; return fmtDate(parts[0])+(t?", "+t+" h":""); }
@@ -702,9 +712,9 @@ function seed(){
     {title:"Unidad 2 · Los atributos de Dios",subpoints:[]}
   ];
   var C = {
-    pneu:{id:"c_pneu",subjectId:S.pneu.id,teacherId:U.m1.id,name:"Licenciatura · Grupo A",startDate:"2026-09-07",endDate:"2026-12-12",status:"activa",studentIds:[U.a1.id,U.a2.id,U.a3.id,U.a4.id,U.a5.id,U.a6.id]},
-    herm:{id:"c_herm",subjectId:S.herm.id,teacherId:U.m2.id,name:"Licenciatura · Grupo A",startDate:"2026-09-07",endDate:"2026-12-12",status:"activa",studentIds:[U.a1.id,U.a2.id,U.a3.id,U.a5.id]},
-    teo:{id:"c_teo",subjectId:S.teo.id,teacherId:U.m1.id,name:"Licenciatura · Grupo A",startDate:"2026-02-02",endDate:"2026-06-13",status:"finalizada",studentIds:[U.a1.id,U.a2.id,U.a4.id,U.a6.id]}
+    pneu:{id:"c_pneu",subjectId:S.pneu.id,teacherId:U.m1.id,name:"Licenciatura",startDate:"2026-09-07",endDate:"2026-12-12",status:"activa",studentIds:[U.a1.id,U.a2.id,U.a3.id,U.a4.id,U.a5.id,U.a6.id]},
+    herm:{id:"c_herm",subjectId:S.herm.id,teacherId:U.m2.id,name:"Licenciatura",startDate:"2026-09-07",endDate:"2026-12-12",status:"activa",studentIds:[U.a1.id,U.a2.id,U.a3.id,U.a5.id]},
+    teo:{id:"c_teo",subjectId:S.teo.id,teacherId:U.m1.id,name:"Licenciatura",startDate:"2026-02-02",endDate:"2026-06-13",status:"finalizada",studentIds:[U.a1.id,U.a2.id,U.a4.id,U.a6.id]}
   };
   var UN = [
     {id:"un_p1",classId:C.pneu.id,title:"Unidad 1 · La persona del Espíritu Santo",subpoints:["Quién es el Espíritu Santo: su persona y su deidad.","Los nombres y símbolos del Espíritu Santo.","La obra del Espíritu en el Antiguo Testamento."]},
@@ -1567,7 +1577,7 @@ function classCard(c, showTeacher){
   return '<button type="button" class="class-card" data-open-class="'+c.id+'">'+
     statusBadge(c.status)+
     "<h3>"+esc(s?s.name:"Materia")+"</h3>"+
-    '<p>'+esc(c.name)+"</p>"+
+    (classNameClean(c) ? '<p>'+esc(classNameClean(c))+"</p>" : "")+
     (showTeacher ? '<p>Maestro: '+esc(t?t.name:"—")+"</p>" : '<p>'+c.studentIds.length+" alumnos · "+units+" unidades</p>")+
     '<p class="small">'+fmtDate(c.startDate)+" — "+fmtDate(c.endDate)+"</p>"+extra+"</button>";
 }
@@ -1588,12 +1598,12 @@ function viewInicio(){
       '<button type="button" class="stat" data-stat-tab="superadministradores"><b>'+db.users.filter(function(x){return x.role==="super";}).length+'</b><span>Super administradores</span></button></div>'+
       '<div class="card"><h3>Clases activas</h3>'+ (db.classes.filter(function(c){return c.status==="activa";}).map(function(c){
         var s=subjectById(c.subjectId), t=userById(c.teacherId);
-        return '<div class="list-row"><div class="grow"><b>'+esc(s?s.name:"")+'</b> · '+esc(c.name)+'<div class="muted">Maestro: '+esc(t?t.name:"—")+" · "+c.studentIds.length+' alumnos</div></div><button class="btn small ghost" data-open-class="'+c.id+'">Abrir</button></div>';
+        return '<div class="list-row"><div class="grow"><b>'+esc(s?s.name:"")+'</b>'+(classNameClean(c)?' · '+esc(classNameClean(c)):"")+'<div class="muted">Maestro: '+esc(t?t.name:"—")+" · "+c.studentIds.length+' alumnos</div></div><button class="btn small ghost" data-open-class="'+c.id+'">Abrir</button></div>';
       }).join("") || '<p class="muted">Sin clases activas.</p>') + "</div>"+
       (pendingAlertsCount() ? '<div class="alert-warn">Tienes <b>'+pendingAlertsCount()+' solicitud(es) de autorización</b> por revisar: alumnos que quieren llevar una materia que no corresponde a su cuatrimestre o a su grupo, o cambios de grupo por autorizar.'+(u.role==="super" ? ' Solo tú, como super administrador, puedes autorizarlas.' : '')+'<div class="actions"><button class="btn gold small" data-goto="autorizaciones">Ver autorizaciones</button></div></div>' : "")+
       (pendingGradeRequestsCount() ? '<div class="alert-warn">Tienes <b>'+pendingGradeRequestsCount()+' solicitud(es) de calificación manual</b> por revisar: maestros que piden poner una calificación sin tomar en cuenta la suma de tareas, foros y asistencia.'+(u.role==="super" ? ' Solo tú, como super administrador, puedes autorizarlas.' : '')+'<div class="actions"><button class="btn gold small" data-goto="autorizaciones">Ver autorizaciones</button></div></div>' : "")+
       (function(){ var fin = db.users.filter(function(x){ return x.role==="alumno" && (x.status||"Activo")==="Activo" && studentTermInfo(x.id).programComplete; });
-        return fin.length ? '<div class="alert-warn"><b>'+fin.length+' alumno(s) ya terminaron su grupo</b> y pueden graduarse o continuar con el siguiente (el cambio de grupo lo autoriza el super administrador): '+fin.map(function(x){ return esc(x.name)+' ('+esc(studentTermInfo(x.id).program)+')'; }).join(", ")+".</div>" : ""; })()+
+        return fin.length ? '<div class="alert-warn"><b>'+fin.length+' alumno(s) ya terminaron su programa</b> y pueden graduarse o continuar con el siguiente (el cambio lo autoriza el super administrador): '+fin.map(function(x){ return esc(x.name)+' ('+esc(studentTermInfo(x.id).program)+')'; }).join(", ")+".</div>" : ""; })()+
       '<div class="card"><h3>Accesos frecuentes</h3><div class="actions">'+
       '<button class="btn" data-goto="administrar">Dar de alta y asignar</button>'+
       '<button class="btn gold" data-goto="carnet">Crear carnet de calificaciones</button>'+
@@ -1632,7 +1642,7 @@ function viewInicio(){
       var s=subjectById(c.subjectId);
       var units = unitsOf(c.id).length;
       var undated = classIsUndated(c);
-      return '<tr data-open-class="'+c.id+'" style="cursor:pointer"><td data-label="Materia"><b>'+esc(s?s.name:"Materia")+'</b>'+(undated?' <span class="badge warn">Sin fecha</span>':"")+'</td><td data-label="Clase">'+esc(c.name)+'</td><td data-label="Inicio">'+(undated?"Sin fecha":fmtDate(c.startDate))+'</td><td data-label="Final">'+fmtDate(c.endDate)+'</td><td class="num" data-label="Alumnos">'+c.studentIds.length+'</td><td class="num" data-label="Unidades">'+units+"</td></tr>";
+      return '<tr data-open-class="'+c.id+'" style="cursor:pointer"><td data-label="Materia"><b>'+esc(s?s.name:"Materia")+'</b>'+(undated?' <span class="badge warn">Sin fecha</span>':"")+'</td><td data-label="Clase">'+esc(classNameClean(c)||"—")+'</td><td data-label="Inicio">'+(undated?"Sin fecha":fmtDate(c.startDate))+'</td><td data-label="Final">'+fmtDate(c.endDate)+'</td><td class="num" data-label="Alumnos">'+c.studentIds.length+'</td><td class="num" data-label="Unidades">'+units+"</td></tr>";
     }).join("");
     var tableHtml = '<div class="card"><div class="field" style="margin-bottom:.8rem"><label>Año</label><select id="teacherYearSel">'+tYearOpts+"</select></div>"+
       '<h3>CLASES ACTIVAS ('+yearMine.length+')</h3>'+
@@ -1657,8 +1667,8 @@ function viewInicio(){
   }).join("");
   var myTerm = studentTermInfo(u.id);
   return '<h1 class="page-title">Mis clases</h1><p class="page-sub">Hola, '+esc(u.name)+'. Estas son las clases que llevas en este momento.</p>'+
-    '<div class="card"><h3>Tu cuatrimestre: '+esc(myTerm.label)+'</h3><p class="muted" style="margin:0">Tu grupo: <b>'+esc(myTerm.program)+'</b> (hasta el '+esc(termLabel(myTerm.programMax))+'). '+(myTerm.fixed ? "La administración fijó tu cuatrimestre actual con base en tu historial; de ahí en adelante el avance es automático. Llevas <b>" : "Se calcula en automático con las materias del plan que ya cursaste: llevas <b>")+myTerm.doneTotal+' de '+myTerm.totalPlan+'</b> materias de tu grupo.'+(myTerm.programComplete ? '' : (myTerm.num<=9 ? ' De tu cuatrimestre actual ya cursaste <b>'+myTerm.curDone+' de '+myTerm.curTotal+'</b>; al completarlas pasas al siguiente cuatrimestre.' : ''))+'</p></div>'+
-    (myTerm.programComplete ? '<div class="alert-warn"><b>Ya terminaste tu grupo de '+esc(myTerm.program)+'.</b> Cursaste todas las materias de tu etapa, hasta el '+esc(termLabel(myTerm.programMax))+'. Habla con administración: puedes <b>graduarte</b> o <b>continuar</b> con el siguiente grupo (el cambio lo autoriza el super administrador).</div>' : "")+
+    '<div class="card"><h3>Tu cuatrimestre: '+esc(myTerm.label)+'</h3></div>'+
+    (myTerm.programComplete ? '<div class="alert-warn"><b>Ya terminaste tu programa de '+esc(myTerm.program)+'.</b> Cursaste todas las materias de tu etapa, hasta el '+esc(termLabel(myTerm.programMax))+'. Habla con administración: puedes <b>graduarte</b> o <b>continuar</b> con el siguiente programa (el cambio lo autoriza el super administrador).</div>' : "")+
     myAttHtml+
     salasBannerHtml()+
     (n.pendientes.length||n.rechazadas.length ? '<div class="card" style="border-color:var(--gold)"><b>Tienes '+n.pendientes.length+' tarea(s) pendiente(s)'+(n.rechazadas.length ? " y "+n.rechazadas.length+" rechazada(s) por corregir":"")+'.</b><div class="actions"><button class="btn gold small" data-goto="avisos">Ver avisos</button></div></div>' : "")+
@@ -1681,7 +1691,7 @@ function viewHistorial(){
     var s=subjectById(c.subjectId);
     var extra = "";
     if(u.role==="alumno"){ var g=finalGrade(c.id,u.id); extra = '<div class="grow" style="text-align:right"><div class="muted small">Calificación final</div><div class="grade-big">'+(g==null?"—":g)+"</div></div>"; }
-    return '<div class="list-row"><div class="grow"><b>'+esc(s?s.name:"")+'</b> · '+esc(c.name)+'<div class="muted">'+fmtDate(c.startDate)+" — "+fmtDate(c.endDate)+'</div></div>'+extra+'<button class="btn small ghost" data-open-class="'+c.id+'">Ver</button></div>';
+    return '<div class="list-row"><div class="grow"><b>'+esc(s?s.name:"")+'</b>'+(classNameClean(c)?' · '+esc(classNameClean(c)):"")+'<div class="muted">'+fmtDate(c.startDate)+" — "+fmtDate(c.endDate)+'</div></div>'+extra+'<button class="btn small ghost" data-open-class="'+c.id+'">Ver</button></div>';
   }).join("");
   return '<h1 class="page-title">Historial</h1><p class="page-sub">Registro de clases ya impartidas / ya llevadas.</p>'+
     '<div class="card">'+(rows || '<p class="muted">Aún no hay clases finalizadas en el registro.</p>')+"</div>";
@@ -1791,7 +1801,7 @@ function adminMaterias(){
       if(!n) html += '<div class="subject-history"><p class="muted" style="margin:.45rem 0">Esta materia todavía no se ha impartido en ninguna clase.</p></div>';
       else html += '<div class="subject-history">'+clases.map(function(c){
         var t = userById(c.teacherId);
-        return '<div class="hist-row"><b>'+esc(c.name)+'</b> '+statusBadge(c.status)+
+        return '<div class="hist-row"><b>'+esc(classNameClean(c)||"Clase")+'</b> '+statusBadge(c.status)+
           '<div class="muted">Maestro: '+esc(t?t.name:"—")+' · Inicio: '+fmtDate(c.startDate)+' · Fin: '+fmtDate(c.endDate)+' · '+(c.studentIds?c.studentIds.length:0)+' alumno(s)</div>'+
           '<div class="actions"><button class="btn small ghost" data-edit-class="'+c.id+'">Editar</button><button class="btn small danger" data-del-class="'+c.id+'">Borrar</button></div></div>';
       }).join("")+"</div>";
@@ -1825,8 +1835,8 @@ function adminPeople(role){
     var detail = "Usuario: <b>"+esc(p.username)+"</b> · Contraseña: <b>"+(p.password ? esc(p.password) : "sin asignar")+"</b> · "+n;
     if(role==="alumno"){
       var ti = studentTermInfo(p.id);
-      detail += "<br>"+studentStatusBadge(p.status||"Activo")+" · Iglesia: "+esc(p.church||"—")+" · Ingreso: "+fmtDate(p.entryDate)+"<br>Cuatrimestre: <b>"+esc(ti.label)+"</b> · Grupo: <b>"+esc(ti.program)+"</b> (hasta el "+esc(termLabel(ti.programMax))+")";
-      if(ti.programComplete) detail += '<br><b style="color:var(--ok,#1a7f37)">✔ Ya terminó su grupo de '+esc(ti.program)+': puede graduarse o continuar con el siguiente grupo.</b>';
+      detail += "<br>"+studentStatusBadge(p.status||"Activo")+" · Iglesia: "+esc(p.church||"—")+" · Ingreso: "+fmtDate(p.entryDate)+"<br>Cuatrimestre: <b>"+esc(ti.label)+"</b>";
+      if(ti.programComplete) detail += '<br><b style="color:var(--ok,#1a7f37)">✔ Ya terminó su programa de '+esc(ti.program)+': puede graduarse o continuar con el siguiente.</b>';
     } else {
       if(role==="maestro") detail += "<br>Nivel: <b>"+esc(p.level||"Licenciatura")+"</b>";
       if(p.email) detail += '<br>Correo: '+esc(p.email);
@@ -1843,7 +1853,7 @@ function adminPeople(role){
         if(!myClasses.length) expandHtml = '<div class="subject-history"><p class="muted" style="margin:.45rem 0">'+(role==="maestro" ? "Este maestro todavía no ha impartido ninguna clase." : "Este alumno todavía no lleva ninguna materia.")+"</p></div>";
         else expandHtml = '<div class="subject-history">'+myClasses.map(function(c){
           var s = subjectById(c.subjectId);
-          var line = '<div class="hist-row"><b>'+esc(s?s.name:"")+'</b> · '+esc(c.name)+' '+statusBadge(c.status)+'<div class="muted">';
+          var line = '<div class="hist-row"><b>'+esc(s?s.name:"")+'</b>'+(classNameClean(c)?' · '+esc(classNameClean(c)):"")+' '+statusBadge(c.status)+'<div class="muted">';
           if(role==="maestro"){
             line += 'Inicio: '+fmtDate(c.startDate)+' · Fin: '+fmtDate(c.endDate);
           } else {
@@ -1870,7 +1880,7 @@ function adminPeople(role){
       '<div class="row2"><div class="field"><label>Fecha de ingreso</label><input type="date" id="pEntry" value="'+esc(editing?editing.entryDate||todayISO():todayISO())+'" /></div>'+
       '<div class="field"><label>Cuatrimestre actual</label><select id="pTermFixed">'+tfOpts+'</select></div></div>'+
       '<div class="row2"><div class="field"><label>Estatus</label><select id="pStatus">'+sts.map(function(s){return '<option value="'+s+'"'+(editing&&editing.status===s?" selected":"")+">"+s+"</option>";}).join("")+"</select></div>"+
-      '<div class="field"><label>Grupo (programa)</label><select id="pProgram">'+PROGRAM_LIST.map(function(pr){return '<option value="'+pr+'"'+((editing?editing.program||"Licenciatura":"Licenciatura")===pr?" selected":"")+">"+pr+"</option>";}).join("")+'</select>'+(function(){ var pp = editing ? (db.alerts||[]).find(function(a){ return a.type==="programa" && a.studentId===editing.id && a.status==="pendiente"; }) : null; return pp ? '<p class="hint" style="margin:.15rem 0 0"><b>Hay un cambio de grupo pendiente de autorización:</b> de '+esc(pp.fromProgram||"")+' a '+esc(pp.toProgram||"")+'. El alumno sigue en su grupo actual hasta que el super administrador lo autorice.</p>' : ""; })()+'</div></div>'+
+      '<div class="field"><label>Programa</label><select id="pProgram">'+PROGRAM_LIST.map(function(pr){return '<option value="'+pr+'"'+((editing?editing.program||"Licenciatura":"Licenciatura")===pr?" selected":"")+">"+pr+"</option>";}).join("")+'</select>'+(function(){ var pp = editing ? (db.alerts||[]).find(function(a){ return a.type==="programa" && a.studentId===editing.id && a.status==="pendiente"; }) : null; return pp ? '<p class="hint" style="margin:.15rem 0 0"><b>Hay un cambio de grupo pendiente de autorización:</b> de '+esc(pp.fromProgram||"")+' a '+esc(pp.toProgram||"")+'. El alumno sigue en su grupo actual hasta que el super administrador lo autorice.</p>' : ""; })()+'</div></div>'+
       '';
   } else if(role==="maestro"){
     var levels = ["Licenciatura","Maestría","Doctorado"];
@@ -1916,13 +1926,13 @@ function adminEstatus(){
     var myClasses = db.classes.filter(function(c){return c.studentIds.indexOf(sel.id)>=0;});
     var rows = myClasses.map(function(c){
       var s=subjectById(c.subjectId), t=userById(c.teacherId), g=finalGrade(c.id,sel.id);
-      return "<tr><td data-label='Materia'><b>"+esc(s?s.name:"")+"</b><br><span class='muted small'>"+esc(c.name)+"</span></td><td data-label='Maestro'>"+esc(t?t.name:"—")+"</td><td class='num' data-label='Calificación'><b>"+(g==null?"—":g)+"</b></td></tr>";
+      return "<tr><td data-label='Materia'><b>"+esc(s?s.name:"")+"</b>"+(classNameClean(c)?"<br><span class='muted small'>"+esc(classNameClean(c))+"</span>":"")+"</td><td data-label='Maestro'>"+esc(t?t.name:"—")+"</td><td class='num' data-label='Calificación'><b>"+(g==null?"—":g)+"</b></td></tr>";
     }).join("");
     html += '<div class="card"><button class="back-btn" data-student-detail="">← Volver a la lista por estatus</button>'+
       '<h3 style="margin-top:.4rem">'+esc(sel.name)+'</h3>'+
       '<p class="muted" style="margin-top:-.3rem">Usuario: <b>'+esc(sel.username)+'</b> · Contraseña: <b>'+(sel.password ? esc(sel.password) : "sin asignar")+'</b> · '+studentStatusBadge(sel.status||"Activo")+'</p>'+
-      '<p class="muted">Correo: '+esc(sel.email||"—")+' · Tel: '+esc([sel.phone1,sel.phone2].filter(Boolean).join(" · ")||"—")+'<br>Iglesia: '+esc(sel.church||"—")+' · Fecha de ingreso: '+fmtDate(sel.entryDate)+'<br>Cuatrimestre: <b style="color:var(--ink)">'+esc(studentTermInfo(sel.id).label)+'</b>'+(studentTermInfo(sel.id).fixed ? ' (fijado a mano en '+esc(termLabel(studentTermInfo(sel.id).fixed))+'; el automático aplica de ahí en adelante)' : ' (automático)')+' · Grupo: <b style="color:var(--ink)">'+esc(studentTermInfo(sel.id).program)+'</b> · Materias de su grupo cursadas: '+studentTermInfo(sel.id).doneTotal+' de '+studentTermInfo(sel.id).totalPlan+'</p>'+
-      (studentTermInfo(sel.id).programComplete ? '<div class="alert-warn" style="margin-bottom:.8rem"><b>Ya terminó su grupo de '+esc(studentTermInfo(sel.id).program)+'.</b> Puede graduarse o continuar con el siguiente grupo; el cambio de grupo lo autoriza el super administrador.</div>' : "")+
+      '<p class="muted">Correo: '+esc(sel.email||"—")+' · Tel: '+esc([sel.phone1,sel.phone2].filter(Boolean).join(" · ")||"—")+'<br>Iglesia: '+esc(sel.church||"—")+' · Fecha de ingreso: '+fmtDate(sel.entryDate)+'<br>Cuatrimestre: <b style="color:var(--ink)">'+esc(studentTermInfo(sel.id).label)+'</b>'+(studentTermInfo(sel.id).fixed ? ' (fijado a mano en '+esc(termLabel(studentTermInfo(sel.id).fixed))+'; el automático aplica de ahí en adelante)' : ' (automático)')+' · Materias cursadas: '+studentTermInfo(sel.id).doneTotal+' de '+studentTermInfo(sel.id).totalPlan+'</p>'+
+      (studentTermInfo(sel.id).programComplete ? '<div class="alert-warn" style="margin-bottom:.8rem"><b>Ya terminó su programa de '+esc(studentTermInfo(sel.id).program)+'.</b> Puede graduarse o continuar con el siguiente programa; el cambio lo autoriza el super administrador.</div>' : "")+
       '<div class="table-scroll"><table class="rtable"><thead><tr><th>Materia</th><th>Maestro</th><th class="num">Calificación</th></tr></thead><tbody>'+
       (rows || '<tr><td colspan="3" class="muted">El alumno no tiene materias asignadas.</td></tr>')+"</tbody></table></div>"+
       '<div class="actions" style="margin-top:.8rem"><button class="btn gold" data-carnet-open="'+sel.id+'">Crear carnet</button>'+
@@ -1953,7 +1963,7 @@ function classStudentListHTML(subjectId, keepIds){
     var overProgram = sNum>0 && sNum>info.programMax;
     var mismatch = sNum>0 && (info.num!==sNum || overProgram) && !authorized;
     var chk = enrolled ? " checked" : "";
-    var tags = ' <span class="badge '+(mismatch ? "warn" : "info")+'">'+esc(info.label)+'</span> <span class="badge gray">Grupo: '+esc(info.program)+'</span>';
+    var tags = ' <span class="badge '+(mismatch ? "warn" : "info")+'">'+esc(info.label)+'</span>';
     if(overProgram && !authorized) tags += ' <span class="badge warn">Fuera de su grupo: llega hasta el '+esc(termLabel(info.programMax))+'</span>';
     if(authorized && sNum>0 && (info.num!==sNum || overProgram)) tags += ' <span class="badge ok">Autorizado por el super administrador</span>';
     if(enrolled && mismatch && !authorized) tags += ' <span class="badge gray">Ya inscrito en esta clase</span>';
@@ -2179,7 +2189,7 @@ function bindAdministrar(){
     var students = Array.prototype.map.call(document.querySelectorAll(".clsStudent:checked"), function(x){return x.value;});
     var prevCls = ui.editType==="class" ? classById(ui.editId) : null;
     var data = { subjectId:document.getElementById("clsSubject").value, teacherId:document.getElementById("clsTeacher").value,
-      name:(prevCls && prevCls.name) || "Grupo único", status:document.getElementById("clsStatus").value,
+      name:(prevCls && prevCls.name) || "", status:document.getElementById("clsStatus").value,
       startDate:document.getElementById("clsStart").value, endDate:document.getElementById("clsEnd").value, studentIds:[] };
     var subj = subjectById(data.subjectId);
     var sNum = subjectTermNum(subj);
@@ -2295,7 +2305,6 @@ function viewAutorizaciones(){
     } else {
       detail = '<div class="muted">Materia: <b style="color:var(--ink)">'+esc(s?s.name:"—")+'</b> · '+esc(a.subjectTerm||(s?s.year:"")||"")+
         '<br>Cuatrimestre automático del alumno: <b style="color:var(--ink)">'+esc(a.studentTerm||"")+'</b>'+
-        (a.studentProgram ? '<br>Grupo del alumno: <b style="color:var(--ink)">'+esc(a.studentProgram)+'</b> (llega hasta el '+esc(termLabel(PROGRAM_MAX[a.studentProgram]||9))+')' : "")+
         (c ? '<br>Clase: '+esc(classLabel(c)) : "")+
         '<br>Solicitado por: '+esc(a.requestedByName||"Administración")+' · '+fmtDate(a.createdAt)+
         (a.status!=="pendiente" ? '<br>'+(a.status==="autorizada"?"Autorizada":"Rechazada")+' por '+(decider?esc(decider.name):"el super administrador")+' · '+fmtDate(a.decidedAt) : "")+
@@ -2325,7 +2334,7 @@ function viewAutorizaciones(){
     var html = '<div class="list-row"><div class="grow"><b>'+esc(st?st.name:"Alumno")+'</b> '+badge+
       '<div class="muted">Calificación manual solicitada: <b style="color:var(--ink)">'+r.grade+' / 100</b>'+
       (suma!=null ? ' · Suma por tareas, foros y asistencia: <b style="color:var(--ink)">'+suma+' / 100</b>' : "")+
-      '<br>Materia: <b style="color:var(--ink)">'+esc(s?s.name:"—")+'</b>'+(c ? ' · Clase: '+esc(c.name) : "")+
+      '<br>Materia: <b style="color:var(--ink)">'+esc(s?s.name:"—")+'</b>'+(c && classNameClean(c) ? ' · Clase: '+esc(classNameClean(c)) : "")+
       '<br>Solicitada por: '+esc(t?t.name:"el maestro")+' · '+fmtDate(r.createdAt)+
       (r.reason ? '<br>Motivo: '+esc(r.reason) : "")+
       (r.status!=="pendiente" ? '<br>'+(r.status==="autorizada"?"Autorizada":"Rechazada")+' por '+(decider?esc(decider.name):"el super administrador")+' · '+fmtDate(r.decidedAt) : "")+
@@ -2529,7 +2538,7 @@ function carnetData(studentId){
   var myClasses = db.classes.filter(function(c){return c.studentIds.indexOf(studentId)>=0;});
   var rows = myClasses.map(function(c){
     var s=subjectById(c.subjectId), t=userById(c.teacherId), g=finalGrade(c.id,studentId);
-    return {subject:s?s.name:"", className:c.name, code:s?s.code:"", teacher:t?t.name:"", grade:g};
+    return {subject:s?s.name:"", className:classNameClean(c), code:s?s.code:"", teacher:t?t.name:"", grade:g};
   });
   var graded = rows.map(function(r){return r.grade;}).filter(function(g){return g!=null;});
   var avg = graded.length ? Math.round(graded.reduce(function(a,b){return a+b;},0)/graded.length) : null;
@@ -2593,7 +2602,7 @@ function exportCarnet(studentId){
   var myClasses = db.classes.filter(function(c){return c.studentIds.indexOf(studentId)>=0;});
   var rows = myClasses.map(function(c){
     var s=subjectById(c.subjectId), t=userById(c.teacherId), g=finalGrade(c.id,studentId);
-    return "<tr><td>"+esc(s?s.name:"")+"</td><td>"+esc(c.name)+"</td><td>"+esc(t?t.name:"")+"</td><td>"+(g==null?"—":g)+"</td></tr>";
+    return "<tr><td>"+esc(s?s.name:"")+"</td><td>"+esc(classNameClean(c))+"</td><td>"+esc(t?t.name:"")+"</td><td>"+(g==null?"—":g)+"</td></tr>";
   }).join("");
   var title = "<h3>Iglesia del Nazareno en México — Seminario A.R. Campus Tapachula</h3><p><b>Carnet de calificaciones</b></p><p>Alumno: <b>"+esc(st.name)+"</b></p>";
   downloadXLS("Carnet_"+st.name.replace(/\s+/g,"_")+".xls",
@@ -2622,7 +2631,7 @@ function exportConstancia(classId){
   }).join("");
   var title = "<h3>Iglesia del Nazareno en México — Seminario A.R. Campus Tapachula</h3>"+
     "<p><b>Constancia de calificaciones</b></p>"+
-    "<p>Clase: <b>"+esc(c.name)+"</b> &nbsp; Materia: <b>"+esc(s?s.name:"")+"</b> &nbsp; Maestro: <b>"+esc(t?t.name:"")+"</b></p>"+
+    "<p>Clase: <b>"+esc(classNameClean(c))+"</b> &nbsp; Materia: <b>"+esc(s?s.name:"")+"</b> &nbsp; Maestro: <b>"+esc(t?t.name:"")+"</b></p>"+
     "<p>Fecha de inicio: <b>"+fmtDate(c.startDate)+"</b> &nbsp; Fecha final: <b>"+fmtDate(c.endDate)+"</b></p>"+
     "<p>Asistencia: P = presente, F = falta (ausente). Con 2 faltas el alumno reprueba la clase.</p>";
   downloadXLS("Constancia_"+(s?s.name.replace(/\s+/g,"_"):"clase")+".xls", "<table border='1'>"+head+rows+"</table>", title);
@@ -2643,7 +2652,7 @@ function viewClase(){
   tabs.push(["asistencia","Asistencia"]);
   var html = '<button class="back-btn" id="backBtn">← Volver</button>'+
     '<h1 class="page-title">'+esc(s?s.name:"Materia")+'</h1>'+
-    '<p class="page-sub">'+esc(c.name)+" · Maestro: "+esc(t?t.name:"—")+" · "+fmtDate(c.startDate)+" — "+fmtDate(c.endDate)+" · "+statusBadge(c.status)+"</p>"+
+    '<p class="page-sub">'+(classNameClean(c)?esc(classNameClean(c))+" · ":"")+"Maestro: "+esc(t?t.name:"—")+" · "+fmtDate(c.startDate)+" — "+fmtDate(c.endDate)+" · "+statusBadge(c.status)+"</p>"+
     '<div class="tabs">'+tabs.map(function(tb){return '<button type="button" data-ctab="'+tb[0]+'" class="'+(ui.classTab===tb[0]?"active":"")+'">'+tb[1]+"</button>";}).join("");
   if(isTeacherSide) html += '<button type="button" id="exportBtn" style="margin-left:auto">Constancia Excel</button>';
   html += "</div>";
@@ -3110,7 +3119,7 @@ function viewPorCalificar(){
   myClasses.forEach(function(c){
     var s = subjectById(c.subjectId);
     var tree = unitTaskTree(c, true);
-    html += '<div class="card"><h3>'+esc(s?s.name:"Materia")+' <span class="muted small" style="font-weight:400">'+esc(c.name)+'</span></h3>'+(tree || '<p class="muted">Sin entregas todavía en esta clase.</p>')+"</div>";
+    html += '<div class="card"><h3>'+esc(s?s.name:"Materia")+(classNameClean(c)?' <span class="muted small" style="font-weight:400">'+esc(classNameClean(c))+'</span>':"")+'</h3>'+(tree || '<p class="muted">Sin entregas todavía en esta clase.</p>')+"</div>";
   });
   return html;
 }
