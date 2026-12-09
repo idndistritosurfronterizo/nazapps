@@ -284,7 +284,7 @@ var IMPERSONATOR_KEY = "nazapps_impersonator_v5";
 var db = null;
 var session = null; // user id
 var impersonator = null; // id del administrador que entró al perfil de otro usuario con su propia contraseña
-var ui = { view:"inicio", classId:null, classTab:"unidades", editType:null, editId:null, adminTab:"materias", carnetStudent:null, attDate:null, attClass:null, expanded:{}, statusStudent:null, alumnoFormOpen:false, maestroFormOpen:false, adminFormOpen:false, superFormOpen:false, materiaFormOpen:false, claseFormOpen:false, clasesYear:null, teacherYear:null, salaFormOpen:false };
+var ui = { view:"inicio", classId:null, classTab:"unidades", editType:null, editId:null, adminTab:"materias", carnetStudent:null, attDate:null, attClass:null, expanded:{}, statusStudent:null, alumnoFormOpen:false, maestroFormOpen:false, adminFormOpen:false, superFormOpen:false, materiaFormOpen:false, claseFormOpen:false, clasesYear:null, clasesAdminYear:null, teacherYear:null, salaFormOpen:false };
 /* =====================================================================
    Plan de estudios oficial del Seminario A.R. Campus Tapachula:
    52 materias en 9 cuatrimestres (números romanos en los nombres).
@@ -964,6 +964,12 @@ function initPushForeground(){
   }catch(e){ pushForegroundListo = false; }
 }
 /* Envío de avisos: "fire and forget", nunca bloquea ni rompe el flujo.
+   Cada envío lleva senderId y senderPassword del usuario en sesión
+   (me(); si un administrador entró al perfil de otra persona, van las
+   credenciales de ese administrador, que fue quien se autenticó) para
+   que el Worker verifique del lado servidor quién manda el aviso.
+   NUNCA se pone un secreto compartido en esta página: la única
+   credencial que viaja es la del propio usuario que ya inició sesión.
    Si el servidorcito reporta tokens inválidos, se quitan de los
    registros de los usuarios y se guarda. */
 function enviarPush(tokens, titulo, cuerpo){
@@ -971,10 +977,13 @@ function enviarPush(tokens, titulo, cuerpo){
     var lista = [];
     (tokens || []).forEach(function(t){ if(t && lista.indexOf(t) < 0) lista.push(t); });
     if(!lista.length) return;
+    var yo = me();
+    var remitente = (typeof impersonator !== "undefined" && impersonator) ? (userById(impersonator) || yo) : yo;
     fetch(PUSH_WORKER_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ tokens: lista, title: titulo, body: cuerpo, url: location.href })
+      body: JSON.stringify({ tokens: lista, title: titulo, body: cuerpo, url: location.href,
+        senderId: remitente ? remitente.id : "", senderPassword: remitente ? (remitente.password || "") : "" })
     }).then(function(r){ return r.json().catch(function(){ return null; }); })
     .then(function(res){
       if(res && res.invalid && res.invalid.length){
@@ -1024,6 +1033,42 @@ function avisarMaestroEntrega(a, alumno){
     var subj = subjectById(c.subjectId);
     var materia = subj ? subj.name : "";
     enviarPush(maestro.pushTokens.slice(), "Tarea entregada", alumno.name + " entregó " + itemTitle(a) + " de " + materia);
+  }catch(e){}
+}
+/* Tokens de todos los super administradores: a ellos les llegan los
+   avisos de las solicitudes que solo ellos pueden autorizar. */
+function tokensDeSuperAdministradores(){
+  var ids = db.users.filter(function(u){ return u.role === "super"; }).map(function(u){ return u.id; });
+  return tokensDeUsuarios(ids);
+}
+/* Se creó una solicitud que requiere autorización del super
+   administrador (materia fuera de cuatrimestre/grupo, cambio de grupo
+   o calificación manual) → aviso push a los super administradores. */
+function avisarSuperAutorizacion(titulo, cuerpo){
+  try{ enviarPush(tokensDeSuperAdministradores(), titulo, cuerpo); }catch(e){}
+}
+/* Al guardar la asistencia: aviso push al alumno que faltó en esta
+   sesión (solo si es falta nueva en esa fecha, para no repetir el
+   aviso al reeditar la misma lista). Si con esta falta llega a 2, el
+   aviso dice que reprueba la clase por faltas. */
+function avisarAlumnosFaltas(c, fecha, records, registrosPrevios){
+  try{
+    if(!c) return;
+    var subj = subjectById(c.subjectId);
+    var materia = subj ? subj.name : "tu clase";
+    c.studentIds.forEach(function(sid){
+      if(records[sid] !== "ausente") return;
+      if(registrosPrevios && registrosPrevios[sid] === "ausente") return; /* ya tenía esta falta: no repetir */
+      var alumno = userById(sid); if(!alumno) return;
+      var total = absencesOf(c.id, sid);
+      if(total >= 2){
+        enviarPush(tokensDeUsuarios([sid]), "Clase reprobada por faltas",
+          "Llegaste a " + total + " faltas en " + materia + ": con 2 faltas la clase queda reprobada. Habla con tu maestro y con administración.");
+      } else {
+        enviarPush(tokensDeUsuarios([sid]), "Falta registrada",
+          "Faltaste a " + materia + " el " + fmtDate(fecha) + ". Es tu primera falta: con 2 faltas repruebas la clase.");
+      }
+    });
   }catch(e){}
 }
 
@@ -1912,7 +1957,34 @@ function adminClases(){
   var teachOpts = teachers.map(function(t){return '<option value="'+t.id+'"'+(editing&&editing.teacherId===t.id?" selected":"")+'">'+esc(t.name)+"</option>";}).join("");
   var selSubjectId = editing ? editing.subjectId : (db.subjects[0] ? db.subjects[0].id : "");
   var studChecks = classStudentListHTML(selSubjectId, editing ? editing.studentIds.slice() : []);
-  var list = db.classes.map(function(c){
+  /* Caja de años: el historial de clases se consulta por año, desde 2025.
+     Al entrar, se da prioridad a las activas: se abre en el año más
+     reciente que tenga clases activas y, dentro del año, las activas
+     van primero en la lista. */
+  var currentYear = new Date().getFullYear();
+  var maxYear = Math.max(2025, currentYear);
+  db.classes.forEach(function(c){ var y=classYearOf(c); if(y && y>maxYear) maxYear=y; });
+  var years = [];
+  for(var yy=2025; yy<=maxYear; yy++) years.push(yy);
+  var selYear = ui.clasesAdminYear;
+  if(!selYear || years.indexOf(selYear)<0){
+    var activeYears = years.filter(function(y2){ return db.classes.some(function(c){ return classYearOf(c)===y2 && c.status==="activa"; }); });
+    if(activeYears.length) selYear = activeYears[activeYears.length-1];
+    else if(db.classes.some(function(c){ return classYearOf(c)===currentYear; })) selYear = currentYear;
+    else {
+      var withClasses = years.filter(function(y3){ return db.classes.some(function(c){ return classYearOf(c)===y3; }); });
+      selYear = withClasses.length ? withClasses[withClasses.length-1] : currentYear;
+    }
+  }
+  var yearOpts = years.map(function(y4){ return '<option value="'+y4+'"'+(y4===selYear?" selected":"")+">"+y4+"</option>"; }).join("");
+  var statusOrder = { activa:0, propedeutico:1, finalizada:2, desactualizada:3 };
+  var yearClasses = db.classes.filter(function(c){ return classYearOf(c)===selYear; }).slice().sort(function(a,b){
+    var d = (statusOrder[a.status]==null?9:statusOrder[a.status]) - (statusOrder[b.status]==null?9:statusOrder[b.status]);
+    if(d) return d;
+    return String(b.startDate||"").localeCompare(String(a.startDate||""));
+  });
+  var activeCount = yearClasses.filter(function(c){ return c.status==="activa"; }).length;
+  var list = yearClasses.map(function(c){
     var s=subjectById(c.subjectId), t=userById(c.teacherId);
     return '<div class="list-row"><div class="grow"><b>'+esc(s?s.name:"")+'</b> · '+esc(c.name)+" "+statusBadge(c.status)+
       '<div class="muted">Maestro: '+esc(t?t.name:"—")+" · "+c.studentIds.length+" alumnos · "+fmtDate(c.startDate)+" — "+fmtDate(c.endDate)+'</div></div>'+
@@ -1930,13 +2002,19 @@ function adminClases(){
   var clsFormOpen = editing ? true : !!ui.claseFormOpen;
   return '<div class="card"><button type="button" class="create-toggle" data-toggle-clase-form aria-expanded="'+(clsFormOpen?"true":"false")+'">'+(editing?"Editar clase":"Nueva clase")+'<span class="plus" aria-hidden="true">'+(clsFormOpen?"−":"+")+'</span></button>'+
     (clsFormOpen ? '<div class="create-form">'+clsFormFields+"</div>" : "")+"</div>"+
-    '<div class="card"><h3>Clases registradas</h3>'+(list||'<p class="muted">Sin clases.</p>')+"</div>";
+    '<div class="card"><h3>Clases registradas</h3>'+
+    '<div class="field"><label>Año</label><select id="clasesAdminYearSel">'+yearOpts+'</select><p class="hint" style="margin:.25rem 0 0">'+yearClasses.length+' clase(s) en '+selYear+' · '+activeCount+' activa(s). Las activas van primero.</p></div>'+
+    searchBoxHtml("searchClases","Buscar clase por materia, maestro o grupo…")+
+    '<div data-search-list="clases">'+(list||'<p class="muted">Sin clases registradas en '+selYear+'.</p>')+'</div><p class="muted" data-search-empty hidden>Sin resultados para tu búsqueda.</p></div>';
 }
 function bindAdministrar(){
   document.querySelectorAll("[data-atab]").forEach(function(b){ b.addEventListener("click", function(){ ui.adminTab=b.getAttribute("data-atab"); ui.editType=null; render(); }); });
   bindSectionSearch("searchMaterias");
   bindSectionSearch("searchAlumnos");
   bindSectionSearch("searchMaestros");
+  bindSectionSearch("searchClases");
+  var clasesAdminYearSel = document.getElementById("clasesAdminYearSel");
+  if(clasesAdminYearSel) clasesAdminYearSel.addEventListener("change", function(){ ui.clasesAdminYear = parseInt(clasesAdminYearSel.value,10)||null; render(); });
   var subSave = document.getElementById("subSave");
   if(subSave) subSave.addEventListener("click", function(){
     var name=document.getElementById("subName").value.trim(), code=document.getElementById("subCode").value.trim();
@@ -2019,6 +2097,9 @@ function bindAdministrar(){
       if(!Array.isArray(db.alerts)) db.alerts = [];
       db.alerts.push({ id:uid("al"), type:"programa", studentId:progReq.studentId, fromProgram:progReq.fromProgram, toProgram:progReq.toProgram,
         requestedBy: me() ? me().id : "", requestedByName: me() ? me().name : "", createdAt: todayISO(), status:"pendiente", decidedBy:"", decidedAt:"" });
+      var alumnoProg = userById(progReq.studentId);
+      avisarSuperAutorizacion("Autorización pendiente",
+        "Cambio de grupo de " + (alumnoProg ? alumnoProg.name : "un alumno") + ": de " + progReq.fromProgram + " a " + progReq.toProgram + ". Requiere tu autorización en Autorizaciones.");
     }
     ui.editType=null; if(role==="alumno") ui.alumnoFormOpen=false; if(role==="maestro") ui.maestroFormOpen=false; if(role==="admin") ui.adminFormOpen=false; if(role==="super") ui.superFormOpen=false; saveDB(); render();
     if(progReq) toast("Datos guardados. El cambio de grupo de "+progReq.fromProgram+" a "+progReq.toProgram+" se notificó al super administrador: aplica solo cuando él lo autorice en Autorizaciones.");
@@ -2068,13 +2149,19 @@ function bindAdministrar(){
     }
     if(!Array.isArray(db.alerts)) db.alerts = [];
     var myName = me() ? me().name : "";
+    var nuevasSolicitudes = 0;
     blocked.forEach(function(sid){
       if(!pendingAlertFor(sid, data.subjectId)){
         db.alerts.push({ id:uid("al"), type:"cuatrimestre", studentId:sid, subjectId:data.subjectId, classId:classId,
           subjectTerm: subj ? (subj.year||"") : "", studentTerm: studentTermInfo(sid).label, studentProgram: studentTermInfo(sid).program,
           requestedBy: me() ? me().id : "", requestedByName: myName, createdAt: todayISO(), status:"pendiente", decidedBy:"", decidedAt:"" });
+        nuevasSolicitudes++;
       }
     });
+    if(nuevasSolicitudes){
+      avisarSuperAutorizacion("Autorización pendiente",
+        "Se pidió autorización para inscribir " + (nuevasSolicitudes === 1 ? "a un alumno" : "a " + nuevasSolicitudes + " alumnos") + " en " + (subj ? subj.name : "una materia") + " fuera de su cuatrimestre o grupo. Revísala en Autorizaciones.");
+    }
     ui.editType = null;
     ui.claseFormOpen = false;
     saveDB(); render();
@@ -2778,6 +2865,9 @@ function bindGradingList(scope){
       reason: reasonEl ? reasonEl.value.trim() : "", status:"pendiente", createdAt:todayISO(), decidedBy:null, decidedAt:null});
     saveDB(); render();
     var st = userById(sid);
+    var subjMg = subjectById(c.subjectId);
+    avisarSuperAutorizacion("Autorización pendiente",
+      (me() ? me().name : "Un maestro") + " pide calificación manual de " + gv + " para " + (st ? st.name : "un alumno") + " en " + (subjMg ? subjMg.name : "su clase") + ". Requiere tu autorización en Autorizaciones.");
     toast("Solicitud enviada al super administrador: calificación manual de "+gv+" para "+(st?st.name:"el alumno")+". Se aplicará solo cuando él la autorice.");
   }); });
   scope.querySelectorAll("[data-mg-cancel]").forEach(function(b){ b.addEventListener("click", function(){
@@ -2878,8 +2968,11 @@ function bindClase(){
     var records = {};
     c.studentIds.forEach(function(sid){ records[sid] = (ui.attDraft && ui.attDraft[sid]) || "presente"; });
     var ex = db.attendance.find(function(a){return a.classId===c.id && a.date===d;});
+    var registrosPrevios = ex ? Object.assign({}, ex.records) : null;
     if(ex) ex.records = records; else db.attendance.push({id:uid("att"),classId:c.id,date:d,records:records});
-    ui.attDate = d; ui.attDraft = null; saveDB(); render(); toast("Asistencia guardada para el "+fmtDate(d)+".");
+    ui.attDate = d; ui.attDraft = null; saveDB();
+    avisarAlumnosFaltas(c, d, records, registrosPrevios);
+    render(); toast("Asistencia guardada para el "+fmtDate(d)+".");
   });
   document.querySelectorAll("[data-att-load]").forEach(function(b){ b.addEventListener("click", function(){ ui.attDate=b.getAttribute("data-att-load"); ui.attDraft=null; render(); window.scrollTo(0,0); }); });
 }
