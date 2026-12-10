@@ -323,7 +323,7 @@ var IMPERSONATOR_KEY = "nazapps_impersonator_v5";
 var db = null;
 var session = null; // user id
 var impersonator = null; // id del administrador que entró al perfil de otro usuario con su propia contraseña
-var ui = { view:"inicio", classId:null, classTab:"unidades", editType:null, editId:null, adminTab:"materias", carnetStudent:null, attDate:null, attClass:null, expanded:{}, statusStudent:null, alumnoFormOpen:false, maestroFormOpen:false, adminFormOpen:false, superFormOpen:false, materiaFormOpen:false, claseFormOpen:false, clasesYear:null, clasesAdminYear:null, teacherYear:null, salaFormOpen:false };
+var ui = { view:"inicio", classId:null, classTab:"unidades", editType:null, editId:null, adminTab:"materias", carnetStudent:null, attDate:null, attClass:null, attFormOpen:false, expanded:{}, statusStudent:null, alumnoFormOpen:false, maestroFormOpen:false, adminFormOpen:false, superFormOpen:false, materiaFormOpen:false, claseFormOpen:false, clasesYear:null, clasesAdminYear:null, teacherYear:null, salaFormOpen:false };
 /* =====================================================================
    Plan de estudios oficial del Seminario A.R. Campus Tapachula:
    52 materias en 9 cuatrimestres (números romanos en los nombres).
@@ -1515,7 +1515,7 @@ function renderNav(){
   if(me() && (me().role==="maestro" || me().role==="alumno")) fab.classList.remove("hidden"); else fab.classList.add("hidden");
 }
 function go(view){ ui.view = view; ui.classId = null; render(); window.scrollTo(0,0); }
-function openClass(classId, tab){ ui.view="clase"; ui.classId=classId; ui.classTab=tab||"unidades"; ui.attDate=null; render(); window.scrollTo(0,0); }
+function openClass(classId, tab){ ui.view="clase"; ui.classId=classId; ui.classTab=tab||"unidades"; ui.attDate=null; ui.attDraft=null; ui.attFormOpen=false; render(); window.scrollTo(0,0); }
 
 /* ---------------- Render principal ---------------- */
 function render(){
@@ -1577,7 +1577,7 @@ function classCard(c, showTeacher){
   return '<button type="button" class="class-card" data-open-class="'+c.id+'">'+
     statusBadge(c.status)+
     "<h3>"+esc(s?s.name:"Materia")+"</h3>"+
-    (classNameClean(c) ? '<p>'+esc(classNameClean(c))+"</p>" : "")+
+    (s ? '<p>'+esc(yearDisplay(s.year))+"</p>" : "")+
     (showTeacher ? '<p>Maestro: '+esc(t?t.name:"—")+"</p>" : '<p>'+c.studentIds.length+" alumnos · "+units+" unidades</p>")+
     '<p class="small">'+fmtDate(c.startDate)+" — "+fmtDate(c.endDate)+"</p>"+extra+"</button>";
 }
@@ -1667,7 +1667,7 @@ function viewInicio(){
   }).join("");
   var myTerm = studentTermInfo(u.id);
   return '<h1 class="page-title">Mis clases</h1><p class="page-sub">Hola, '+esc(u.name)+'. Estas son las clases que llevas en este momento.</p>'+
-    '<div class="card"><h3>Tu cuatrimestre: '+esc(myTerm.label)+'</h3></div>'+
+    '<div class="card"><h3>Tu cuatrimestre: '+esc(myTerm.label)+'</h3><p class="muted" style="margin:.15rem 0 0">Programa: <b style="color:var(--ink)">'+esc(myTerm.program)+'</b></p></div>'+
     (myTerm.programComplete ? '<div class="alert-warn"><b>Ya terminaste tu programa de '+esc(myTerm.program)+'.</b> Cursaste todas las materias de tu etapa, hasta el '+esc(termLabel(myTerm.programMax))+'. Habla con administración: puedes <b>graduarte</b> o <b>continuar</b> con el siguiente programa (el cambio lo autoriza el super administrador).</div>' : "")+
     myAttHtml+
     salasBannerHtml()+
@@ -1691,7 +1691,7 @@ function viewHistorial(){
     var s=subjectById(c.subjectId);
     var extra = "";
     if(u.role==="alumno"){ var g=finalGrade(c.id,u.id); extra = '<div class="grow" style="text-align:right"><div class="muted small">Calificación final</div><div class="grade-big">'+(g==null?"—":g)+"</div></div>"; }
-    return '<div class="list-row"><div class="grow"><b>'+esc(s?s.name:"")+'</b>'+(classNameClean(c)?' · '+esc(classNameClean(c)):"")+'<div class="muted">'+fmtDate(c.startDate)+" — "+fmtDate(c.endDate)+'</div></div>'+extra+'<button class="btn small ghost" data-open-class="'+c.id+'">Ver</button></div>';
+    return '<div class="list-row"><div class="grow"><b>'+esc(s?s.name:"")+'</b>'+(s?' · '+esc(yearDisplay(s.year)):"")+'<div class="muted">'+fmtDate(c.startDate)+" — "+fmtDate(c.endDate)+'</div></div>'+extra+'<button class="btn small ghost" data-open-class="'+c.id+'">Ver</button></div>';
   }).join("");
   return '<h1 class="page-title">Historial</h1><p class="page-sub">Registro de clases ya impartidas / ya llevadas.</p>'+
     '<div class="card">'+(rows || '<p class="muted">Aún no hay clases finalizadas en el registro.</p>')+"</div>";
@@ -1853,7 +1853,7 @@ function adminPeople(role){
         if(!myClasses.length) expandHtml = '<div class="subject-history"><p class="muted" style="margin:.45rem 0">'+(role==="maestro" ? "Este maestro todavía no ha impartido ninguna clase." : "Este alumno todavía no lleva ninguna materia.")+"</p></div>";
         else expandHtml = '<div class="subject-history">'+myClasses.map(function(c){
           var s = subjectById(c.subjectId);
-          var line = '<div class="hist-row"><b>'+esc(s?s.name:"")+'</b>'+(classNameClean(c)?' · '+esc(classNameClean(c)):"")+' '+statusBadge(c.status)+'<div class="muted">';
+          var line = '<div class="hist-row"><b>'+esc(s?s.name:"")+'</b>'+(s?' · '+esc(yearDisplay(s.year)):"")+' '+statusBadge(c.status)+'<div class="muted">';
           if(role==="maestro"){
             line += 'Inicio: '+fmtDate(c.startDate)+' · Fin: '+fmtDate(c.endDate);
           } else {
@@ -2654,6 +2654,7 @@ function viewClase(){
     '<h1 class="page-title">'+esc(s?s.name:"Materia")+'</h1>'+
     '<p class="page-sub">'+(classNameClean(c)?esc(classNameClean(c))+" · ":"")+"Maestro: "+esc(t?t.name:"—")+" · "+fmtDate(c.startDate)+" — "+fmtDate(c.endDate)+" · "+statusBadge(c.status)+"</p>"+
     '<div class="tabs">'+tabs.map(function(tb){return '<button type="button" data-ctab="'+tb[0]+'" class="'+(ui.classTab===tb[0]?"active":"")+'">'+tb[1]+"</button>";}).join("");
+  if(isTeacherSide) html += '<button type="button" id="finalizarBtn" class="'+(c.status==="finalizada"?"active":"")+'" aria-pressed="'+(c.status==="finalizada"?"true":"false")+'" title="'+(c.status==="finalizada"?"Clase finalizada. Tócalo para activarla de nuevo.":"Tócalo para marcar la clase como finalizada.")+'">Finalizar</button>';
   if(isTeacherSide) html += '<button type="button" id="exportBtn" style="margin-left:auto">Constancia Excel</button>';
   html += "</div>";
   var classRooms = currentSalas().filter(function(r){ return r.claseId === c.id; });
@@ -2906,13 +2907,16 @@ function tabAsistencia(c, isTeacherSide, isStudent){
   var past = pastSessions.map(function(s){
     var p = Object.values(s.records).filter(function(v){return v==="presente";}).length;
     var f = Object.values(s.records).filter(function(v){return v==="ausente";}).length;
-    return '<div class="list-row"><div class="grow"><b>'+fmtDate(s.date)+'</b><div class="muted">'+p+" presentes · "+f+' faltas</div></div><button class="btn small ghost" data-att-load="'+s.date+'">Ver / editar</button></div>';
+    return '<div class="list-row"><div class="grow"><b>'+fmtDate(s.date)+'</b><div class="muted">'+p+" presentes · "+f+' faltas</div></div><button class="btn small ghost" data-att-load="'+s.date+'">Ver / editar</button><button class="btn small danger" data-att-del="'+s.date+'">Borrar</button></div>';
   }).join("");
-  return alertRows+'<div class="card"><h3>Tomar asistencia</h3>'+
+  var attOpen = !!ui.attFormOpen;
+  var attForm = attOpen ? '<div class="create-form">'+
     '<div class="field"><label>Fecha de la clase</label><input type="date" id="attDate" value="'+esc(date)+'" /></div>'+
     (c.studentIds.length ? rows : '<p class="muted">Esta clase no tiene alumnos asignados.</p>')+
     '<div class="actions"><button class="btn gold" id="attSave">Guardar asistencia</button></div>'+
-    '<p class="muted small">Solo hay un botón: <b>P = Presente</b>. Tócalo para quitar la P y el alumno queda como <b>Ausente</b>. Con <b>2 faltas</b> el alumno reprueba la clase; a la primera falta se genera la alerta.</p></div>'+
+    '<p class="muted small">Solo hay un botón: <b>P = Presente</b>. Tócalo para quitar la P y el alumno queda como <b>Ausente</b>. Con <b>2 faltas</b> el alumno reprueba la clase; a la primera falta se genera la alerta.</p></div>' : "";
+  return alertRows+'<div class="card"><button type="button" class="create-toggle" id="attToggle" aria-expanded="'+(attOpen?"true":"false")+'">Tomar asistencia<span class="plus" aria-hidden="true">'+(attOpen?"−":"+")+'</span></button>'+
+    attForm+'</div>'+
     '<div class="card"><h3>Sesiones registradas ('+pastSessions.length+')</h3>'+(past||'<p class="muted">Sin sesiones todavía.</p>')+"</div>";
 }
 function bindGradingList(scope){
@@ -3015,6 +3019,12 @@ function bindClase(){
   document.querySelectorAll("[data-ctab]").forEach(function(b){ b.addEventListener("click", function(){ ui.classTab=b.getAttribute("data-ctab"); ui.attDraft=null; render(); }); });
   var exp = document.getElementById("exportBtn");
   if(exp) exp.addEventListener("click", function(){ exportConstancia(c.id); });
+  var finBtn = document.getElementById("finalizarBtn");
+  if(finBtn) finBtn.addEventListener("click", function(){
+    c.status = c.status==="finalizada" ? "activa" : "finalizada";
+    saveDB(); render();
+    toast(c.status==="finalizada" ? "Clase finalizada. Sale de tus clases activas y pasa a tu Historial." : "Clase activada de nuevo. Ya puedes agregar contenido y tomar asistencia.");
+  });
   var addUnit = document.getElementById("addUnitBtn");
   if(addUnit) addUnit.addEventListener("click", function(){
     var title = document.getElementById("newUnitTitle").value.trim();
@@ -3106,7 +3116,19 @@ function bindClase(){
     avisarAlumnosFaltas(c, d, records, registrosPrevios);
     render(); toast("Asistencia guardada para el "+fmtDate(d)+".");
   });
-  document.querySelectorAll("[data-att-load]").forEach(function(b){ b.addEventListener("click", function(){ ui.attDate=b.getAttribute("data-att-load"); ui.attDraft=null; render(); window.scrollTo(0,0); }); });
+  document.querySelectorAll("[data-att-load]").forEach(function(b){ b.addEventListener("click", function(){ ui.attDate=b.getAttribute("data-att-load"); ui.attDraft=null; ui.attFormOpen=true; render(); window.scrollTo(0,0); }); });
+  var attToggle = document.getElementById("attToggle");
+  if(attToggle) attToggle.addEventListener("click", function(){ ui.attFormOpen = !ui.attFormOpen; render(); });
+  document.querySelectorAll("[data-att-del]").forEach(function(b){ b.addEventListener("click", function(){
+    var d = b.getAttribute("data-att-del");
+    openModal('<h2>Borrar sesión de asistencia</h2><p>Se borrará la asistencia del <b>'+fmtDate(d)+'</b> de esta clase, con sus presentes y faltas de ese día. Esta acción no se puede deshacer.</p>'+
+      '<div class="actions modal-actions"><button class="btn danger" id="attDelConfirm" style="flex:1">Sí, borrar</button><button class="btn ghost" onclick="closeModal()">Cancelar</button></div>');
+    document.getElementById("attDelConfirm").addEventListener("click", function(){
+      db.attendance = db.attendance.filter(function(a){ return !(a.classId===c.id && a.date===d); });
+      if(ui.attDate===d){ ui.attDate=null; ui.attDraft=null; }
+      saveDB(); closeModal(); render(); toast("Sesión de asistencia borrada.");
+    });
+  }); });
 }
 
 /* ---------------- Por calificar (maestro) ---------------- */
