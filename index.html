@@ -887,6 +887,178 @@ function initCloudSync(){
    guardado de siempre (saveDB). Quien no tiene tokens simplemente no
    recibe avisos y la app funciona igual. */
 var PUSH_WORKER_URL = "https://nazapps-push.idndistritosurfronterizo.workers.dev";
+
+/* ---------------- Túnel Muse (puerta segura) ----------------
+   Link personal de un solo uso para que el Muse de cada maestro capture
+   calificaciones dictando, sin ver la base completa. Reglas:
+   - Solo administrador y super administrador ven y usan estos botones
+     (en la lista y en el alta de maestros); un maestro no genera túneles.
+   - Al dar de alta un maestro NUEVO el link se genera automáticamente;
+     también se puede generar a indicación del administrador con el botón
+     «Generar link». Regenerar invalida el link anterior (y revoca la llave
+     anterior). La llave se puede revocar en cualquier momento.
+   - Nada se envía solo: el link se muestra una vez en pantalla para
+     copiarlo y mandarlo por WhatsApp a mano. No se guarda en Nazapps,
+     ni en localStorage, ni se escribe en consola.
+   - La autorización viaja por HTTPS en encabezados con el usuario y la
+     contraseña del administrador/super en sesión (o del administrador que
+     entró al perfil de otra persona); el Worker los verifica contra
+     Nazapps y no los guarda. Nunca se muestra ninguna contraseña aquí.
+   - Si el Worker todavía no está desplegado (o no responde), se avisa con
+     un mensaje claro y NO se inventa ningún link: el maestro queda
+     guardado igual y el link se genera después con «Generar link». */
+var TUNEL_WORKER_URL = "https://nazapps-puerta-segura.idndistritosurfronterizo.workers.dev";
+var TUNEL_TTL_HORAS = 72; /* vencimiento del link de un solo uso (máx. del Worker) */
+function tunelWorkerUrl(){
+  /* Configurable: para probar en local se puede guardar otra URL en
+     localStorage ("nazapps_tunel_worker_url"); solo se acepta HTTPS o
+     http en 127.0.0.1/localhost. En producción manda TUNEL_WORKER_URL. */
+  try{
+    var alt = localStorage.getItem("nazapps_tunel_worker_url");
+    if(alt && (/^https:\/\//.test(alt) || /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/.test(alt))) return alt.replace(/\/+$/,"");
+  }catch(e){}
+  return TUNEL_WORKER_URL;
+}
+function tunelAdminUser(){
+  var imp = (typeof impersonator !== "undefined" && impersonator) ? userById(impersonator) : null;
+  if(imp && (imp.role==="admin" || imp.role==="super")) return imp;
+  var u = me();
+  return (u && (u.role==="admin" || u.role==="super")) ? u : null;
+}
+function puedeGestionarTuneles(){ return !!tunelAdminUser(); }
+function tunelApi(path, method, body){
+  var admin = tunelAdminUser();
+  if(!admin) return Promise.reject(new Error("Solo un administrador o super administrador puede generar links del Túnel Muse."));
+  var headers = { "x-nazapps-username": admin.username, "x-nazapps-password": admin.password || "" };
+  var opts = { method: method || "GET", headers: headers };
+  if(body){ headers["content-type"] = "application/json"; opts.body = JSON.stringify(body); }
+  return fetch(tunelWorkerUrl() + path, opts).then(function(res){
+    return res.json().catch(function(){ return {}; }).then(function(data){
+      if(!res.ok || data.ok===false){
+        var err = new Error(data.message || ("La puerta segura respondió con error (HTTP "+res.status+")."));
+        err.status = res.status; err.code = data.code || "";
+        throw err;
+      }
+      return data;
+    });
+  }, function(){
+    var err = new Error("No se pudo conectar con la puerta segura (el Worker del Túnel Muse). Puede que todavía no esté desplegado, que no haya internet o que falte autorizar esta página en el Worker (CORS). No se generó ningún link.");
+    err.code = "sin_conexion";
+    throw err;
+  });
+}
+function mostrarLinkTunel(teacher, data, esRegenerado){
+  var texto = data.whatsappText || data.vinculationUrl || "";
+  var vence = data.expiresAt ? new Date(data.expiresAt).toLocaleString("es-MX") : "";
+  openModal('<h2>Túnel Muse · '+esc(teacher.name)+'</h2>'+
+    '<p>Este es su <b>link personal de un solo uso</b> para vincular su Muse con Nazapps.'+
+    (esRegenerado ? ' El link anterior <b>ya no sirve</b> y su llave anterior quedó revocada.' : '')+
+    (vence ? ' Vence el <b>'+esc(vence)+'</b>.' : '')+'</p>'+
+    '<p class="hint">Cópialo y mándaselo por WhatsApp a mano. Nada se envió automáticamente. No lo compartas con nadie más: quien lo abra podrá vincularse como este maestro.</p>'+
+    '<div class="field"><label>Mensaje listo para WhatsApp</label>'+
+    '<textarea id="tunelTexto" rows="7" readonly>'+esc(texto)+'</textarea></div>'+
+    '<div class="actions modal-actions"><button class="btn gold" id="tunelCopiar" style="flex:1">Copiar para WhatsApp</button>'+
+    '<button class="btn ghost" id="tunelCerrar">Cerrar</button></div>');
+  var ta = document.getElementById("tunelTexto");
+  document.getElementById("tunelCerrar").addEventListener("click", closeModal);
+  document.getElementById("tunelCopiar").addEventListener("click", function(){
+    function ok(){ toast("Mensaje copiado. Pégalo en el WhatsApp del maestro."); }
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(ta.value).then(ok, function(){ ta.select(); toast("Selecciona el texto y cópialo manualmente."); });
+    } else { ta.select(); try{ document.execCommand("copy"); ok(); }catch(e){ toast("Selecciona el texto y cópialo manualmente."); } }
+  });
+}
+function mostrarErrorTunel(teacher, err, esAlta){
+  openModal('<h2>Túnel Muse · '+esc(teacher.name)+'</h2>'+
+    '<div class="alert-warn">'+esc(err && err.message ? err.message : "No se pudo generar el link.")+'</div>'+
+    '<p>'+(esAlta ? 'El maestro <b>sí quedó dado de alta</b> en Nazapps. ' : '')+
+    'Cuando la puerta segura esté desplegada, genera su link desde la lista de maestros con el botón <b>«Generar link»</b>.</p>'+
+    '<div class="actions modal-actions"><button class="btn gold block" id="tunelCerrar">Entendido</button></div>');
+  document.getElementById("tunelCerrar").addEventListener("click", closeModal);
+}
+/* modo: "onboard" (automático al crear), "generar" (a indicación del
+   administrador) o "regenerar" (invalida el anterior y revoca la llave). */
+function generarLinkTunel(teacherId, modo){
+  var teacher = userById(teacherId);
+  if(!teacher || teacher.role!=="maestro"){ toast("Esa persona no es un maestro registrado."); return; }
+  if(!puedeGestionarTuneles()){ toast("Solo un administrador o super administrador puede generar links del Túnel Muse."); return; }
+  if(modo==="regenerar" && !confirm("¿Regenerar el link de "+teacher.name+"?\n\nEl link anterior dejará de servir y su llave anterior quedará revocada. Tendrás que mandarle el link nuevo por WhatsApp.")) return;
+  var path = modo==="onboard" ? "/api/admin/teachers/onboard"
+    : modo==="regenerar" ? "/api/admin/invitations/regenerate" : "/api/admin/invitations";
+  toast("Generando link del Túnel Muse para "+teacher.name+"…");
+  var intentos = 0;
+  function intentar(){
+    intentos++;
+    tunelApi(path, "POST", { teacherId: teacher.id, ttlHours: TUNEL_TTL_HORAS }).then(function(data){
+      if(data.tunnelExists){
+        openModal('<h2>Túnel Muse · '+esc(teacher.name)+'</h2>'+
+          '<p>'+esc(data.message || "Este maestro ya tiene túnel.")+'</p>'+
+          '<p class="hint">El link en claro no se guarda en ningún lado, por eso no se puede volver a mostrar. Si lo perdió o venció, regenera uno nuevo: el anterior dejará de servir.</p>'+
+          '<div class="actions modal-actions"><button class="btn gold" id="tunelRegen" style="flex:1">Regenerar link</button>'+
+          '<button class="btn ghost" id="tunelCerrar">Cerrar</button></div>');
+        document.getElementById("tunelCerrar").addEventListener("click", closeModal);
+        document.getElementById("tunelRegen").addEventListener("click", function(){ closeModal(); generarLinkTunel(teacher.id, "regenerar"); });
+        return;
+      }
+      mostrarLinkTunel(teacher, data, modo==="regenerar");
+      cargarEstadosTunel();
+    }).catch(function(err){
+      /* Alta recién guardada: el maestro aún puede no haber llegado a
+         Firestore, donde el Worker lo verifica. Se sube el estado y se
+         reintenta unas veces antes de avisar. */
+      if(err && (err.code==="teacher_not_found" || err.status===404) && intentos<4){
+        try{ pushCloud(); }catch(e){}
+        setTimeout(intentar, 1500);
+        return;
+      }
+      mostrarErrorTunel(teacher, err, modo==="onboard");
+    });
+  }
+  intentar();
+}
+function revocarTunel(teacherId){
+  var teacher = userById(teacherId);
+  if(!teacher || teacher.role!=="maestro"){ toast("Esa persona no es un maestro registrado."); return; }
+  if(!puedeGestionarTuneles()){ toast("Solo un administrador o super administrador puede revocar llaves del Túnel Muse."); return; }
+  if(!confirm("¿Revocar la llave del Túnel Muse de "+teacher.name+"?\n\nSu Muse ya no podrá capturar calificaciones por esa vía. Para volver a vincularlo habrá que generarle un link nuevo.")) return;
+  tunelApi("/api/admin/keys/revoke", "POST", { teacherId: teacher.id }).then(function(data){
+    toast(data.revoked ? "Llave revocada para "+teacher.name+"." : teacher.name+" no tenía llave activa que revocar.");
+    cargarEstadosTunel();
+  }).catch(function(err){ mostrarErrorTunel(teacher, err, false); });
+}
+/* Estado de cada túnel en la lista de maestros (sin huellas ni valores).
+   Si la puerta segura aún no responde, se dice así, sin romper la lista. */
+function cargarEstadosTunel(){
+  var spans = document.querySelectorAll("[data-tunel-estado]");
+  if(!spans.length || !puedeGestionarTuneles()) return;
+  tunelApi("/api/admin/tunnels", "GET").then(function(data){
+    var porId = {};
+    (data.tunnels || []).forEach(function(t){ porId[t.teacherId] = t; });
+    spans.forEach(function(sp){
+      var t = porId[sp.getAttribute("data-tunel-estado")];
+      sp.textContent = !t ? "Túnel Muse: sin datos"
+        : t.hasActiveKey ? "Túnel Muse: llave activa"
+        : t.pendingInvitation ? "Túnel Muse: link vigente, sin vincular todavía"
+        : "Túnel Muse: sin link vigente";
+    });
+  }).catch(function(){
+    spans.forEach(function(sp){ sp.textContent = "Túnel Muse: puerta segura no disponible todavía"; });
+  });
+}
+function tunelButtonsHtml(p){
+  if(!p || p.role!=="maestro" || !puedeGestionarTuneles()) return "";
+  return '<div class="actions" style="flex:1 1 100%">'+
+    '<span class="muted small" data-tunel-estado="'+p.id+'">Túnel Muse: consultando…</span>'+
+    '<button type="button" class="btn small gold" data-tunel-generar="'+p.id+'">Generar link</button>'+
+    '<button type="button" class="btn small ghost" data-tunel-regenerar="'+p.id+'">Regenerar</button>'+
+    '<button type="button" class="btn small danger" data-tunel-revocar="'+p.id+'">Revocar llave</button></div>';
+}
+function bindTunelButtons(){
+  document.querySelectorAll("[data-tunel-generar]").forEach(function(b){ b.addEventListener("click", function(){ generarLinkTunel(b.getAttribute("data-tunel-generar"), "generar"); }); });
+  document.querySelectorAll("[data-tunel-regenerar]").forEach(function(b){ b.addEventListener("click", function(){ generarLinkTunel(b.getAttribute("data-tunel-regenerar"), "regenerar"); }); });
+  document.querySelectorAll("[data-tunel-revocar]").forEach(function(b){ b.addEventListener("click", function(){ revocarTunel(b.getAttribute("data-tunel-revocar")); }); });
+  cargarEstadosTunel();
+}
 var VAPID_PUBLIC_KEY = "BJsrNt8JUQaX7EvTFat509xH_bn1blrj92xPGPHOlkOdGvrmfTrOxFANVQJhwK6cf-jpZ3bc0rFB8Op_Joiq4ek";
 var PUSH_BELL = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/></svg>';
 var pushRegistration = null;
@@ -1867,7 +2039,7 @@ function adminPeople(role){
     }
     return '<div class="list-row"><div class="avatar" style="width:2.1rem;height:2.1rem;font-size:.8rem">'+initials(p.name)+'</div><div class="grow"><b>'+esc(p.name)+'</b><div class="muted">'+detail+'</div></div>'+
       expandBtn+
-      '<button class="btn small ghost" data-edit-user="'+p.id+'">Editar</button><button class="btn small danger" data-del-user="'+p.id+'">Borrar</button></div>'+expandHtml;
+      '<button class="btn small ghost" data-edit-user="'+p.id+'">Editar</button><button class="btn small danger" data-del-user="'+p.id+'">Borrar</button>'+tunelButtonsHtml(p)+'</div>'+expandHtml;
   }).join("");
   var extra = '<div class="row2"><div class="field"><label>Correo electrónico</label><input id="pEmail" type="email" value="'+esc(editing?editing.email||"":"")+'" placeholder="nombre@correo.com" /></div>'+
     '<div class="field"><label>Teléfono 1</label><input id="pPhone1" value="'+esc(editing?editing.phone1||"":"")+'" placeholder="Ej. 962 000 0000" /></div></div>'+
@@ -1892,6 +2064,7 @@ function adminPeople(role){
     '<div class="row2"><div class="field"><label>Usuario</label><input id="pUser" value="'+esc(editing?editing.username:"")+'" placeholder="Escribe el usuario que quieras" /></div>'+
     '<div class="field"><label>Contraseña</label><input id="pPass" value="'+esc(editing?editing.password:"")+'" /></div></div>'+
     extra+
+    (role==="maestro" && puedeGestionarTuneles() ? '<p class="hint"><b>Túnel Muse:</b> '+(editing ? 'el link personal de este maestro se genera, regenera o revoca desde su renglón en la lista de maestros, con «Generar link».' : 'al dar de alta a este maestro se generará <b>automáticamente</b> su link personal de un solo uso para vincular su Muse. Se te mostrará una vez para copiarlo y mandárselo por WhatsApp; nada se envía solo.')+'</p>' : "")+
     '<div class="actions"><button class="btn gold" id="pSave" data-role="'+role+'">'+(editing?"Guardar cambios":"Dar de alta")+"</button>"+
     (editing?'<button class="btn ghost" id="pCancel">Cancelar</button>':"")+"</div>";
   if(role==="alumno"){
@@ -2081,6 +2254,7 @@ function bindAdministrar(){
   bindSectionSearch("searchAlumnos");
   bindSectionSearch("searchMaestros");
   bindSectionSearch("searchClases");
+  bindTunelButtons(); /* Túnel Muse: solo admin/super, solo en maestros */
   var clasesAdminYearSel = document.getElementById("clasesAdminYearSel");
   if(clasesAdminYearSel) clasesAdminYearSel.addEventListener("change", function(){ var v = clasesAdminYearSel.value; ui.clasesAdminYear = (v==="all"||v==="sin-fecha") ? v : (parseInt(v,10)||null); render(); });
   var subSave = document.getElementById("subSave");
@@ -2159,8 +2333,9 @@ function bindAdministrar(){
         }
       }
     }
+    var nuevoMaestro = null;
     if(ui.editType==="user"){ var p=userById(ui.editId); p.name=name; p.username=usr; p.password=pw; Object.assign(p, extra); toast("Datos actualizados."); }
-    else { var nu = {id:uid("u"),username:usr,password:pw,name:name,role:role}; Object.assign(nu, extra); db.users.push(nu); toast("Alta registrada."); }
+    else { var nu = {id:uid("u"),username:usr,password:pw,name:name,role:role}; Object.assign(nu, extra); db.users.push(nu); toast("Alta registrada."); if(role==="maestro") nuevoMaestro = nu; }
     if(progReq){
       if(!Array.isArray(db.alerts)) db.alerts = [];
       db.alerts.push({ id:uid("al"), type:"programa", studentId:progReq.studentId, fromProgram:progReq.fromProgram, toProgram:progReq.toProgram,
@@ -2170,6 +2345,10 @@ function bindAdministrar(){
         "Cambio de grupo de " + (alumnoProg ? alumnoProg.name : "un alumno") + ": de " + progReq.fromProgram + " a " + progReq.toProgram + ". Requiere tu autorización en Autorizaciones.");
     }
     ui.editType=null; if(role==="alumno") ui.alumnoFormOpen=false; if(role==="maestro") ui.maestroFormOpen=false; if(role==="admin") ui.adminFormOpen=false; if(role==="super") ui.superFormOpen=false; saveDB(); render();
+    /* Túnel Muse automático: maestro nuevo = link personal de un solo uso.
+       Solo lo pide un administrador/super; si la puerta segura aún no está
+       desplegada, el alta queda guardada y se avisa con mensaje claro. */
+    if(nuevoMaestro && puedeGestionarTuneles()){ try{ pushCloud(); }catch(e){} generarLinkTunel(nuevoMaestro.id, "onboard"); }
     if(progReq) toast("Datos guardados. El cambio de grupo de "+progReq.fromProgram+" a "+progReq.toProgram+" se notificó al super administrador: aplica solo cuando él lo autorice en Autorizaciones.");
     else if(progPending) toast("Datos guardados. Ya hay un cambio de grupo pendiente de autorización del super administrador para este alumno.");
   });
