@@ -131,6 +131,25 @@
   .list-row b{overflow-wrap:break-word}
   .list-row .muted{overflow-wrap:break-word}
   .list-row>.btn{white-space:nowrap;flex:none}
+  /* Ficha de persona (maestros/alumnos/admin): el nombre manda.
+     Nombre completo horizontal arriba, datos debajo y botones en filas
+     propias que se acomodan; nunca aprietan la columna del nombre. */
+  .person-row{display:block}
+  .person-head{display:flex;gap:.7rem;align-items:flex-start;min-width:0}
+  .person-head .avatar{flex:none}
+  .person-head .grow{flex:1 1 auto;min-width:0}
+  .person-name{display:block;font-size:1.02rem;line-height:1.3;overflow-wrap:break-word;word-break:normal}
+  .person-detail{overflow-wrap:break-word;word-break:normal}
+  .person-actions{display:flex;flex-wrap:wrap;gap:.45rem;align-items:center;margin-top:.6rem;max-width:100%}
+  .person-actions>.btn{white-space:nowrap;flex:0 1 auto;max-width:100%}
+  .person-actions>.actions{flex:1 1 100%;margin-top:.15rem;align-items:center}
+  .person-actions>.actions .btn{white-space:nowrap;flex:0 1 auto;max-width:100%}
+  @media (max-width:640px){
+    .person-head{gap:.55rem}
+    .person-actions>.btn{flex:1 1 auto;text-align:center}
+    .person-actions>.actions .btn{flex:1 1 auto;text-align:center}
+    .person-actions [data-tunel-estado]{flex:1 1 100%}
+  }
   /* Prioridad celular (la mayoría entra desde el teléfono): ninguna fila de
      lista se comprime; el texto conserva un ancho mínimo legible y los
      botones bajan completos a la línea siguiente. */
@@ -2037,9 +2056,9 @@ function adminPeople(role){
         }).join("")+"</div>";
       }
     }
-    return '<div class="list-row"><div class="avatar" style="width:2.1rem;height:2.1rem;font-size:.8rem">'+initials(p.name)+'</div><div class="grow"><b>'+esc(p.name)+'</b><div class="muted">'+detail+'</div></div>'+
-      expandBtn+
-      '<button class="btn small ghost" data-edit-user="'+p.id+'">Editar</button><button class="btn small danger" data-del-user="'+p.id+'">Borrar</button>'+tunelButtonsHtml(p)+'</div>'+expandHtml;
+    return '<div class="list-row person-row"><div class="person-head"><div class="avatar" style="width:2.1rem;height:2.1rem;font-size:.8rem">'+initials(p.name)+'</div><div class="grow"><b class="person-name">'+esc(p.name)+'</b><div class="muted person-detail">'+detail+'</div></div></div>'+
+      '<div class="person-actions">'+expandBtn+
+      '<button class="btn small ghost" data-edit-user="'+p.id+'">Editar</button><button class="btn small danger" data-del-user="'+p.id+'">Borrar</button>'+tunelButtonsHtml(p)+'</div></div>'+expandHtml;
   }).join("");
   var extra = '<div class="row2"><div class="field"><label>Correo electrónico</label><input id="pEmail" type="email" value="'+esc(editing?editing.email||"":"")+'" placeholder="nombre@correo.com" /></div>'+
     '<div class="field"><label>Teléfono 1</label><input id="pPhone1" value="'+esc(editing?editing.phone1||"":"")+'" placeholder="Ej. 962 000 0000" /></div></div>'+
@@ -2116,7 +2135,7 @@ function adminEstatus(){
     var inGroup = students.filter(function(s){return (s.status||"Activo")===g;});
     var rowsHtml = inGroup.map(function(s){
       var n = db.classes.filter(function(c){return c.studentIds.indexOf(s.id)>=0;}).length;
-      return '<div class="list-row"><div class="avatar" style="width:2.1rem;height:2.1rem;font-size:.8rem">'+initials(s.name)+'</div><div class="grow"><b>'+esc(s.name)+'</b><div class="muted">Usuario: '+esc(s.username)+" · "+n+' materia(s) · '+esc(s.church||"")+'<br>Cuatrimestre: '+esc(studentTermInfo(s.id).label)+'</div></div><button class="btn small" data-student-detail="'+s.id+'">Ver materias</button></div>';
+      return '<div class="list-row person-row"><div class="person-head"><div class="avatar" style="width:2.1rem;height:2.1rem;font-size:.8rem">'+initials(s.name)+'</div><div class="grow"><b class="person-name">'+esc(s.name)+'</b><div class="muted person-detail">Usuario: '+esc(s.username)+" · "+n+' materia(s) · '+esc(s.church||"")+'<br>Cuatrimestre: '+esc(studentTermInfo(s.id).label)+'</div></div></div><div class="person-actions"><button class="btn small" data-student-detail="'+s.id+'">Ver materias</button></div></div>';
     }).join("");
     var plural = {"Activo":"Activos","Inactivo":"Inactivos","Licencia":"En licencia","Graduado":"Graduados"}[g];
     html += '<div class="card"><h3>'+plural+' ('+inGroup.length+")</h3>"+(rowsHtml || '<p class="muted">Sin alumnos en este estatus.</p>')+"</div>";
