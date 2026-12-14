@@ -2249,8 +2249,15 @@ function adminClases(){
   var teachers = db.users.filter(function(u){return u.role==="maestro";});
   var subjOpts = db.subjects.map(function(s){return '<option value="'+s.id+'"'+(editing&&editing.subjectId===s.id?" selected":"")+'">'+esc(s.name)+(s.year?" \u00b7 "+esc(yearDisplay(s.year)):"")+"</option>";}).join("");
   var teachList = teachers.slice();
-  if(editing && editing.teacherId && !teachList.some(function(t){return t.id===editing.teacherId;})){
+  if(editing && editing.teacherId){
+    /* El maestro actual de la clase va PRIMERO en el selector y marcado
+       selected: si el navegador pierde la selección al re-renderizar
+       (p. ej. cuando la sincronización con la nube vuelve a pintar la
+       pantalla), el valor que queda es el maestro real de la clase y
+       nunca el primer maestro de la lista general. Si su cuenta no
+       tiene rol maestro, igual se incluye para no cambiarlo en silencio. */
     var curTeacher = userById(editing.teacherId);
+    teachList = teachList.filter(function(t){return t.id!==editing.teacherId;});
     if(curTeacher) teachList.unshift(curTeacher);
   }
   var teachOpts = teachList.map(function(t){return '<option value="'+t.id+'"'+(editing&&editing.teacherId===t.id?" selected":"")+'">'+esc(t.name)+"</option>";}).join("");
@@ -2333,6 +2340,22 @@ function bindAdministrar(){
   bindPasswordToggles();
   var clasesAdminYearSel = document.getElementById("clasesAdminYearSel");
   if(clasesAdminYearSel) clasesAdminYearSel.addEventListener("change", function(){ var v = clasesAdminYearSel.value; ui.clasesAdminYear = (v==="all"||v==="sin-fecha") ? v : (parseInt(v,10)||null); render(); });
+  /* Al editar una clase, fijar por código materia, maestro y estado con
+     los valores reales de la clase. No basta el atributo selected del
+     HTML generado: si la selección se pierde en un re-render, el
+     navegador muestra la primera opción (p. ej. el primer maestro de
+     la lista) y al guardar se cambiaría el maestro sin querer. */
+  if(ui.editType==="class"){
+    var editingCls = classById(ui.editId);
+    if(editingCls){
+      var selSubj = document.getElementById("clsSubject");
+      if(selSubj) selSubj.value = editingCls.subjectId;
+      var selTeach = document.getElementById("clsTeacher");
+      if(selTeach) selTeach.value = editingCls.teacherId;
+      var selStatus = document.getElementById("clsStatus");
+      if(selStatus) selStatus.value = editingCls.status;
+    }
+  }
   var subSave = document.getElementById("subSave");
   if(subSave) subSave.addEventListener("click", function(){
     var name=document.getElementById("subName").value.trim(), code=document.getElementById("subCode").value.trim();
@@ -2446,6 +2469,7 @@ function bindAdministrar(){
     var data = { subjectId:document.getElementById("clsSubject").value, teacherId:document.getElementById("clsTeacher").value,
       name:(prevCls && prevCls.name) || "", status:document.getElementById("clsStatus").value,
       startDate:document.getElementById("clsStart").value, endDate:document.getElementById("clsEnd").value, studentIds:[] };
+    if(!data.subjectId || !data.teacherId){ toast("Falta la materia o el maestro asignado: revisa el formulario antes de guardar."); return; }
     var subj = subjectById(data.subjectId);
     var sNum = subjectTermNum(subj);
     var editingClass = ui.editType==="class" ? classById(ui.editId) : null;
