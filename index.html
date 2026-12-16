@@ -987,7 +987,7 @@ function mostrarLinkTunel(teacher, data, esRegenerado){
     '<p>Este es su <b>link personal de un solo uso</b> para vincular su Muse con Nazapps.'+
     (esRegenerado ? ' El link anterior <b>ya no sirve</b> y su llave anterior quedó revocada.' : '')+
     (vence ? ' Vence el <b>'+esc(vence)+'</b>.' : '')+'</p>'+
-    '<p class="hint">Cópialo y mándaselo por WhatsApp a mano. Nada se envió automáticamente. No lo compartas con nadie más: quien lo abra podrá vincularse como este maestro.</p>'+
+    '<p class="hint">Cópialo y mándaselo por WhatsApp a mano. Nada se envió automáticamente. No lo compartas con nadie más: quien lo abra podrá vincularse como esta persona.</p>'+
     '<div class="field"><label>Mensaje listo para WhatsApp</label>'+
     '<textarea id="tunelTexto" rows="7" readonly>'+esc(texto)+'</textarea></div>'+
     '<div class="actions modal-actions"><button class="btn gold" id="tunelCopiar" style="flex:1">Copiar para WhatsApp</button>'+
@@ -995,7 +995,7 @@ function mostrarLinkTunel(teacher, data, esRegenerado){
   var ta = document.getElementById("tunelTexto");
   document.getElementById("tunelCerrar").addEventListener("click", closeModal);
   document.getElementById("tunelCopiar").addEventListener("click", function(){
-    function ok(){ toast("Mensaje copiado. Pégalo en el WhatsApp del maestro."); }
+    function ok(){ toast("Mensaje copiado. Pégalo en su WhatsApp."); }
     if(navigator.clipboard && navigator.clipboard.writeText){
       navigator.clipboard.writeText(ta.value).then(ok, function(){ ta.select(); toast("Selecciona el texto y cópialo manualmente."); });
     } else { ta.select(); try{ document.execCommand("copy"); ok(); }catch(e){ toast("Selecciona el texto y cópialo manualmente."); } }
@@ -1005,7 +1005,7 @@ function mostrarErrorTunel(teacher, err, esAlta){
   openModal('<h2>Vinculación WhatsApp · '+esc(teacher.name)+'</h2>'+
     '<div class="alert-warn">'+esc(err && err.message ? err.message : "No se pudo generar el link.")+'</div>'+
     '<p>'+(esAlta ? 'El maestro <b>sí quedó dado de alta</b> en Nazapps. ' : '')+
-    'Cuando la puerta segura esté desplegada, genera su link desde la lista de maestros con el botón <b>«Generar link»</b>.</p>'+
+    'Cuando la puerta segura esté desplegada, genera su link desde su ficha con el botón <b>«Generar link»</b>.</p>'+
     '<div class="actions modal-actions"><button class="btn gold block" id="tunelCerrar">Entendido</button></div>');
   document.getElementById("tunelCerrar").addEventListener("click", closeModal);
 }
@@ -1013,7 +1013,7 @@ function mostrarErrorTunel(teacher, err, esAlta){
    administrador) o "regenerar" (invalida el anterior y revoca la llave). */
 function generarLinkTunel(teacherId, modo){
   var teacher = userById(teacherId);
-  if(!teacher || teacher.role!=="maestro"){ toast("Esa persona no es un maestro registrado."); return; }
+  if(!teacher || (teacher.role!=="maestro" && teacher.role!=="alumno")){ toast("Esa persona no es maestro ni alumno registrado."); return; }
   if(!puedeGestionarTuneles()){ toast("Solo un administrador o super administrador puede generar links de vinculación."); return; }
   if(modo==="regenerar" && !confirm("¿Regenerar el link de "+teacher.name+"?\n\nEl link anterior dejará de servir y su llave anterior quedará revocada. Tendrás que mandarle el link nuevo por WhatsApp.")) return;
   var path = modo==="onboard" ? "/api/admin/teachers/onboard"
@@ -1025,7 +1025,7 @@ function generarLinkTunel(teacherId, modo){
     tunelApi(path, "POST", { teacherId: teacher.id, ttlHours: TUNEL_TTL_HORAS }).then(function(data){
       if(data.tunnelExists){
         openModal('<h2>Vinculación WhatsApp · '+esc(teacher.name)+'</h2>'+
-          '<p>'+esc(data.message || "Este maestro ya tiene túnel.")+'</p>'+
+          '<p>'+esc(data.message || "Esta persona ya tiene túnel.")+'</p>'+
           '<p class="hint">El link en claro no se guarda en ningún lado, por eso no se puede volver a mostrar. Si lo perdió o venció, regenera uno nuevo: el anterior dejará de servir.</p>'+
           '<div class="actions modal-actions"><button class="btn gold" id="tunelRegen" style="flex:1">Regenerar link</button>'+
           '<button class="btn ghost" id="tunelCerrar">Cerrar</button></div>');
@@ -1051,7 +1051,7 @@ function generarLinkTunel(teacherId, modo){
 }
 function revocarTunel(teacherId){
   var teacher = userById(teacherId);
-  if(!teacher || teacher.role!=="maestro"){ toast("Esa persona no es un maestro registrado."); return; }
+  if(!teacher || (teacher.role!=="maestro" && teacher.role!=="alumno")){ toast("Esa persona no es maestro ni alumno registrado."); return; }
   if(!puedeGestionarTuneles()){ toast("Solo un administrador o super administrador puede revocar llaves del Túnel Muse."); return; }
   if(!confirm("¿Revocar la llave del Túnel Muse de "+teacher.name+"?\n\nSu Muse ya no podrá capturar ni entregar nada por esa vía. Para volver a vincularlo habrá que generarle un link nuevo.")) return;
   tunelApi("/api/admin/keys/revoke", "POST", { teacherId: teacher.id }).then(function(data){
