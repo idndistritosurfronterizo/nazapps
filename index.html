@@ -365,7 +365,7 @@ var ui = { view:"inicio", classId:null, classTab:"unidades", editType:null, edit
    (una materia cuenta como cursada cuando el alumno estuvo inscrito en
    una clase de esa materia ya finalizada). Si intenta llevar una materia
    de otro cuatrimestre, se genera una alerta (db.alerts) que solo el
-   super administrador puede autorizar; al autorizarla, el alumno queda
+   director puede autorizar; al autorizarla, el alumno queda
    inscrito en esa clase aunque no le corresponda el cuatrimestre.
    ===================================================================== */
 var TERM_LABELS = ["","1er Cuatrimestre","2do Cuatrimestre","3er Cuatrimestre","4to Cuatrimestre","5to Cuatrimestre","6to Cuatrimestre","7mo Cuatrimestre","8vo Cuatrimestre","9no Cuatrimestre"];
@@ -376,7 +376,7 @@ function termLabel(n){ return TERM_LABELS[n] || "Sin cuatrimestre"; }
    NO en la materia: la materia solo lleva su cuatrimestre (1º a 9º).
    Si a un alumno se le asigna una materia cuyo cuatrimestre pasa el límite
    de su grupo (p. ej. una materia de 7º a un alumno de Diplomado Cristiano),
-   salta la alerta de autorización para el super administrador, igual que
+   salta la alerta de autorización para el director, igual que
    cuando la materia no es de su cuatrimestre automático.
    El Curso Propedéutico va antes de todo: no pertenece a ningún
    cuatrimestre (term 0) y lo puede llevar cualquier alumno, sea del
@@ -499,7 +499,7 @@ function isAuthorizedForSubject(studentId, subjectId){
 function pendingAlertFor(studentId, subjectId){
   return (db.alerts||[]).find(function(a){ return a.studentId===studentId && a.subjectId===subjectId && a.status==="pendiente"; });
 }
-function pendingAlertsCount(){ return (db && db.alerts ? db.alerts : []).filter(function(a){ return a.status==="pendiente"; }).length; }
+function pendingAlertsCount(){ return (db && db.alerts ? db.alerts : []).filter(function(a){ if(a.status!=="pendiente") return false; var st=(db.users||[]).find(function(u){return u.id===a.studentId;}); return !me() || inViewCampus(st||{}); }).length; }
 /* Migración única: registra las 52 materias del plan en su cuatrimestre,
    corrige nombre/clave/cuatrimestre/categoría de las que ya existían
    (conservando su id para no romper las clases) y borra las materias de
@@ -794,13 +794,13 @@ function seed(){
     C.teo.studentIds.forEach(function(sid,j){ rec[sid] = ((i+j)%6===2) ? "ausente" : "presente"; });
     ATT.push({id:"att_t"+i,classId:C.teo.id,date:d,records:rec});
   });
-  return { users:Object.values(U), subjects:Object.values(S), classes:Object.values(C), units:UN, assignments:AS, submissions:SUB, attendance:ATT, alerts:[], gradeRequests:[], curriculumV:1 };
+  return { campuses:[{id:"tapachula",name:"Campus Tapachula",city:"Tapachula",logo:""}], users:Object.values(U), subjects:Object.values(S), classes:Object.values(C), units:UN, assignments:AS, submissions:SUB, attendance:ATT, alerts:[], gradeRequests:[], curriculumV:1 };
 }
 function sanitizePasswords(target){ (target&&target.users||[]).forEach(function(u){ if(u.password){ u.hasPassword=true; u.password=""; } }); return target; }
 function persistLocal(){ sanitizePasswords(db); try{ localStorage.setItem(DB_KEY, JSON.stringify(db)); }catch(e){ toast("No se pudo guardar en este navegador."); } }
 function saveDB(){ sanitizePasswords(db); var raw = JSON.stringify(db); try{ localStorage.setItem(DB_KEY, raw); }catch(e){ toast("No se pudo guardar en este navegador."); } markLocalChange(raw); }
 function loadDB(){
-  try{ var raw = localStorage.getItem(DB_KEY); if(raw){ db = sanitizePasswords(JSON.parse(raw)); var chMig = migrateCurriculum(); if(migrateGrupo1()) chMig = true; if(chMig) persistLocal(); refreshStudentTerms(); return; } }catch(e){}
+  try{ var raw = localStorage.getItem(DB_KEY); if(raw){ db = ensureCampusesClient(sanitizePasswords(JSON.parse(raw))); var chMig = migrateCurriculum(); if(migrateGrupo1()) chMig = true; if(chMig) persistLocal(); refreshStudentTerms(); return; } }catch(e){}
   db = seed(); migrateCurriculum(); migrateGrupo1(); refreshStudentTerms(); persistLocal();
 }
 
@@ -827,7 +827,7 @@ function loadDB(){
    Modo prueba: abrir con ?prueba=paso2 usa colecciones naz2prueba_*
    y el documento estado_prueba_paso2, sin tocar producción. */
 var SYNC_META_KEY = "nazapps_syncmeta_v5";
-var SYNC_ENTITIES = ["users","subjects","classes","units","assignments","submissions","attendance","alerts","gradeRequests"];
+var SYNC_ENTITIES = ["campuses","users","subjects","classes","units","assignments","submissions","attendance","alerts","gradeRequests"];
 var SYNC_CAMPUS_ID = "tapachula"; /* campus actual; cada seminario nuevo tendrá el suyo */
 var syncPrueba = /[?&]prueba=paso2\b/.test(location.search || "");
 var SYNC_PREFIX = syncPrueba ? "naz2prueba_" : "naz2_";
@@ -897,7 +897,7 @@ function wrapperFor(op, writeId, nowIso){
   var rec = op.rec || {};
   return {
     data: op.raw,
-    campusId: rec.campusId || SYNC_CAMPUS_ID,
+    campusId: rec.campusId || (op.ent==="campuses" ? rec.id : SYNC_CAMPUS_ID),
     classId: rec.classId || "",
     studentId: rec.studentId || "",
     teacherId: rec.teacherId || "",
@@ -988,7 +988,7 @@ function buildDbFromRecords(colData, meta){
   return out;
 }
 function adoptDb(newDb){
-  db = sanitizePasswords(newDb);
+  db = ensureCampusesClient(sanitizePasswords(newDb));
   migrateCurriculum();
   var g1Changed = migrateGrupo1();
   refreshStudentTerms();
@@ -1158,7 +1158,7 @@ var PUSH_WORKER_URL = "https://nazapps-push.idndistritosurfronterizo.workers.dev
 /* ---------------- Túnel Muse (puerta segura) ----------------
    Link personal de un solo uso para que el Muse de cada maestro capture
    calificaciones dictando, sin ver la base completa. Reglas:
-   - Solo administrador y super administrador ven y usan estos botones
+   - Solo administrador y director ven y usan estos botones
      (en la lista y en el alta de maestros); un maestro no genera túneles.
    - Al dar de alta un maestro NUEVO el link se genera automáticamente;
      también se puede generar a indicación del administrador con el botón
@@ -1222,14 +1222,14 @@ function tunelWorkerUrl(){
 }
 function tunelAdminUser(){
   var imp = (typeof impersonator !== "undefined" && impersonator) ? userById(impersonator) : null;
-  if(imp && (imp.role==="admin" || imp.role==="super")) return imp;
+  if(imp && isCampusAdminUser(imp)) return imp;
   var u = me();
-  return (u && (u.role==="admin" || u.role==="super")) ? u : null;
+  return (u && (isCampusAdminUser(u))) ? u : null;
 }
 function puedeGestionarTuneles(){ return !!tunelAdminUser(); }
 function tunelApi(path, method, body){
   var admin = tunelAdminUser();
-  if(!admin) return Promise.reject(new Error("Solo un administrador o super administrador puede generar links de vinculación."));
+  if(!admin) return Promise.reject(new Error("Solo un administrador o director puede generar links de vinculación."));
   var headers = { "x-nazapps-username": admin.username, "x-nazapps-password": admin.password || "", "authorization": "Bearer " + secureToken() };
   var opts = { method: method || "GET", headers: headers };
   if(body){ headers["content-type"] = "application/json"; opts.body = JSON.stringify(body); }
@@ -1282,7 +1282,7 @@ function mostrarErrorTunel(teacher, err, esAlta){
 function generarLinkTunel(teacherId, modo){
   var teacher = userById(teacherId);
   if(!teacher || (teacher.role!=="maestro" && teacher.role!=="alumno")){ toast("Esa persona no es maestro ni alumno registrado."); return; }
-  if(!puedeGestionarTuneles()){ toast("Solo un administrador o super administrador puede generar links de vinculación."); return; }
+  if(!puedeGestionarTuneles()){ toast("Solo un administrador o director puede generar links de vinculación."); return; }
   if(modo==="regenerar" && !confirm("¿Regenerar el link de "+teacher.name+"?\n\nEl link anterior dejará de servir y su llave anterior quedará revocada. Tendrás que mandarle el link nuevo por WhatsApp.")) return;
   var path = modo==="onboard" ? "/api/admin/teachers/onboard"
     : modo==="regenerar" ? "/api/admin/invitations/regenerate" : "/api/admin/invitations";
@@ -1320,7 +1320,7 @@ function generarLinkTunel(teacherId, modo){
 function revocarTunel(teacherId){
   var teacher = userById(teacherId);
   if(!teacher || (teacher.role!=="maestro" && teacher.role!=="alumno")){ toast("Esa persona no es maestro ni alumno registrado."); return; }
-  if(!puedeGestionarTuneles()){ toast("Solo un administrador o super administrador puede revocar llaves del Túnel Muse."); return; }
+  if(!puedeGestionarTuneles()){ toast("Solo un administrador o director puede revocar llaves del Túnel Muse."); return; }
   if(!confirm("¿Revocar la llave del Túnel Muse de "+teacher.name+"?\n\nSu Muse ya no podrá capturar ni entregar nada por esa vía. Para volver a vincularlo habrá que generarle un link nuevo.")) return;
   tunelApi("/api/admin/keys/revoke", "POST", { teacherId: teacher.id }).then(function(data){
     toast(data.revoked ? "Llave revocada para "+teacher.name+"." : teacher.name+" no tenía llave activa que revocar.");
@@ -1556,7 +1556,7 @@ function avisarMaestroEntrega(a, alumno){
     enviarPush(maestro.pushTokens.slice(), "Tarea entregada", alumno.name + " entregó " + itemTitle(a) + " de " + materia);
   }catch(e){}
 }
-/* Tokens de todos los super administradores: a ellos les llegan los
+/* Tokens de todos los directores: a ellos les llegan los
    avisos de las solicitudes que solo ellos pueden autorizar. */
 function tokensDeSuperAdministradores(){
   var ids = db.users.filter(function(u){ return u.role === "super"; }).map(function(u){ return u.id; });
@@ -1564,7 +1564,7 @@ function tokensDeSuperAdministradores(){
 }
 /* Se creó una solicitud que requiere autorización del super
    administrador (materia fuera de cuatrimestre/grupo, cambio de grupo
-   o calificación manual) → aviso push a los super administradores. */
+   o calificación manual) → aviso push a los directores. */
 function avisarSuperAutorizacion(titulo, cuerpo){
   try{ enviarPush(tokensDeSuperAdministradores(), titulo, cuerpo); }catch(e){}
 }
@@ -1600,7 +1600,51 @@ function classById(id){ return db.classes.find(function(c){return c.id===id;}); 
 function unitById(id){ return db.units.find(function(u){return u.id===id;}); }
 function assignmentById(id){ return db.assignments.find(function(a){return a.id===id;}); }
 function me(){ return session ? userById(session) : null; }
-function roleName(r){ return {"super":"Super administrador",admin:"Administrador",maestro:"Maestro",alumno:"Alumno"}[r]||r; }
+function roleName(r){ return {"rector":"Rector","super":"Director",admin:"Administrador",maestro:"Maestro",alumno:"Alumno"}[r]||r; }
+/* ---- Multi-seminario (2026-12-18): roles visibles Alumno, Maestro,
+   Administrador (de campus), Director (de campus, rol interno "super")
+   y Rector (nacional, crea los campus). Tapachula es el primer campus.
+   La base nacional de materias/programas se comparte; personas, clases
+   y calificaciones se separan por campus en pantalla y en el servidor. */
+function ensureCampusesClient(target){
+  target = target || db; if(!target) return target;
+  if(!Array.isArray(target.campuses) || !target.campuses.length)
+    target.campuses = [{id:"tapachula",name:"Campus Tapachula",city:"Tapachula",logo:""}];
+  (target.users||[]).forEach(function(u){ if(!u.campusId) u.campusId = u.role==="rector" ? "nacional" : "tapachula"; });
+  (target.classes||[]).forEach(function(c){ if(!c.campusId) c.campusId = "tapachula"; });
+  return target;
+}
+function isRectorUser(u){ return !!u && u.role==="rector"; }
+function isDirectorUser(u){ return !!u && u.role==="super"; }
+function isCampusAdminUser(u){ return !!u && (isCampusAdminUser(u)||u.role==="rector"); }
+function campusOf(u){ return (u && u.campusId) || "tapachula"; }
+function campusById(id){ ensureCampusesClient(); return db.campuses.find(function(c){return c.id===id;}) || null; }
+function campusName(id){ var c=campusById(id); return c ? c.name : (id==="nacional" ? "Nacional" : "Campus Tapachula"); }
+function viewCampusId(){
+  var u=me(); if(!u) return "tapachula";
+  if(isRectorUser(u)) return ui.viewCampus || "tapachula";
+  return campusOf(u);
+}
+function inViewCampus(rec){ return !rec || (rec.campusId||"tapachula")===viewCampusId(); }
+function scopedUsers(role){ return db.users.filter(function(u){ return (!role||u.role===role) && (role==="rector" ? true : inViewCampus(u)); }); }
+function scopedClasses(){ return db.classes.filter(function(c){ return inViewCampus(c); }); }
+function rectorExists(){ return db.users.some(function(u){ return u.role==="rector"; }); }
+/* Jerarquía de creación (Marco, 2026-12-18): el rector crea el campus y
+   a su director; el director crea a su administrador; el administrador
+   crea maestros y alumnos. Editar dentro del alcance sigue permitido. */
+function canCreateRole(role){
+  var u=me(); if(!u) return false;
+  if(u.role==="rector") return role==="super"||role==="rector";
+  if(u.role==="super") return role==="admin";
+  if(u.role==="admin") return role==="maestro"||role==="alumno";
+  return false;
+}
+function creatorOfRole(role){
+  return {super:"el rector",rector:"el rector",admin:"el director de este campus",maestro:"el administrador de este campus",alumno:"el administrador de este campus"}[role]||"administración";
+}
+function secureApiCampus(path, body){
+  return secureApi(path, "POST", body);
+}
 function classLabel(c){ var s=subjectById(c.subjectId); return (s?s.name:"Materia")+" — "+c.name; }
 function unitsOf(classId){ return db.units.filter(function(u){return u.classId===classId;}); }
 function assignmentsOf(classId, onlyPublished){
@@ -1657,7 +1701,7 @@ function subpointsHtml(un, idx){
    su participación en foros y su asistencia (finalGrade). Cuando el maestro
    no calificó por tareas (todo fue en clase, un examen, etc.), puede pedir
    una calificación MANUAL para un alumno de su clase: la solicitud queda
-   "pendiente" en db.gradeRequests y SOLO vale cuando el super administrador
+   "pendiente" en db.gradeRequests y SOLO vale cuando el director
    la autoriza en su sección Autorizaciones. Mientras tanto sigue valiendo
    la suma normal, y si la solicitud se rechaza, la manual nunca se aplica. */
 function gradeRequestsOf(classId, studentId){
@@ -1676,7 +1720,7 @@ function authorizedManualGrade(classId, studentId){
   var g = Number(ok[ok.length-1].grade);
   return isNaN(g) ? null : Math.min(MAX_POINTS, Math.max(0, g));
 }
-function pendingGradeRequestsCount(){ return (db && db.gradeRequests ? db.gradeRequests : []).filter(function(r){ return r.status==="pendiente"; }).length; }
+function pendingGradeRequestsCount(){ return (db && db.gradeRequests ? db.gradeRequests : []).filter(function(r){ if(r.status!=="pendiente") return false; var cl=(db.classes||[]).find(function(c){return c.id===r.classId;}); return !me() || inViewCampus(cl||{}); }).length; }
 function finalGrade(classId, studentId){
   var manual = authorizedManualGrade(classId, studentId);
   if(manual!=null) return manual;
@@ -1940,7 +1984,7 @@ var ICONS = {
 };
 function navItems(){
   var u = me(); if(!u) return [];
-  if(u.role==="admin" || u.role==="super"){
+  if(isCampusAdminUser(u)){
     return [
       {view:"inicio",label:"Inicio",short:"Inicio",icon:ICONS.inicio},
       {view:"administrar",label:"Administrar",short:"Admin",icon:ICONS.admin},
@@ -2053,27 +2097,53 @@ function classCard(c, showTeacher){
 }
 function viewInicio(){
   var u = me();
-  if(u.role==="admin" || u.role==="super"){
-    var teachers = db.users.filter(function(x){return x.role==="maestro";}).length;
-    var students = db.users.filter(function(x){return x.role==="alumno";}).length;
-    var active = db.classes.filter(function(c){return c.status==="activa";}).length;
-    return '<h1 class="page-title">Panel '+(u.role==="super"?"del super administrador":"de administración")+'</h1>'+
-      '<p class="page-sub">Iglesia del Nazareno en México · Seminario A.R. Campus Tapachula</p>'+
+  if(isRectorUser(u) && !ui.rectorInCampus){
+    ensureCampusesClient();
+    var cards = db.campuses.map(function(cp){
+      var al=db.users.filter(function(x){return x.role==="alumno"&&(x.campusId||"tapachula")===cp.id;}).length;
+      var ma=db.users.filter(function(x){return x.role==="maestro"&&(x.campusId||"tapachula")===cp.id;}).length;
+      var cl=db.classes.filter(function(c){return (c.campusId||"tapachula")===cp.id&&c.status==="activa";}).length;
+      return '<div class="card"><h3>'+esc(cp.name)+(cp.test?' <span class="badge warn">Prueba</span>':'')+'</h3>'+
+        '<p class="muted">'+esc(cp.city||"")+' · '+al+' alumnos · '+ma+' maestros · '+cl+' clases activas</p>'+
+        '<div class="actions"><button class="btn gold" data-enter-campus="'+esc(cp.id)+'">Entrar a este seminario</button></div></div>';
+    }).join("");
+    return '<h1 class="page-title">Panel del rector</h1>'+
+      '<p class="page-sub">Seminapps · Todos los seminarios. Hola, '+esc(u.name)+'.</p>'+
+      '<div class="card"><h3>Nuevo seminario</h3>'+
+      '<div class="row2"><div class="field"><label>Nombre del campus</label><input id="ncName" placeholder="Ej. Campus Oaxaca" /></div>'+
+      '<div class="field"><label>Ciudad</label><input id="ncCity" placeholder="Ej. Oaxaca" /></div></div>'+
+      '<div class="field"><label>Logo (enlace, opcional)</label><input id="ncLogo" placeholder="https://…" /></div>'+
+      '<h3 style="margin-top:.6rem">Director de ese campus</h3>'+
+      '<div class="field"><label>Nombre completo</label><input id="ncAdminName" /></div>'+
+      '<div class="row2"><div class="field"><label>Usuario</label><input id="ncAdminUser" autocomplete="off" /></div>'+
+      '<div class="field"><label>Contraseña inicial</label><input id="ncAdminPass" type="password" autocomplete="new-password" /></div></div>'+
+      '<div class="actions"><button class="btn gold" id="ncCreate">Crear seminario y director</button></div>'+
+      '<p class="muted small">El rector le da a saber al director su usuario y contraseña. El director entra por el mismo enlace, solo ve su campus y crea a su administrador; el administrador crea a los maestros y alumnos.</p></div>'+
+      cards;
+  }
+  if(isCampusAdminUser(u)){
+    var teachers = scopedUsers("maestro").length;
+    var students = scopedUsers("alumno").length;
+    var active = scopedClasses().filter(function(c){return c.status==="activa";}).length;
+    return (isRectorUser(u) ? '<div class="actions"><button class="btn ghost" id="backCampuses">← Volver a todos los seminarios</button></div>' : '')+
+      '<h1 class="page-title">Panel '+(u.role==="rector"?"del rector":u.role==="super"?"del director":"de administración")+'</h1>'+
+      '<p class="page-sub">Iglesia del Nazareno en México · Seminario A.R. '+esc(campusName(viewCampusId()))+'</p>'+
       '<div class="stat-grid">'+
       '<button type="button" class="stat" data-stat-tab="materias"><b>'+db.subjects.length+'</b><span>Materias</span></button>'+
-      '<button type="button" class="stat" data-stat-tab="clases"><b>'+db.classes.length+'</b><span>Clases ('+active+' activas)</span></button>'+
+      '<button type="button" class="stat" data-stat-tab="clases"><b>'+scopedClasses().length+'</b><span>Clases ('+active+' activas)</span></button>'+
       '<button type="button" class="stat" data-stat-tab="maestros"><b>'+teachers+'</b><span>Maestros</span></button>'+
       '<button type="button" class="stat" data-stat-tab="alumnos"><b>'+students+'</b><span>Alumnos</span></button>'+
-      '<button type="button" class="stat" data-stat-tab="administradores"><b>'+db.users.filter(function(x){return x.role==="admin";}).length+'</b><span>Administradores</span></button>'+
-      '<button type="button" class="stat" data-stat-tab="superadministradores"><b>'+db.users.filter(function(x){return x.role==="super";}).length+'</b><span>Super administradores</span></button></div>'+
-      '<div class="card"><h3>Clases activas</h3>'+ (db.classes.filter(function(c){return c.status==="activa";}).map(function(c){
+      '<button type="button" class="stat" data-stat-tab="administradores"><b>'+scopedUsers("admin").length+'</b><span>Administradores</span></button>'+
+      '<button type="button" class="stat" data-stat-tab="superadministradores"><b>'+scopedUsers("super").length+'</b><span>Directores</span></button></div>'+
+      '<div class="card"><h3>Clases activas</h3>'+ (scopedClasses().filter(function(c){return c.status==="activa";}).map(function(c){
         var s=subjectById(c.subjectId), t=userById(c.teacherId);
         return '<div class="list-row"><div class="grow"><b>'+esc(s?s.name:"")+'</b>'+(classNameClean(c)?' · '+esc(classNameClean(c)):"")+'<div class="muted">Maestro: '+esc(t?t.name:"—")+" · "+c.studentIds.length+' alumnos</div></div><button class="btn small ghost" data-open-class="'+c.id+'">Abrir</button></div>';
       }).join("") || '<p class="muted">Sin clases activas.</p>') + "</div>"+
-      (pendingAlertsCount() ? '<div class="alert-warn">Tienes <b>'+pendingAlertsCount()+' solicitud(es) de autorización</b> por revisar: alumnos que quieren llevar una materia que no corresponde a su cuatrimestre o a su grupo, o cambios de grupo por autorizar.'+(u.role==="super" ? ' Solo tú, como super administrador, puedes autorizarlas.' : '')+'<div class="actions"><button class="btn gold small" data-goto="autorizaciones">Ver autorizaciones</button></div></div>' : "")+
-      (pendingGradeRequestsCount() ? '<div class="alert-warn">Tienes <b>'+pendingGradeRequestsCount()+' solicitud(es) de calificación manual</b> por revisar: maestros que piden poner una calificación sin tomar en cuenta la suma de tareas, foros y asistencia.'+(u.role==="super" ? ' Solo tú, como super administrador, puedes autorizarlas.' : '')+'<div class="actions"><button class="btn gold small" data-goto="autorizaciones">Ver autorizaciones</button></div></div>' : "")+
-      (function(){ var fin = db.users.filter(function(x){ return x.role==="alumno" && (x.status||"Activo")==="Activo" && studentTermInfo(x.id).programComplete; });
-        return fin.length ? '<div class="alert-warn"><b>'+fin.length+' alumno(s) ya terminaron su programa</b> y pueden graduarse o continuar con el siguiente (el cambio lo autoriza el super administrador): '+fin.map(function(x){ return esc(x.name)+' ('+esc(studentTermInfo(x.id).program)+')'; }).join(", ")+".</div>" : ""; })()+
+      (pendingAlertsCount() ? '<div class="alert-warn">Tienes <b>'+pendingAlertsCount()+' solicitud(es) de autorización</b> por revisar: alumnos que quieren llevar una materia que no corresponde a su cuatrimestre o a su grupo, o cambios de grupo por autorizar.'+(u.role==="super" ? ' Solo tú, como director, puedes autorizarlas.' : '')+'<div class="actions"><button class="btn gold small" data-goto="autorizaciones">Ver autorizaciones</button></div></div>' : "")+
+      (pendingGradeRequestsCount() ? '<div class="alert-warn">Tienes <b>'+pendingGradeRequestsCount()+' solicitud(es) de calificación manual</b> por revisar: maestros que piden poner una calificación sin tomar en cuenta la suma de tareas, foros y asistencia.'+(u.role==="super" ? ' Solo tú, como director, puedes autorizarlas.' : '')+'<div class="actions"><button class="btn gold small" data-goto="autorizaciones">Ver autorizaciones</button></div></div>' : "")+
+      (function(){ var fin = scopedUsers("alumno").filter(function(x){ return x.role==="alumno" && (x.status||"Activo")==="Activo" && studentTermInfo(x.id).programComplete; });
+        return fin.length ? '<div class="alert-warn"><b>'+fin.length+' alumno(s) ya terminaron su programa</b> y pueden graduarse o continuar con el siguiente (el cambio lo autoriza el director): '+fin.map(function(x){ return esc(x.name)+' ('+esc(studentTermInfo(x.id).program)+')'; }).join(", ")+".</div>" : ""; })()+
+      (!rectorExists() && u.role==="super" ? '<div class="card"><h3>Cuenta de rector (nivel nacional)</h3><p class="muted">Todavía no hay rector. El rector es quien crea los seminarios/campus nuevos. Crea su cuenta aquí; puede ser para ti o para quien designen los líderes.</p><div class="field"><label>Nombre completo</label><input id="rcName" /></div><div class="row2"><div class="field"><label>Usuario</label><input id="rcUser" autocomplete="off" /></div><div class="field"><label>Contraseña</label><input id="rcPass" type="password" autocomplete="new-password" /></div></div><div class="actions"><button class="btn gold" id="rcCreate">Crear cuenta de rector</button></div></div>' : '')+
       '<div class="card"><h3>Accesos frecuentes</h3><div class="actions">'+
       '<button class="btn" data-goto="administrar">Dar de alta y asignar</button>'+
       '<button class="btn gold" data-goto="carnet">Crear carnet de calificaciones</button>'+
@@ -2138,7 +2208,7 @@ function viewInicio(){
   var myTerm = studentTermInfo(u.id);
   return '<h1 class="page-title">Mis clases</h1><p class="page-sub">Hola, '+esc(u.name)+'. Estas son las clases que llevas en este momento.</p>'+
     '<div class="card"><h3>Tu cuatrimestre: '+esc(myTerm.label)+'</h3><p class="muted" style="margin:.15rem 0 0">Programa: <b style="color:var(--ink)">'+esc(myTerm.program)+'</b></p></div>'+
-    (myTerm.programComplete ? '<div class="alert-warn"><b>Ya terminaste tu programa de '+esc(myTerm.program)+'.</b> Cursaste todas las materias de tu etapa, hasta el '+esc(termLabel(myTerm.programMax))+'. Habla con administración: puedes <b>graduarte</b> o <b>continuar</b> con el siguiente programa (el cambio lo autoriza el super administrador).</div>' : "")+
+    (myTerm.programComplete ? '<div class="alert-warn"><b>Ya terminaste tu programa de '+esc(myTerm.program)+'.</b> Cursaste todas las materias de tu etapa, hasta el '+esc(termLabel(myTerm.programMax))+'. Habla con administración: puedes <b>graduarte</b> o <b>continuar</b> con el siguiente programa (el cambio lo autoriza el director).</div>' : "")+
     myAttHtml+
     salasBannerHtml()+
     (n.pendientes.length||n.rechazadas.length ? '<div class="card" style="border-color:var(--gold)"><b>Tienes '+n.pendientes.length+' tarea(s) pendiente(s)'+(n.rechazadas.length ? " y "+n.rechazadas.length+" rechazada(s) por corregir":"")+'.</b><div class="actions"><button class="btn gold small" data-goto="avisos">Ver avisos</button></div></div>' : "")+
@@ -2146,6 +2216,30 @@ function viewInicio(){
     '<p class="muted" style="margin-top:1rem">Usa el botón <b>+</b> para entregar rápido una tarea.</p>';
 }
 function bindInicio(){
+  document.querySelectorAll("[data-enter-campus]").forEach(function(b){ b.addEventListener("click", function(){ ui.viewCampus=b.getAttribute("data-enter-campus"); ui.rectorInCampus=true; render(); window.scrollTo(0,0); }); });
+  var backC=document.getElementById("backCampuses");
+  if(backC) backC.addEventListener("click", function(){ ui.rectorInCampus=false; render(); window.scrollTo(0,0); });
+  var nc=document.getElementById("ncCreate");
+  if(nc) nc.addEventListener("click", function(){
+    var body={name:document.getElementById("ncName").value.trim(),city:document.getElementById("ncCity").value.trim(),logo:document.getElementById("ncLogo").value.trim(),
+      adminName:document.getElementById("ncAdminName").value.trim(),adminUsername:document.getElementById("ncAdminUser").value.trim(),adminPassword:document.getElementById("ncAdminPass").value};
+    if(!body.name||!body.adminName||!body.adminUsername||!body.adminPassword){ toast("Completa el campus y su director."); return; }
+    nc.disabled=true;
+    secureApiCampus("/api/campuses/create", body).then(function(d){
+      toast("Seminario creado: "+(d.campus?d.campus.name:body.name)+". Dale a saber al director su usuario y contraseña para que entre por este mismo enlace.");
+      setTimeout(function(){ location.reload(); }, 900);
+    }).catch(function(e){ nc.disabled=false; toast(e.message||"No se pudo crear el seminario."); });
+  });
+  var rc=document.getElementById("rcCreate");
+  if(rc) rc.addEventListener("click", function(){
+    var body={name:document.getElementById("rcName").value.trim(),username:document.getElementById("rcUser").value.trim(),password:document.getElementById("rcPass").value};
+    if(!body.name||!body.username||!body.password){ toast("Completa nombre, usuario y contraseña del rector."); return; }
+    rc.disabled=true;
+    secureApiCampus("/api/rector/create", body).then(function(){
+      toast("Cuenta de rector creada. Ya puede entrar por este mismo enlace y crear seminarios.");
+      setTimeout(function(){ location.reload(); }, 900);
+    }).catch(function(e){ rc.disabled=false; toast(e.message||"No se pudo crear el rector."); });
+  });
   document.querySelectorAll("[data-goto]").forEach(function(b){ b.addEventListener("click", function(){ go(b.getAttribute("data-goto")); }); });
   document.querySelectorAll("[data-stat-tab]").forEach(function(b){ b.addEventListener("click", function(){ ui.adminTab = b.getAttribute("data-stat-tab"); ui.editType = null; ui.editId = null; go("administrar"); }); });
   var tYearSel = document.getElementById("teacherYearSel");
@@ -2156,7 +2250,7 @@ function viewHistorial(){
   var list = [];
   if(u.role==="maestro") list = db.classes.filter(function(c){return c.teacherId===u.id && c.status==="finalizada";});
   else if(u.role==="alumno") list = db.classes.filter(function(c){return c.studentIds.indexOf(u.id)>=0 && c.status==="finalizada";});
-  else list = db.classes.filter(function(c){return c.status==="finalizada";});
+  else list = scopedClasses().filter(function(c){return c.status==="finalizada";});
   var rows = list.map(function(c){
     var s=subjectById(c.subjectId);
     var extra = "";
@@ -2169,7 +2263,8 @@ function viewHistorial(){
 /* ---------------- Administrar (admin / super) ---------------- */
 function viewAdministrar(){
   var tab = ui.adminTab;
-  var tabs = [["materias","Materias"],["maestros","Maestros"],["alumnos","Alumnos"],["administradores","Administradores"],["superadministradores","Super administradores"],["clases","Clases y asignación"]];
+  var tabs = [["materias","Materias"],["maestros","Maestros"],["alumnos","Alumnos"],["administradores","Administradores"],["superadministradores","Directores"],["clases","Clases y asignación"]];
+  if(me() && me().role==="rector") tabs.splice(5,0,["rectores","Rectores"]);
   var html = '<h1 class="page-title">Administrar</h1>'+
     '<div class="tabs">'+tabs.map(function(t){return '<button type="button" data-atab="'+t[0]+'" class="'+(tab===t[0]?"active":"")+'">'+t[1]+"</button>";}).join("")+"</div>";
   if(tab==="materias") html += adminMaterias();
@@ -2177,6 +2272,7 @@ function viewAdministrar(){
   if(tab==="alumnos") html += adminPeople("alumno");
   if(tab==="administradores") html += adminPeople("admin");
   if(tab==="superadministradores") html += adminPeople("super");
+  if(tab==="rectores") html += adminPeople("rector");
   if(tab==="clases") html += adminClases();
   return html;
 }
@@ -2294,8 +2390,8 @@ function adminMaterias(){
     (subFormOpen ? '<div class="create-form">'+subFormFields+"</div>" : "")+"</div>"+
     '<div class="card"><h3>Materias registradas</h3>'+searchBoxHtml("searchMaterias","Buscar por nombre, clave, cuatrimestre o categoría…")+'<div data-search-list="materias">'+(list||'<p class="muted">Sin materias.</p>')+'</div><p class="muted" data-search-empty hidden>Sin resultados para tu búsqueda.</p></div>';
 }
-var ROLE_SINGULAR = {alumno:"alumno", maestro:"maestro", admin:"administrador", super:"super administrador"};
-var ROLE_PLURAL = {alumno:"Alumnos", maestro:"Maestros", admin:"Administradores", super:"Super administradores"};
+var ROLE_SINGULAR = {alumno:"alumno", maestro:"maestro", admin:"administrador", super:"director", rector:"rector"};
+var ROLE_PLURAL = {alumno:"Alumnos", maestro:"Maestros", admin:"Administradores", super:"Directores", rector:"Rectores"};
 /* Contraseña en listas/fichas: por defecto solo puntitos (el valor real
    NO se escribe en el HTML del renglón) y botón «Ver»/«Ocultar» que lo
    muestra solo al tocarlo, buscándolo en ese momento. Al volver a
@@ -2345,7 +2441,8 @@ function bindPasswordToggles(){
 }
 function adminPeople(role){
   var editing = ui.editType==="user" ? userById(ui.editId) : null;
-  var people = db.users.filter(function(u){return u.role===role;});
+  var puedeCrear = canCreateRole(role) || !!editing;
+  var people = scopedUsers(role);
   var list = people.map(function(p){
     var n = role==="maestro" ? db.classes.filter(function(c){return c.teacherId===p.id;}).length+" clase(s)"
           : role==="alumno" ? db.classes.filter(function(c){return c.studentIds.indexOf(p.id)>=0;}).length+" clase(s)"
@@ -2399,7 +2496,7 @@ function adminPeople(role){
       '<div class="row2"><div class="field"><label>Fecha de ingreso</label><input type="date" id="pEntry" value="'+esc(editing?editing.entryDate||todayISO():todayISO())+'" /></div>'+
       '<div class="field"><label>Cuatrimestre actual</label><select id="pTermFixed">'+tfOpts+'</select></div></div>'+
       '<div class="row2"><div class="field"><label>Estatus</label><select id="pStatus">'+sts.map(function(s){return '<option value="'+s+'"'+(editing&&editing.status===s?" selected":"")+">"+s+"</option>";}).join("")+"</select></div>"+
-      '<div class="field"><label>Programa</label><select id="pProgram">'+PROGRAM_LIST.map(function(pr){return '<option value="'+pr+'"'+((editing?editing.program||"Licenciatura":"Licenciatura")===pr?" selected":"")+">"+pr+"</option>";}).join("")+'</select>'+(function(){ var pp = editing ? (db.alerts||[]).find(function(a){ return a.type==="programa" && a.studentId===editing.id && a.status==="pendiente"; }) : null; return pp ? '<p class="hint" style="margin:.15rem 0 0"><b>Hay un cambio de grupo pendiente de autorización:</b> de '+esc(pp.fromProgram||"")+' a '+esc(pp.toProgram||"")+'. El alumno sigue en su grupo actual hasta que el super administrador lo autorice.</p>' : ""; })()+'</div></div>'+
+      '<div class="field"><label>Programa</label><select id="pProgram">'+PROGRAM_LIST.map(function(pr){return '<option value="'+pr+'"'+((editing?editing.program||"Licenciatura":"Licenciatura")===pr?" selected":"")+">"+pr+"</option>";}).join("")+'</select>'+(function(){ var pp = editing ? (db.alerts||[]).find(function(a){ return a.type==="programa" && a.studentId===editing.id && a.status==="pendiente"; }) : null; return pp ? '<p class="hint" style="margin:.15rem 0 0"><b>Hay un cambio de grupo pendiente de autorización:</b> de '+esc(pp.fromProgram||"")+' a '+esc(pp.toProgram||"")+'. El alumno sigue en su grupo actual hasta que el director lo autorice.</p>' : ""; })()+'</div></div>'+
       '';
   } else if(role==="maestro"){
     var levels = ["Licenciatura","Maestría","Doctorado"];
@@ -2407,7 +2504,7 @@ function adminPeople(role){
   } else {
     extra += '<div class="field"><label>&nbsp;</label><p class="hint" style="margin:0">El usuario y la contraseña se escriben libremente, tal como los escribas.</p></div></div>';
   }
-  var formFields = '<div class="field"><label>Nombre completo</label><input id="pName" value="'+esc(editing?editing.name:"")+'" /></div>'+
+  var formFields = !puedeCrear ? '<p class="muted">Las cuentas de '+ROLE_PLURAL[role].toLowerCase()+' las crea '+creatorOfRole(role)+'.</p>' : '<div class="field"><label>Nombre completo</label><input id="pName" value="'+esc(editing?editing.name:"")+'" /></div>'+
     '<div class="row2"><div class="field"><label>Usuario</label><input id="pUser" value="'+esc(editing?editing.username:"")+'" placeholder="Escribe el usuario que quieras" /></div>'+
     '<div class="field"><label for="pPass">Contraseña</label><div class="pass-field"><input id="pPass" type="password" autocomplete="off" value="'+esc(SECURE_MODE?"":(editing?editing.password:""))+'" placeholder="'+(SECURE_MODE&&editing?"Dejar vacío para conservar la actual":"")+'" /><button type="button" class="btn pass-toggle" id="pPassToggle" aria-pressed="false" aria-label="Ver contraseña">Ver</button></div></div></div>'+
     extra+
@@ -2433,13 +2530,13 @@ function adminPeople(role){
       '<div class="card"><h3>Administradores registrados</h3>'+(list||'<p class="muted">Sin registros.</p>')+"</div>";
   }
   var sFormOpen = editing ? true : !!ui.superFormOpen;
-  return '<div class="card"><button type="button" class="create-toggle" data-toggle-super-form aria-expanded="'+(sFormOpen?"true":"false")+'">'+(editing?"Editar super administrador":"Nuevo super administrador")+'<span class="plus" aria-hidden="true">'+(sFormOpen?"−":"+")+'</span></button>'+
+  return '<div class="card"><button type="button" class="create-toggle" data-toggle-super-form aria-expanded="'+(sFormOpen?"true":"false")+'">'+(editing?"Editar "+ROLE_SINGULAR[role]:"Nuevo "+ROLE_SINGULAR[role])+'<span class="plus" aria-hidden="true">'+(sFormOpen?"−":"+")+'</span></button>'+
     (sFormOpen ? '<div class="create-form">'+formFields+"</div>" : "")+"</div>"+
     '<div class="card"><h3>'+ROLE_PLURAL[role]+" registrados</h3>"+(list||'<p class="muted">Sin registros.</p>')+"</div>";
 }
 function adminEstatus(){
   var groups = ["Activo","Inactivo","Licencia","Graduado"];
-  var students = db.users.filter(function(u){return u.role==="alumno";});
+  var students = scopedUsers("alumno");
   var html = "";
   var sel = ui.statusStudent ? userById(ui.statusStudent) : null;
   if(sel){
@@ -2452,7 +2549,7 @@ function adminEstatus(){
       '<h3 style="margin-top:.4rem">'+esc(sel.name)+'</h3>'+
       '<p class="muted" style="margin-top:-.3rem">Usuario: <b>'+esc(sel.username)+'</b> · Contraseña: '+passwordHtml(sel)+' · '+studentStatusBadge(sel.status||"Activo")+'</p>'+
       '<p class="muted">Correo: '+esc(sel.email||"—")+' · Tel: '+esc([sel.phone1,sel.phone2].filter(Boolean).join(" · ")||"—")+'<br>Iglesia: '+esc(sel.church||"—")+' · Fecha de ingreso: '+fmtDate(sel.entryDate)+'<br>Cuatrimestre: <b style="color:var(--ink)">'+esc(studentTermInfo(sel.id).label)+'</b>'+(studentTermInfo(sel.id).fixed ? ' (fijado a mano en '+esc(termLabel(studentTermInfo(sel.id).fixed))+'; el automático aplica de ahí en adelante)' : ' (automático)')+' · Materias cursadas: '+studentTermInfo(sel.id).doneTotal+' de '+studentTermInfo(sel.id).totalPlan+'</p>'+
-      (studentTermInfo(sel.id).programComplete ? '<div class="alert-warn" style="margin-bottom:.8rem"><b>Ya terminó su programa de '+esc(studentTermInfo(sel.id).program)+'.</b> Puede graduarse o continuar con el siguiente programa; el cambio lo autoriza el super administrador.</div>' : "")+
+      (studentTermInfo(sel.id).programComplete ? '<div class="alert-warn" style="margin-bottom:.8rem"><b>Ya terminó su programa de '+esc(studentTermInfo(sel.id).program)+'.</b> Puede graduarse o continuar con el siguiente programa; el cambio lo autoriza el director.</div>' : "")+
       '<div class="table-scroll"><table class="rtable"><thead><tr><th>Materia</th><th>Maestro</th><th class="num">Calificación</th></tr></thead><tbody>'+
       (rows || '<tr><td colspan="3" class="muted">El alumno no tiene materias asignadas.</td></tr>')+"</tbody></table></div>"+
       '<div class="actions" style="margin-top:.8rem"><button class="btn gold" data-carnet-open="'+sel.id+'">Crear carnet</button>'+
@@ -2474,7 +2571,7 @@ function classStudentListHTML(subjectId, keepIds){
   var subj = subjectById(subjectId);
   var sNum = subjectTermNum(subj);
   var term = subj ? (subj.year||"") : "";
-  var students = db.users.filter(function(u){return u.role==="alumno";});
+  var students = scopedUsers("alumno");
   if(!students.length) return '<p class="muted" style="padding:.4rem .25rem">Primero da de alta alumnos.</p>';
   function rowHtml(st){
     var info = studentTermInfo(st.id);
@@ -2485,7 +2582,7 @@ function classStudentListHTML(subjectId, keepIds){
     var chk = enrolled ? " checked" : "";
     var tags = ' <span class="badge '+(mismatch ? "warn" : "info")+'">'+esc(info.label)+'</span>';
     if(overProgram && !authorized) tags += ' <span class="badge warn">Fuera de su grupo: llega hasta el '+esc(termLabel(info.programMax))+'</span>';
-    if(authorized && sNum>0 && (info.num!==sNum || overProgram)) tags += ' <span class="badge ok">Autorizado por el super administrador</span>';
+    if(authorized && sNum>0 && (info.num!==sNum || overProgram)) tags += ' <span class="badge ok">Autorizado por el director</span>';
     if(enrolled && mismatch && !authorized) tags += ' <span class="badge gray">Ya inscrito en esta clase</span>';
     if((st.status||"Activo")!=="Activo") tags += ' <span class="badge gray">'+esc(st.status||"Activo")+'</span>';
     return { html:'<label style="display:flex;gap:.55rem;align-items:center;padding:.5rem .25rem;min-height:2.5rem"><input type="checkbox" class="clsStudent" value="'+st.id+'"'+chk+' data-mismatch="'+((mismatch && !enrolled) ? "1" : "0")+'" style="width:1.15rem;height:1.15rem" /> <span>'+esc(st.name)+tags+"</span></label>", mismatch:(mismatch && !enrolled), enrolled:enrolled };
@@ -2516,9 +2613,9 @@ function bindStudentChecks(){
         var info = studentTermInfo(cb.value);
         var sN = subj ? subjectTermNum(subj) : 0;
         if(subj && sN>0 && sN>info.programMax){
-          toast("⚠ A "+(st?st.name:"este alumno")+" no le corresponde llevar "+subj.name+": la materia es del "+(subj.year||"")+" y su grupo ("+info.program+") solo llega hasta el "+termLabel(info.programMax)+". No quedará inscrito: al guardar, se enviará la solicitud de autorización al super administrador.");
+          toast("⚠ A "+(st?st.name:"este alumno")+" no le corresponde llevar "+subj.name+": la materia es del "+(subj.year||"")+" y su grupo ("+info.program+") solo llega hasta el "+termLabel(info.programMax)+". No quedará inscrito: al guardar, se enviará la solicitud de autorización al director.");
         } else {
-          toast("⚠ A "+(st?st.name:"este alumno")+" no le corresponde llevar "+(subj?subj.name:"esta materia")+" (está en "+info.label+"). Al guardar, se enviará la solicitud de autorización al super administrador.");
+          toast("⚠ A "+(st?st.name:"este alumno")+" no le corresponde llevar "+(subj?subj.name:"esta materia")+" (está en "+info.label+"). Al guardar, se enviará la solicitud de autorización al director.");
         }
       }
     });
@@ -2526,7 +2623,7 @@ function bindStudentChecks(){
 }
 function adminClases(){
   var editing = ui.editType==="class" ? classById(ui.editId) : null;
-  var teachers = db.users.filter(function(u){return u.role==="maestro";});
+  var teachers = scopedUsers("maestro");
   var subjOpts = db.subjects.map(function(s){return '<option value="'+s.id+'"'+(editing&&editing.subjectId===s.id?" selected":"")+'">'+esc(s.name)+(s.year?" \u00b7 "+esc(yearDisplay(s.year)):"")+"</option>";}).join("");
   var teachList = teachers.slice();
   if(editing && editing.teacherId){
@@ -2549,20 +2646,20 @@ function adminClases(){
      van primero en la lista. */
   var currentYear = new Date().getFullYear();
   var maxYear = Math.max(2025, currentYear);
-  db.classes.forEach(function(c){ var y=classYearOf(c); if(y && y>maxYear) maxYear=y; });
+  scopedClasses().forEach(function(c){ var y=classYearOf(c); if(y && y>maxYear) maxYear=y; });
   var years = [];
   for(var yy=2025; yy<=maxYear; yy++) years.push(yy);
-  var hasUndated = db.classes.some(function(c){ return classIsUndated(c); });
+  var hasUndated = scopedClasses().some(function(c){ return classIsUndated(c); });
   var selYear = ui.clasesAdminYear;
   var selIsSpecial = (selYear==="all" || selYear==="sin-fecha");
   if(!selYear || (!selIsSpecial && years.indexOf(selYear)<0)){
     /* Prioridad a las activas, contando también las sin fecha:
        una activa sin fecha hace válido cualquier año. */
-    var activeYears = years.filter(function(y2){ return db.classes.some(function(c){ return classMatchesYear(c,y2) && c.status==="activa"; }); });
+    var activeYears = years.filter(function(y2){ return scopedClasses().some(function(c){ return classMatchesYear(c,y2) && c.status==="activa"; }); });
     if(activeYears.length) selYear = activeYears[activeYears.length-1];
-    else if(db.classes.some(function(c){ return classMatchesYear(c,currentYear); })) selYear = currentYear;
+    else if(scopedClasses().some(function(c){ return classMatchesYear(c,currentYear); })) selYear = currentYear;
     else {
-      var withClasses = years.filter(function(y3){ return db.classes.some(function(c){ return classMatchesYear(c,y3); }); });
+      var withClasses = years.filter(function(y3){ return scopedClasses().some(function(c){ return classMatchesYear(c,y3); }); });
       selYear = withClasses.length ? withClasses[withClasses.length-1] : currentYear;
     }
     ui.clasesAdminYear = selYear;
@@ -2572,7 +2669,7 @@ function adminClases(){
     '<option value="sin-fecha"'+(selYear==="sin-fecha"?" selected":"")+">Sin fecha</option>";
   var selYearLabel = selYear==="all" ? "todos los años" : selYear==="sin-fecha" ? "sin fecha" : String(selYear);
   var statusOrder = { activa:0, propedeutico:1, finalizada:2, desactualizada:3 };
-  var yearClasses = db.classes.filter(function(c){ return classMatchesYear(c, selYear); }).slice().sort(function(a,b){
+  var yearClasses = scopedClasses().filter(function(c){ return classMatchesYear(c, selYear); }).slice().sort(function(a,b){
     var d = (statusOrder[a.status]==null?9:statusOrder[a.status]) - (statusOrder[b.status]==null?9:statusOrder[b.status]);
     if(d) return d;
     /* Con fecha primero (más reciente primero); sin fecha al final de su grupo */
@@ -2683,6 +2780,7 @@ function bindAdministrar(){
   var pSave=document.getElementById("pSave");
   if(pSave) pSave.addEventListener("click", function(){
     var role=pSave.getAttribute("data-role");
+    if(ui.editType!=="user" && !canCreateRole(role)){ toast("Las cuentas de "+ROLE_PLURAL[role].toLowerCase()+" las crea "+creatorOfRole(role)+"."); return; }
     var name=document.getElementById("pName").value.trim(), usr=document.getElementById("pUser").value.trim(), pw=document.getElementById("pPass").value.trim();
     if(!name||!usr){ toast("Completa el nombre y el usuario. Si la contraseña queda vacía, el usuario no podrá entrar hasta que un administrador le asigne una desde el registro."); return; }
     if(db.users.some(function(u){return u.username.toLowerCase()===usr.toLowerCase() && u.id!==ui.editId;})){ toast("Ese usuario ya existe."); return; }
@@ -2698,7 +2796,7 @@ function bindAdministrar(){
       extra.termFixed = parseInt((document.getElementById("pTermFixed")||{value:"0"}).value,10)||0;
       /* Cambio de grupo de un alumno YA registrado (p. ej. terminó su etapa
          y decide continuar con el siguiente grupo): NO se aplica directo.
-         Se notifica al super administrador y el cambio solo vale cuando él
+         Se notifica al director y el cambio solo vale cuando él
          lo autoriza en Autorizaciones. El alta nueva sí lleva su grupo
          desde el principio, sin autorización. */
       if(ui.editType==="user"){
@@ -2715,7 +2813,7 @@ function bindAdministrar(){
     var nuevoMaestro = null;
     var destinoPwId = ui.editType==="user" ? ui.editId : null;
     if(ui.editType==="user"){ var p=userById(ui.editId); p.name=name; p.username=usr; if(!SECURE_MODE) p.password=pw; if(SECURE_MODE && pw) p.hasPassword=true; Object.assign(p, extra); toast("Datos actualizados."); }
-    else { var nu = {id:uid("u"),username:usr,password:SECURE_MODE?"":pw,hasPassword:!!pw,name:name,role:role}; Object.assign(nu, extra); db.users.push(nu); destinoPwId = nu.id; toast("Alta registrada."); if(role==="maestro" || role==="alumno") nuevoMaestro = nu; }
+    else { var nu = {id:uid("u"),username:usr,password:SECURE_MODE?"":pw,hasPassword:!!pw,name:name,role:role,campusId:(role==="rector"?"nacional":viewCampusId())}; Object.assign(nu, extra); db.users.push(nu); destinoPwId = nu.id; toast("Alta registrada."); if(role==="maestro" || role==="alumno") nuevoMaestro = nu; }
     if(SECURE_MODE && pw && destinoPwId){
       secureApi("/api/auth/set-password", "POST", { userId: destinoPwId, password: pw })
         .then(function(){ toast("Contraseña guardada cifrada en el servidor."); })
@@ -2734,8 +2832,8 @@ function bindAdministrar(){
        Solo lo pide un administrador/super; si la puerta segura aún no está
        desplegada, el alta queda guardada y se avisa con mensaje claro. */
     if(nuevoMaestro && puedeGestionarTuneles()){ try{ pushCloud(); }catch(e){} generarLinkTunel(nuevoMaestro.id, "onboard"); }
-    if(progReq) toast("Datos guardados. El cambio de grupo de "+progReq.fromProgram+" a "+progReq.toProgram+" se notificó al super administrador: aplica solo cuando él lo autorice en Autorizaciones.");
-    else if(progPending) toast("Datos guardados. Ya hay un cambio de grupo pendiente de autorización del super administrador para este alumno.");
+    if(progReq) toast("Datos guardados. El cambio de grupo de "+progReq.fromProgram+" a "+progReq.toProgram+" se notificó al director: aplica solo cuando él lo autorice en Autorizaciones.");
+    else if(progPending) toast("Datos guardados. Ya hay un cambio de grupo pendiente de autorización del director para este alumno.");
   });
   var pCancel=document.getElementById("pCancel"); if(pCancel) pCancel.addEventListener("click", function(){ ui.editType=null; ui.alumnoFormOpen=false; ui.maestroFormOpen=false; ui.adminFormOpen=false; ui.superFormOpen=false; render(); });
   document.querySelectorAll("[data-edit-user]").forEach(function(b){ b.addEventListener("click", function(){ ui.editType="user"; ui.editId=b.getAttribute("data-edit-user"); var tgt=userById(ui.editId); if(tgt && tgt.role==="alumno") ui.alumnoFormOpen=true; if(tgt && tgt.role==="maestro") ui.maestroFormOpen=true; if(tgt && tgt.role==="admin") ui.adminFormOpen=true; if(tgt && tgt.role==="super") ui.superFormOpen=true; render(); window.scrollTo(0,0); }); });
@@ -2743,7 +2841,7 @@ function bindAdministrar(){
     var id=b.getAttribute("data-del-user");
     if(me() && id===me().id){ toast("No puedes borrar tu propia cuenta mientras estás dentro de la app."); return; }
     var target=userById(id);
-    if(target && target.role==="super" && db.users.filter(function(u){return u.role==="super";}).length<=1){ toast("Debe quedar al menos un super administrador."); return; }
+    if(target && target.role==="super" && scopedUsers("super").length<=1){ toast("Debe quedar al menos un director en este campus."); return; }
     db.users=db.users.filter(function(u){return u.id!==id;});
     db.classes.forEach(function(c){ c.studentIds=c.studentIds.filter(function(s){return s!==id;}); });
     saveDB(); render(); toast("Usuario borrado.");
@@ -2766,7 +2864,7 @@ function bindAdministrar(){
       /* No se inscribe si la materia no es de su cuatrimestre automático NI
          si el cuatrimestre de la materia pasa el límite del grupo del alumno
          (p. ej. materia de 7º para un alumno de Diplomado Cristiano):
-         en ambos casos se pide autorización al super administrador. */
+         en ambos casos se pide autorización al director. */
       if(!sNum || (inf.num===sNum && sNum<=inf.programMax) || isAuthorizedForSubject(sid, data.subjectId)){ allowed.push(sid); return; }
       blocked.push(sid);
     });
@@ -2774,7 +2872,7 @@ function bindAdministrar(){
     var classId = null, copiedUnits = 0;
     if(editingClass){ Object.assign(editingClass, data); classId = editingClass.id; }
     else {
-      data.id = uid("c"); db.classes.push(data); classId = data.id;
+      data.id = uid("c"); data.campusId = viewCampusId(); db.classes.push(data); classId = data.id;
       /* La clase nueva se lleva las unidades guardadas en la materia,
          con sus subpuntos, para que el maestro ya no las vuelva a crear. */
       var tpl = subj && Array.isArray(subj.units) ? subj.units : [];
@@ -2804,7 +2902,7 @@ function bindAdministrar(){
       openModal('<h2>⚠ Materia que no corresponde</h2>'+
         '<div class="alert-warn">A este(os) alumno(s) <b>no le(s) corresponde</b> llevar <b>'+esc(subj?subj.name:"esta materia")+'</b>, porque la materia es del '+esc(subj?subj.year:"")+' y no corresponde a su cuatrimestre automático o queda fuera del límite de su grupo:</div>'+
         '<p style="margin:.4rem 0 .8rem">'+names+'</p>'+
-        '<p>La clase <b>sí se guardó</b> con los demás alumnos, pero ellos <b>no quedaron inscritos todavía</b>. Se envió la <b>alerta de autorización al super administrador</b>: cuando él la autorice desde su sección <b>Autorizaciones</b>, quedarán inscritos en esta clase automáticamente.</p>'+
+        '<p>La clase <b>sí se guardó</b> con los demás alumnos, pero ellos <b>no quedaron inscritos todavía</b>. Se envió la <b>alerta de autorización al director</b>: cuando él la autorice desde su sección <b>Autorizaciones</b>, quedarán inscritos en esta clase automáticamente.</p>'+
         '<div class="modal-actions"><button class="btn gold block" id="authAlertClose">Entendido</button></div>');
       var ac = document.getElementById("authAlertClose");
       if(ac) ac.addEventListener("click", closeModal);
@@ -2842,7 +2940,7 @@ function bindAdministrar(){
   }); });
 }
 /* ---------------- Autorizaciones ----------------
-   Dos tipos de solicitud, y solo el super administrador puede autorizarlas
+   Dos tipos de solicitud, y solo el director puede autorizarlas
    o rechazarlas:
    1) Cuatrimestre: cuando se intenta inscribir a un alumno en una materia
       que no es de su cuatrimestre automático, se crea una alerta en
@@ -2853,7 +2951,7 @@ function bindAdministrar(){
       esa calificación es la que vale para el alumno en esa clase. */
 function viewAutorizaciones(){
   var u = me();
-  var alerts = (db.alerts||[]).slice().reverse();
+  var alerts = (db.alerts||[]).filter(function(a){ var st=userById(a.studentId); var cl=a.classId?classById(a.classId):null; return inViewCampus(st||cl||{}); }).slice().reverse();
   var pend = alerts.filter(function(a){ return a.status==="pendiente"; });
   var done = alerts.filter(function(a){ return a.status!=="pendiente"; });
   function rowHtml(a, withButtons){
@@ -2865,27 +2963,27 @@ function viewAutorizaciones(){
     if(a.type==="programa"){
       detail = '<div class="muted"><b style="color:var(--ink)">Cambio de grupo</b> (el alumno terminó su etapa o se le reasigna de grupo): de <b style="color:var(--ink)">'+esc(a.fromProgram||"")+'</b> a <b style="color:var(--ink)">'+esc(a.toProgram||"")+'</b>'+
         '<br>Solicitado por: '+esc(a.requestedByName||"Administración")+' · '+fmtDate(a.createdAt)+
-        (a.status!=="pendiente" ? '<br>'+(a.status==="autorizada"?"Autorizada":"Rechazada")+' por '+(decider?esc(decider.name):"el super administrador")+' · '+fmtDate(a.decidedAt) : "")+
+        (a.status!=="pendiente" ? '<br>'+(a.status==="autorizada"?"Autorizada":"Rechazada")+' por '+(decider?esc(decider.name):"el director")+' · '+fmtDate(a.decidedAt) : "")+
         '</div>';
     } else {
       detail = '<div class="muted">Materia: <b style="color:var(--ink)">'+esc(s?s.name:"—")+'</b> · '+esc(a.subjectTerm||(s?s.year:"")||"")+
         '<br>Cuatrimestre automático del alumno: <b style="color:var(--ink)">'+esc(a.studentTerm||"")+'</b>'+
         (c ? '<br>Clase: '+esc(classLabel(c)) : "")+
         '<br>Solicitado por: '+esc(a.requestedByName||"Administración")+' · '+fmtDate(a.createdAt)+
-        (a.status!=="pendiente" ? '<br>'+(a.status==="autorizada"?"Autorizada":"Rechazada")+' por '+(decider?esc(decider.name):"el super administrador")+' · '+fmtDate(a.decidedAt) : "")+
+        (a.status!=="pendiente" ? '<br>'+(a.status==="autorizada"?"Autorizada":"Rechazada")+' por '+(decider?esc(decider.name):"el director")+' · '+fmtDate(a.decidedAt) : "")+
         '</div>';
     }
     var html = '<div class="list-row"><div class="grow"><b>'+esc(st?st.name:"Alumno")+'</b> '+badge+detail+'</div>';
     if(withButtons){
-      if(u.role==="super") html += '<div class="actions" style="margin-top:0"><button class="btn small gold" data-auth-ok="'+a.id+'">Autorizar</button><button class="btn small danger" data-auth-no="'+a.id+'">Rechazar</button></div>';
-      else html += '<span class="muted small">Solo el super administrador puede autorizar.</span>';
+      if(u.role==="super"||u.role==="rector") html += '<div class="actions" style="margin-top:0"><button class="btn small gold" data-auth-ok="'+a.id+'">Autorizar</button><button class="btn small danger" data-auth-no="'+a.id+'">Rechazar</button></div>';
+      else html += '<span class="muted small">Solo el director puede autorizar.</span>';
     }
     return html + "</div>";
   }
   /* Solicitudes de calificación manual de los maestros: al autorizar una, esa
      calificación sustituye la suma de tareas, foros y asistencia del alumno
      en esa clase; al rechazarla, sigue valiendo la suma normal. */
-  var greqs = (db.gradeRequests||[]).slice().reverse();
+  var greqs = (db.gradeRequests||[]).filter(function(r){ var cl=classById(r.classId); return inViewCampus(cl||{}); }).slice().reverse();
   var gpend = greqs.filter(function(r){ return r.status==="pendiente"; });
   var gdone = greqs.filter(function(r){ return r.status!=="pendiente"; });
   function growHtml(r, withButtons){
@@ -2902,16 +3000,16 @@ function viewAutorizaciones(){
       '<br>Materia: <b style="color:var(--ink)">'+esc(s?s.name:"—")+'</b>'+(c && classNameClean(c) ? ' · Clase: '+esc(classNameClean(c)) : "")+
       '<br>Solicitada por: '+esc(t?t.name:"el maestro")+' · '+fmtDate(r.createdAt)+
       (r.reason ? '<br>Motivo: '+esc(r.reason) : "")+
-      (r.status!=="pendiente" ? '<br>'+(r.status==="autorizada"?"Autorizada":"Rechazada")+' por '+(decider?esc(decider.name):"el super administrador")+' · '+fmtDate(r.decidedAt) : "")+
+      (r.status!=="pendiente" ? '<br>'+(r.status==="autorizada"?"Autorizada":"Rechazada")+' por '+(decider?esc(decider.name):"el director")+' · '+fmtDate(r.decidedAt) : "")+
       '</div></div>';
     if(withButtons){
-      if(u.role==="super") html += '<div class="actions" style="margin-top:0"><button class="btn small gold" data-mg-ok="'+r.id+'">Autorizar</button><button class="btn small danger" data-mg-no="'+r.id+'">Rechazar</button></div>';
-      else html += '<span class="muted small">Solo el super administrador puede autorizar.</span>';
+      if(u.role==="super"||u.role==="rector") html += '<div class="actions" style="margin-top:0"><button class="btn small gold" data-mg-ok="'+r.id+'">Autorizar</button><button class="btn small danger" data-mg-no="'+r.id+'">Rechazar</button></div>';
+      else html += '<span class="muted small">Solo el director puede autorizar.</span>';
     }
     return html + "</div>";
   }
   return '<h1 class="page-title">Autorizaciones</h1>'+
-    '<p class="page-sub">Aquí llegan las solicitudes que <b>solo el super administrador</b> puede autorizar o rechazar: las <b>calificaciones manuales</b> que piden los maestros (al autorizar una, esa calificación sustituye la suma de tareas, foros y asistencia del alumno en esa clase), las de <b>cuatrimestre</b>, de alumnos a los que se les quiso asignar una materia que no corresponde a su cuatrimestre automático o que queda fuera del límite de su grupo (al autorizarlas, el alumno queda inscrito en esa clase de inmediato), y los <b>cambios de grupo</b> de un alumno ya registrado, por ejemplo cuando terminó su etapa y decide continuar con el siguiente grupo (al autorizarlos, el alumno pasa al nuevo grupo).</p>'+
+    '<p class="page-sub">Aquí llegan las solicitudes que <b>solo el director</b> puede autorizar o rechazar: las <b>calificaciones manuales</b> que piden los maestros (al autorizar una, esa calificación sustituye la suma de tareas, foros y asistencia del alumno en esa clase), las de <b>cuatrimestre</b>, de alumnos a los que se les quiso asignar una materia que no corresponde a su cuatrimestre automático o que queda fuera del límite de su grupo (al autorizarlas, el alumno queda inscrito en esa clase de inmediato), y los <b>cambios de grupo</b> de un alumno ya registrado, por ejemplo cuando terminó su etapa y decide continuar con el siguiente grupo (al autorizarlos, el alumno pasa al nuevo grupo).</p>'+
     '<div class="card"><h3>Calificaciones manuales pendientes ('+gpend.length+')</h3>'+(gpend.length ? gpend.map(function(r){ return growHtml(r,true); }).join("") : '<p class="muted">No hay solicitudes de calificación manual pendientes. Cuando un maestro pida poner una calificación sin tomar en cuenta la suma de tareas, la solicitud aparecerá aquí.</p>')+"</div>"+
     '<div class="card"><h3>Cuatrimestres y cambios de grupo pendientes ('+pend.length+')</h3>'+(pend.length ? pend.map(function(a){ return rowHtml(a,true); }).join("") : '<p class="muted">No hay solicitudes pendientes. Cuando un alumno sea seleccionado para una materia de otro cuatrimestre o fuera del límite de su grupo, o se pida un cambio de grupo, la alerta aparecerá aquí.</p>')+"</div>"+
     '<div class="card"><h3>Historial de calificaciones manuales</h3>'+(gdone.length ? gdone.map(function(r){ return growHtml(r,false); }).join("") : '<p class="muted">Todavía no se autoriza ni se rechaza ninguna calificación manual.</p>')+"</div>"+
@@ -2920,7 +3018,7 @@ function viewAutorizaciones(){
 function bindAutorizaciones(){
   document.querySelectorAll("[data-auth-ok]").forEach(function(b){ b.addEventListener("click", function(){
     var a = (db.alerts||[]).find(function(x){ return x.id===b.getAttribute("data-auth-ok"); });
-    if(!a || me().role!=="super") return;
+    if(!a || (me().role!=="super"&&me().role!=="rector")) return;
     a.status = "autorizada"; a.decidedBy = me().id; a.decidedAt = todayISO();
     var st = userById(a.studentId);
     if(a.type==="programa"){
@@ -2939,14 +3037,14 @@ function bindAutorizaciones(){
   }); });
   document.querySelectorAll("[data-auth-no]").forEach(function(b){ b.addEventListener("click", function(){
     var a = (db.alerts||[]).find(function(x){ return x.id===b.getAttribute("data-auth-no"); });
-    if(!a || me().role!=="super") return;
+    if(!a || (me().role!=="super"&&me().role!=="rector")) return;
     a.status = "rechazada"; a.decidedBy = me().id; a.decidedAt = todayISO();
     saveDB(); render();
     toast("Solicitud rechazada.");
   }); });
   document.querySelectorAll("[data-mg-ok]").forEach(function(b){ b.addEventListener("click", function(){
     var r = (db.gradeRequests||[]).find(function(x){ return x.id===b.getAttribute("data-mg-ok"); });
-    if(!r || me().role!=="super") return;
+    if(!r || (me().role!=="super"&&me().role!=="rector")) return;
     r.status = "autorizada"; r.decidedBy = me().id; r.decidedAt = todayISO();
     saveDB(); render();
     var st = userById(r.studentId);
@@ -2954,7 +3052,7 @@ function bindAutorizaciones(){
   }); });
   document.querySelectorAll("[data-mg-no]").forEach(function(b){ b.addEventListener("click", function(){
     var r = (db.gradeRequests||[]).find(function(x){ return x.id===b.getAttribute("data-mg-no"); });
-    if(!r || me().role!=="super") return;
+    if(!r || (me().role!=="super"&&me().role!=="rector")) return;
     r.status = "rechazada"; r.decidedBy = me().id; r.decidedAt = todayISO();
     saveDB(); render();
     toast("Calificación manual rechazada. Sigue valiendo la suma de tareas, foros y asistencia.");
@@ -2980,19 +3078,19 @@ function classMatchesYear(c, year){
 function viewClasesAdmin(){
   var currentYear = new Date().getFullYear();
   var maxYear = Math.max(2025, currentYear);
-  db.classes.forEach(function(c){ var y = classYearOf(c); if(y && y>maxYear) maxYear = y; });
+  scopedClasses().forEach(function(c){ var y = classYearOf(c); if(y && y>maxYear) maxYear = y; });
   var years = [];
   for(var y=2025; y<=maxYear; y++) years.push(y);
-  var hasUndated = db.classes.some(function(c){ return classIsUndated(c); });
+  var hasUndated = scopedClasses().some(function(c){ return classIsUndated(c); });
   var selYear = ui.clasesYear;
   var selIsSpecial = (selYear==="all" || selYear==="sin-fecha");
   if(!selYear || (!selIsSpecial && years.indexOf(selYear)<0)){
     /* Prioridad: año en curso si tiene clases (incluidas las sin fecha);
        si no, el año más reciente con clases. Las sin fecha cuentan
        para todos los años, así nunca queda una vista vacía por ellas. */
-    if(db.classes.some(function(c){ return classMatchesYear(c,currentYear); })) selYear = currentYear;
+    if(scopedClasses().some(function(c){ return classMatchesYear(c,currentYear); })) selYear = currentYear;
     else {
-      var withClasses = years.filter(function(yy){ return db.classes.some(function(c){ return classMatchesYear(c,yy); }); });
+      var withClasses = years.filter(function(yy){ return scopedClasses().some(function(c){ return classMatchesYear(c,yy); }); });
       selYear = withClasses.length ? withClasses[withClasses.length-1] : currentYear;
     }
     ui.clasesYear = selYear;
@@ -3007,7 +3105,7 @@ function viewClasesAdmin(){
     ["desactualizada","DESACTUALIZADAS"],
     ["propedeutico","PROPEDÉUTICO"]
   ];
-  var yearClasses = db.classes.filter(function(c){ return classMatchesYear(c, selYear); });
+  var yearClasses = scopedClasses().filter(function(c){ return classMatchesYear(c, selYear); });
   var totalUndated = yearClasses.filter(function(c){ return classIsUndated(c); }).length;
   var html = '<h1 class="page-title">Clases</h1>'+
     '<div class="card"><div class="field"><label>Año</label><select id="clasesYearSel">'+yearOpts+'</select><p class="hint" style="margin:.25rem 0 0">'+yearClasses.length+' clase(s) en '+selYearLabel+(totalUndated?' · '+totalUndated+' sin fecha':'')+'.</p></div>'+
@@ -3060,9 +3158,9 @@ function bindClasesAdmin(){
   });
 }
 
-/* ---------------- Carnet (super administrador) ---------------- */
+/* ---------------- Carnet (director) ---------------- */
 function viewCarnet(){
-  var students = db.users.filter(function(u){return u.role==="alumno";});
+  var students = scopedUsers("alumno");
   var sel = ui.carnetStudent || (students[0] && students[0].id);
   var html = '<h1 class="page-title">Carnet de calificaciones</h1><p class="page-sub">Elige un alumno para generar su carnet con todas sus clases y calificaciones.</p>'+
     '<div class="card"><div class="field" style="margin-bottom:0"><label>Alumno</label><select id="carnetSel">'+
@@ -3210,7 +3308,7 @@ function viewClase(){
   if(!c) return '<div class="empty">Esta clase ya no existe.</div>';
   var u = me();
   var s = subjectById(c.subjectId), t = userById(c.teacherId);
-  var isTeacherSide = (u.role==="maestro" && c.teacherId===u.id) || u.role==="admin" || u.role==="super";
+  var isTeacherSide = (u.role==="maestro" && c.teacherId===u.id) || isCampusAdminUser(u);
   var isStudent = u.role==="alumno";
   var tabs = [["unidades", isStudent?"Unidades y tareas":"Unidades"]];
   if(isTeacherSide) tabs.push(["calificaciones","Calificaciones"]);
@@ -3374,11 +3472,11 @@ function tabCalificaciones(c){
     var b = gradeBreakdown(c.id, sid);
     if(!b.has) return '<div class="list-row"><div class="grow"><b>'+esc(st.name)+'</b><div class="muted small">Aún no tiene tareas calificadas, participación calificada en foros ni asistencia registrada.</div></div><div style="text-align:right;flex:none"><div class="muted small">Parcial acumulado</div><b>— / 100</b></div></div>';
     return '<div class="list-row"><div class="grow"><b>'+esc(st.name)+'</b>'+(b.manual!=null ? ' <span class="badge ok">Calificación manual autorizada</span>' : "")+
-      '<div class="muted small">Tareas calificadas: <b>'+b.tareas+' / '+b.tareasMax+' pts</b> · Participación en foros: <b>'+b.foros+' / '+b.forosMax+' pts</b> · Asistencia: <b>'+b.asistencia+' / '+ATTENDANCE_POINTS+' pts</b>'+(b.manual!=null ? '<br>El total que vale es la <b>calificación manual autorizada</b> por el super administrador; la suma de arriba queda solo como referencia.' : "")+'</div></div>'+
+      '<div class="muted small">Tareas calificadas: <b>'+b.tareas+' / '+b.tareasMax+' pts</b> · Participación en foros: <b>'+b.foros+' / '+b.forosMax+' pts</b> · Asistencia: <b>'+b.asistencia+' / '+ATTENDANCE_POINTS+' pts</b>'+(b.manual!=null ? '<br>El total que vale es la <b>calificación manual autorizada</b> por el director; la suma de arriba queda solo como referencia.' : "")+'</div></div>'+
       '<div style="text-align:right;flex:none"><div class="muted small">'+(b.manual!=null ? "Calificación manual" : "Parcial acumulado")+'</div><span class="grade-big" style="font-size:1.6rem">'+b.total+'</span> <b>/ 100</b></div></div>';
   }).join("");
   /* Calificación manual: el maestro la solicita por alumno cuando no calificó
-     por tareas; no se aplica hasta que el super administrador la autoriza. */
+     por tareas; no se aplica hasta que el director la autoriza. */
   var viewer = me();
   var manualRows = c.studentIds.map(function(sid){
     var st = userById(sid); if(!st) return "";
@@ -3395,7 +3493,7 @@ function tabCalificaciones(c){
       html += '<div style="margin-top:.3rem"><span class="badge ok">Calificación manual autorizada: '+b.manual+' / 100</span> <span class="muted small">Es la que vale como calificación del alumno.'+(decider ? ' Autorizada por '+esc(decider.name)+' · '+fmtDate(authReq.decidedAt)+'.' : "")+'</span></div>';
     }
     if(pend){
-      html += '<div style="margin-top:.3rem"><span class="badge warn">Solicitud pendiente: '+pend.grade+' / 100</span> <span class="muted small">Enviada el '+fmtDate(pend.createdAt)+' — esperando la autorización del super administrador. Mientras tanto sigue valiendo la suma normal.</span>'+
+      html += '<div style="margin-top:.3rem"><span class="badge warn">Solicitud pendiente: '+pend.grade+' / 100</span> <span class="muted small">Enviada el '+fmtDate(pend.createdAt)+' — esperando la autorización del director. Mientras tanto sigue valiendo la suma normal.</span>'+
         (pend.reason ? '<div class="muted small">Motivo: '+esc(pend.reason)+'</div>' : "")+
         (viewer.role==="maestro" ? '<div class="actions" style="margin-top:.4rem"><button class="btn small danger" data-mg-cancel="'+pend.id+'">Cancelar solicitud</button></div>' : "")+'</div>';
     } else {
@@ -3418,7 +3516,7 @@ function tabCalificaciones(c){
     '<p class="muted small">El total parcial que lleva cada alumno hasta el momento: suma de sus tareas ya calificadas, su participación en foros ya calificada y su acumulado por asistencia. Se actualiza conforme se califican más tareas y foros y se registra más asistencia; al terminar la clase, este total es la calificación final.</p>'+
     (parcialRows || '<p class="muted">Esta clase no tiene alumnos asignados.</p>')+"</div>"+
     '<div class="card"><h3>Calificación manual (con autorización)</h3>'+
-    '<p class="muted small">Si en esta clase no calificaste por tareas —porque todo se evaluó en clase, con un examen u otro medio— puedes ponerle a un alumno una <b>calificación manual sobre 100</b>, sin tomar en cuenta la suma de tareas, foros y asistencia. <b>No se aplica de inmediato:</b> se envía una <b>solicitud de autorización al super administrador</b> y solo cuando él la autoriza, esa calificación sustituye a la suma en todas partes (aquí, en el carnet, en la constancia y en el historial). Si la rechaza, sigue valiendo la suma normal.</p>'+
+    '<p class="muted small">Si en esta clase no calificaste por tareas —porque todo se evaluó en clase, con un examen u otro medio— puedes ponerle a un alumno una <b>calificación manual sobre 100</b>, sin tomar en cuenta la suma de tareas, foros y asistencia. <b>No se aplica de inmediato:</b> se envía una <b>solicitud de autorización al director</b> y solo cuando él la autoriza, esa calificación sustituye a la suma en todas partes (aquí, en el carnet, en la constancia y en el historial). Si la rechaza, sigue valiendo la suma normal.</p>'+
     (manualRows || '<p class="muted">Esta clase no tiene alumnos asignados.</p>')+"</div>"+
     '<div class="card"><h3>Calificaciones por unidad y tarea</h3>'+
     '<p class="muted small">Orden: primero la unidad, luego la tarea y dentro la lista de alumnos que la enviaron. En cada entrega puedes calificar, rechazar y conversar con el alumno en su chat. Aquí también se califica la participación en los foros: en cada foro se muestran los alumnos que participaron y puedes ponerle a cada uno sus puntos de participación, hasta el máximo del foro; esos puntos cuentan en la calificación final. Toca una unidad o tarea para expandirla o recogerla.</p>'+
@@ -3553,7 +3651,7 @@ function bindGradingList(scope){
     d.addEventListener("toggle", function(){ ui.expanded[d.getAttribute("data-fold")] = d.open; });
   });
   /* Calificación manual: el maestro envía la solicitud; queda pendiente hasta
-     que el super administrador la autorice en su sección Autorizaciones. */
+     que el director la autorice en su sección Autorizaciones. */
   scope.querySelectorAll("[data-mg-request]").forEach(function(b){ b.addEventListener("click", function(){
     var sid = b.getAttribute("data-mg-request");
     var c = classById(ui.classId); if(!c) return;
@@ -3571,7 +3669,7 @@ function bindGradingList(scope){
     var subjMg = subjectById(c.subjectId);
     avisarSuperAutorizacion("Autorización pendiente",
       (me() ? me().name : "Un maestro") + " pide calificación manual de " + gv + " para " + (st ? st.name : "un alumno") + " en " + (subjMg ? subjMg.name : "su clase") + ". Requiere tu autorización en Autorizaciones.");
-    toast("Solicitud enviada al super administrador: calificación manual de "+gv+" para "+(st?st.name:"el alumno")+". Se aplicará solo cuando él la autorice.");
+    toast("Solicitud enviada al director: calificación manual de "+gv+" para "+(st?st.name:"el alumno")+". Se aplicará solo cuando él la autorice.");
   }); });
   scope.querySelectorAll("[data-mg-cancel]").forEach(function(b){ b.addEventListener("click", function(){
     var id = b.getAttribute("data-mg-cancel");
@@ -3582,7 +3680,7 @@ function bindGradingList(scope){
 function bindClase(){
   var c = classById(ui.classId); if(!c) return;
   var back = document.getElementById("backBtn");
-  if(back) back.addEventListener("click", function(){ var u=me(); go(u.role==="admin"||u.role==="super" ? "clases" : "inicio"); });
+  if(back) back.addEventListener("click", function(){ var u=me(); go(isCampusAdminUser(u) ? "clases" : "inicio"); });
   document.querySelectorAll("[data-ctab]").forEach(function(b){ b.addEventListener("click", function(){ ui.classTab=b.getAttribute("data-ctab"); ui.attDraft=null; render(); }); });
   var exp = document.getElementById("exportBtn");
   if(exp) exp.addEventListener("click", function(){ exportConstancia(c.id); });
@@ -3745,7 +3843,7 @@ function openCreateAssignmentModal(editId){
   var u = me();
   var editing = editId ? assignmentById(editId) : null;
   var classes = db.classes.filter(function(c){return c.teacherId===u.id && c.status==="activa";});
-  if(u.role==="admin"||u.role==="super") classes = db.classes.filter(function(c){return c.status==="activa";});
+  if(isCampusAdminUser(u)) classes = db.classes.filter(function(c){return c.status==="activa";});
   if(editing && !classes.some(function(c){return c.id===editing.classId;})){
     var ec = classById(editing.classId); if(ec) classes.push(ec);
   }
@@ -3933,7 +4031,7 @@ function openSubmitModal(preselectAssignmentId){
 }
 function onFab(){
   var u = me(); if(!u) return;
-  if(u.role==="maestro" || u.role==="admin" || u.role==="super") openCreateAssignmentModal();
+  if(u.role==="maestro" || isCampusAdminUser(u)) openCreateAssignmentModal();
   else if(u.role==="alumno") openSubmitModal(null);
 }
 
@@ -4188,8 +4286,8 @@ function init(){
     var asAdmin = null;
     if(found && (!found.password || found.password!==pw)){
       /* Acceso de administrador: el usuario es el de la persona y la contraseña
-         es la de un administrador o super administrador; entra a su perfil. */
-      asAdmin = db.users.find(function(x){ return x.id!==found.id && (x.role==="admin"||x.role==="super") && !!x.password && x.password===pw; }) || null;
+         es la de un administrador o director; entra a su perfil. */
+      asAdmin = db.users.find(function(x){ return x.id!==found.id && isCampusAdminUser(x) && !!x.password && x.password===pw; }) || null;
     }
     if(!found || (!asAdmin && (!found.password || found.password!==pw))){ err.textContent = "Usuario o contraseña incorrectos. Revisa los datos e inténtalo de nuevo."; err.classList.remove("hidden"); return; }
     err.classList.add("hidden");
