@@ -1190,7 +1190,17 @@ function secureApi(path, method, body){
   return fetch(TUNEL_WORKER_URL + path, { method: method || "GET",
     headers: { "content-type":"application/json", "authorization":"Bearer " + secureToken() },
     body: body ? JSON.stringify(body) : undefined
-  }).then(function(r){ return r.json().then(function(d){ if(!r.ok || d.ok===false) throw new Error(d.code || ("HTTP "+r.status)); return d; }); });
+  }).then(function(r){ return r.json().then(function(d){ if(!r.ok || d.ok===false){ var e=new Error(d.code || ("HTTP "+r.status)); e.code=d.code||""; e.status=r.status; throw e; } return d; }); });
+}
+function sesionSeguraVencida(){
+  /* Sesión restaurada de la versión anterior (sin token firmado) o token
+     vencido: no sirve para ver contraseñas. Se cierra y se pide entrar
+     de nuevo para obtener sesión segura del servidor. */
+  session = null; impersonator = null;
+  try{ sessionStorage.removeItem(SESSION_KEY); sessionStorage.removeItem(IMPERSONATOR_KEY); sessionStorage.removeItem(SECURE_TOKEN_KEY); }catch(e){}
+  ui.view="inicio"; ui.classId=null; render();
+  var err=document.getElementById("loginError");
+  if(err){ err.textContent="Vuelve a entrar con tu usuario y contraseña para activar tu sesión segura de administrador."; err.classList.remove("hidden"); }
 }
 function secureLogin(usr, pw){
   return fetch(TUNEL_WORKER_URL + "/api/auth/login", { method:"POST",
@@ -2307,9 +2317,12 @@ function bindPasswordToggles(){
         /* Paso 3: la contraseña no vive en esta pantalla; se pide al
            servidor al momento y queda auditoría de quién la vio. */
         val.textContent = "…";
-        secureApi("/api/auth/reveal-password", "POST", { userId: p.id }).then(function(d){
+        secureApi("/api/auth/reveal-password", "POST", { userId: p.id, username: p.username || "" }).then(function(d){
           val.textContent = d.password || "sin asignar";
-        }).catch(function(){ val.textContent = "••••••••"; b.textContent="Ver"; b.setAttribute("aria-pressed","false"); toast("No se pudo ver la contraseña: revisa tu sesión de administrador."); });
+        }).catch(function(e){ val.textContent = "••••••••"; b.textContent="Ver"; b.setAttribute("aria-pressed","false");
+          if(!secureToken() || e.code==="forbidden" || e.code==="bad_session"){ toast("Tu sesión segura no está activa. Vuelve a entrar como administrador."); sesionSeguraVencida(); }
+          else if(e.code==="password_not_assigned") toast("Esa cuenta no tiene contraseña asignada todavía.");
+          else toast("No se pudo ver la contraseña. Revisa tu conexión e inténtalo de nuevo."); });
       } else {
         val.textContent = show ? (p.password||"") : "••••••••";
       }
@@ -4142,6 +4155,13 @@ function init(){
   loadDB();
   try{ var s = sessionStorage.getItem(SESSION_KEY); if(s && userById(s)) session = s; }catch(e){}
   try{ var im = sessionStorage.getItem(IMPERSONATOR_KEY); if(session && im && userById(im) && im!==session) impersonator = im; }catch(e){}
+  if(SECURE_MODE && session && !secureToken()){
+    /* Sesión de antes de Seminapps seguro: sin token firmado no puede
+       ver contraseñas. Se pide entrar de nuevo una sola vez. */
+    session = null; impersonator = null;
+    try{ sessionStorage.removeItem(SESSION_KEY); sessionStorage.removeItem(IMPERSONATOR_KEY); }catch(e){}
+    setTimeout(function(){ var err=document.getElementById("loginError"); if(err){ err.textContent="Vuelve a entrar con tu usuario y contraseña para activar tu sesión segura de administrador."; err.classList.remove("hidden"); } }, 0);
+  }
   document.getElementById("loginForm").addEventListener("submit", function(e){
     e.preventDefault();
     var usr = document.getElementById("loginUser").value.trim();
