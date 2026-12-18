@@ -1616,7 +1616,7 @@ function ensureCampusesClient(target){
 }
 function isRectorUser(u){ return !!u && u.role==="rector"; }
 function isDirectorUser(u){ return !!u && u.role==="super"; }
-function isCampusAdminUser(u){ return !!u && (isCampusAdminUser(u)||u.role==="rector"); }
+function isCampusAdminUser(u){ return !!u && (u.role==="admin"||u.role==="super"||u.role==="rector"); }
 function campusOf(u){ return (u && u.campusId) || "tapachula"; }
 function campusById(id){ ensureCampusesClient(); return db.campuses.find(function(c){return c.id===id;}) || null; }
 function campusName(id){ var c=campusById(id); return c ? c.name : (id==="nacional" ? "Nacional" : "Campus Tapachula"); }
