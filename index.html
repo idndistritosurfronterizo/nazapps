@@ -794,7 +794,7 @@ function seed(){
     C.teo.studentIds.forEach(function(sid,j){ rec[sid] = ((i+j)%6===2) ? "ausente" : "presente"; });
     ATT.push({id:"att_t"+i,classId:C.teo.id,date:d,records:rec});
   });
-  return { campuses:[{id:"tapachula",name:"Campus Tapachula",city:"Tapachula",logo:""}], users:Object.values(U), subjects:Object.values(S), classes:Object.values(C), units:UN, assignments:AS, submissions:SUB, attendance:ATT, alerts:[], gradeRequests:[], curriculumV:1 };
+  return { campuses:[{id:"tapachula",name:"Campus Tapachula",city:"Tapachula",logo:""}], users:Object.values(U), subjects:Object.values(S), classes:Object.values(C), units:UN, assignments:AS, submissions:SUB, attendance:ATT, alerts:[], gradeRequests:[], transfers:[], curriculumV:1 };
 }
 function sanitizePasswords(target){ (target&&target.users||[]).forEach(function(u){ if(u.password){ u.hasPassword=true; u.password=""; } }); return target; }
 function persistLocal(){ sanitizePasswords(db); try{ localStorage.setItem(DB_KEY, JSON.stringify(db)); }catch(e){ toast("No se pudo guardar en este navegador."); } }
@@ -827,7 +827,7 @@ function loadDB(){
    Modo prueba: abrir con ?prueba=paso2 usa colecciones naz2prueba_*
    y el documento estado_prueba_paso2, sin tocar producción. */
 var SYNC_META_KEY = "nazapps_syncmeta_v5";
-var SYNC_ENTITIES = ["campuses","users","subjects","classes","units","assignments","submissions","attendance","alerts","gradeRequests"];
+var SYNC_ENTITIES = ["campuses","users","subjects","classes","units","assignments","submissions","attendance","alerts","gradeRequests","transfers"];
 var SYNC_CAMPUS_ID = "tapachula"; /* campus actual; cada seminario nuevo tendrá el suyo */
 var syncPrueba = /[?&]prueba=paso2\b/.test(location.search || "");
 var SYNC_PREFIX = syncPrueba ? "naz2prueba_" : "naz2_";
@@ -1190,7 +1190,7 @@ function secureApi(path, method, body){
   return fetch(TUNEL_WORKER_URL + path, { method: method || "GET",
     headers: { "content-type":"application/json", "authorization":"Bearer " + secureToken() },
     body: body ? JSON.stringify(body) : undefined
-  }).then(function(r){ return r.json().then(function(d){ if(!r.ok || d.ok===false){ var e=new Error(d.code || ("HTTP "+r.status)); e.code=d.code||""; e.status=r.status; throw e; } return d; }); });
+  }).then(function(r){ return r.json().then(function(d){ if(!r.ok || d.ok===false){ var e=new Error(d.message || d.code || ("HTTP "+r.status)); e.code=d.code||""; e.status=r.status; throw e; } return d; }); });
 }
 function sesionSeguraVencida(){
   /* Sesión restaurada de la versión anterior (sin token firmado) o token
@@ -1612,6 +1612,7 @@ function ensureCampusesClient(target){
     target.campuses = [{id:"tapachula",name:"Campus Tapachula",city:"Tapachula",logo:""}];
   (target.users||[]).forEach(function(u){ if(!u.campusId) u.campusId = u.role==="rector" ? "nacional" : "tapachula"; });
   (target.classes||[]).forEach(function(c){ if(!c.campusId) c.campusId = "tapachula"; });
+  if(!Array.isArray(target.transfers)) target.transfers = [];
   return target;
 }
 function isRectorUser(u){ return !!u && u.role==="rector"; }
@@ -1620,13 +1621,96 @@ function isCampusAdminUser(u){ return !!u && (u.role==="admin"||u.role==="super"
 function campusOf(u){ return (u && u.campusId) || "tapachula"; }
 function campusById(id){ ensureCampusesClient(); return db.campuses.find(function(c){return c.id===id;}) || null; }
 function campusName(id){ var c=campusById(id); return c ? c.name : (id==="nacional" ? "Nacional" : "Campus Tapachula"); }
+function campusAssignmentsOf(u){
+  if(!u) return [];
+  var list=[{campusId:campusOf(u),role:u.role}];
+  (u.campusAssignments||[]).forEach(function(a){ if(a&&a.campusId&&!list.some(function(x){return x.campusId===a.campusId;})) list.push({campusId:a.campusId,role:a.role||u.role}); });
+  return list;
+}
+function myCampuses(){ var u=me(); return u?campusAssignmentsOf(u).filter(function(a){return a.campusId!=="nacional";}):[]; }
 function viewCampusId(){
   var u=me(); if(!u) return "tapachula";
   if(isRectorUser(u)) return ui.viewCampus || "tapachula";
+  var mine=myCampuses();
+  if(ui.viewCampus && mine.some(function(a){return a.campusId===ui.viewCampus;})) return ui.viewCampus;
   return campusOf(u);
 }
+function effectiveRole(u){
+  u=u||me(); if(!u) return "";
+  var a=campusAssignmentsOf(u).find(function(x){return x.campusId===viewCampusId();});
+  return a?a.role:u.role;
+}
 function inViewCampus(rec){ return !rec || (rec.campusId||"tapachula")===viewCampusId(); }
-function scopedUsers(role){ return db.users.filter(function(u){ return (!role||u.role===role) && (role==="rector" ? true : inViewCampus(u)); }); }
+function userInViewCampus(u){ return campusAssignmentsOf(u).some(function(a){return a.campusId===viewCampusId();}); }
+function scopedUsers(role){ return db.users.filter(function(u){
+  if(role==="rector") return u.role==="rector";
+  if(!userInViewCampus(u)) return false;
+  if(!role) return true;
+  var a=campusAssignmentsOf(u).find(function(x){return x.campusId===viewCampusId();});
+  return a && a.role===role;
+}); }
+function enrollmentClosed(c,studentId){ return (c.enrollmentClosures||[]).some(function(x){return x.studentId===studentId;}); }
+function campusSelectorHtml(){
+  var mine=myCampuses(); if(mine.length<2) return "";
+  return '<div class="card"><h3>¿En qué campus vas a trabajar hoy?</h3><div class="actions">'+
+    mine.map(function(a){ return '<button class="btn '+(a.campusId===viewCampusId()?"gold":"ghost")+'" data-work-campus="'+esc(a.campusId)+'">'+esc(campusName(a.campusId))+' · '+esc(roleName(a.role))+'</button>'; }).join("")+
+    '</div><p class="muted small">Solo ves las clases del campus elegido. Tu misma cuenta sirve en todos tus campus.</p></div>';
+}
+function transfersHtml(){
+  var u=me(); if(!u||!isCampusAdminUser(u)) return "";
+  ensureCampusesClient();
+  var list=(db.transfers||[]).slice().reverse();
+  var rows=list.map(function(t){
+    var st={solicitada:"Solicitada al rector",autorizada:"Autorizada por el rector · falta aceptación del destino",aceptada:"Aceptada · traslado hecho",rechazada:"Rechazada"}[t.status]||t.status;
+    var acts="";
+    if(u.role==="rector"&&t.status==="solicitada") acts='<button class="btn gold small" data-transfer-authorize="'+esc(t.id)+'">Autorizar</button> <button class="btn ghost small" data-transfer-reject-rector="'+esc(t.id)+'">Rechazar</button>';
+    if(t.status==="autorizada"&&(u.role==="super"&&viewCampusId()===t.toCampusId)) acts='<button class="btn gold small" data-transfer-accept="'+esc(t.id)+'">Aceptar traslado</button> <button class="btn ghost small" data-transfer-reject-destino="'+esc(t.id)+'">Rechazar</button>';
+    return '<div class="list-row"><div class="grow"><b>'+esc(t.studentName||"Alumno")+'</b> · '+esc(campusName(t.fromCampusId))+' → '+esc(campusName(t.toCampusId))+
+      '<div class="muted">'+esc(st)+(t.reason?' · Motivo: '+esc(t.reason):"")+'</div>'+
+      '<div class="muted small">Solicitó: '+esc(t.requestedByName||"")+' '+(t.requestedAt?esc(String(t.requestedAt).slice(0,10)):"")+
+      (t.authorizedAt?' · Autorizó rector: '+esc(String(t.authorizedAt).slice(0,10)):"")+
+      (t.completedAt?' · Aceptado: '+esc(String(t.completedAt).slice(0,10)):"")+'</div></div><div class="actions">'+acts+'</div></div>';
+  }).join("");
+  var others=db.campuses.filter(function(c){return c.id!==viewCampusId();});
+  var form="";
+  if((u.role==="super"||u.role==="rector")&&others.length){
+    var alumnos=scopedUsers("alumno");
+    form='<h3 style="margin-top:.8rem">'+(u.role==="rector"?"Traslado directo (rector)":"Solicitar traslado al rector")+'</h3>'+
+      '<div class="row2"><div class="field"><label>Alumno</label><select id="trStudent">'+alumnos.map(function(a){return '<option value="'+esc(a.id)+'">'+esc(a.name)+' ('+esc(a.username)+')</option>';}).join("")+'</select></div>'+
+      '<div class="field"><label>Campus destino</label><select id="trDest">'+others.map(function(c){return '<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>';}).join("")+'</select></div></div>'+
+      '<div class="field"><label>Motivo</label><input id="trReason" placeholder="Ej. Se muda a Tijuana" /></div>'+
+      '<div class="actions"><button class="btn gold" id="trRequest">'+(u.role==="rector"?"Trasladar directo":"Solicitar al rector")+'</button></div>'+
+      '<p class="muted small">Misma cuenta, mismo usuario y contraseña; historial y calificaciones viajan con el alumno. Sus clases activas de origen se cierran con fecha del traslado y administración del destino lo inscribe en clases nuevas abiertas.</p>';
+  }
+  var assign="";
+  if(u.role==="super"||u.role==="rector"){
+    assign='<h3 style="margin-top:.8rem">Maestro invitado a este campus</h3>'+
+      '<div class="row2"><div class="field"><label>Usuario exacto de la persona</label><input id="caUser" autocomplete="off" placeholder="Ej. juanperez" /></div>'+
+      '<div class="field"><label>Rol en este campus</label><select id="caRole"><option value="maestro">Maestro</option><option value="admin">Administrador</option><option value="super">Director</option></select></div></div>'+
+      '<div class="actions"><button class="btn" id="caAssign">Asignar a '+esc(campusName(viewCampusId()))+'</button></div>'+
+      '<p class="muted small">No se crea otra cuenta: su mismo usuario y contraseña le sirven, y al entrar elige en qué campus trabajar.</p>';
+  }
+  return '<div class="card"><h3>Transferencias entre campus</h3>'+(rows||'<p class="muted">Sin traslados registrados.</p>')+form+assign+'</div>';
+}
+function bindTransfers(){
+  document.querySelectorAll("[data-work-campus]").forEach(function(b){ b.addEventListener("click",function(){ ui.viewCampus=b.getAttribute("data-work-campus"); render(); window.scrollTo(0,0); }); });
+  function call(path,body,msg){ secureApiCampus(path,body).then(function(d){ toast(d.message||msg); setTimeout(function(){location.reload();},900); }).catch(function(e){ toast(e.message||"No se pudo."); }); }
+  var tr=document.getElementById("trRequest");
+  if(tr) tr.addEventListener("click",function(){
+    var u=me();
+    call("/api/transfers/request",{studentId:document.getElementById("trStudent").value,toCampusId:document.getElementById("trDest").value,reason:document.getElementById("trReason").value.trim(),direct:u.role==="rector"},
+      u.role==="rector"?"Traslado hecho.":"Solicitud enviada al rector.");
+  });
+  document.querySelectorAll("[data-transfer-authorize]").forEach(function(b){ b.addEventListener("click",function(){ call("/api/transfers/authorize",{transferId:b.getAttribute("data-transfer-authorize")},"Autorizado. El director destino debe aceptar."); }); });
+  document.querySelectorAll("[data-transfer-reject-rector]").forEach(function(b){ b.addEventListener("click",function(){ call("/api/transfers/authorize",{transferId:b.getAttribute("data-transfer-reject-rector"),decision:"rechazar"},"Traslado rechazado."); }); });
+  document.querySelectorAll("[data-transfer-accept]").forEach(function(b){ b.addEventListener("click",function(){ call("/api/transfers/accept",{transferId:b.getAttribute("data-transfer-accept")},"Traslado aceptado."); }); });
+  document.querySelectorAll("[data-transfer-reject-destino]").forEach(function(b){ b.addEventListener("click",function(){ call("/api/transfers/accept",{transferId:b.getAttribute("data-transfer-reject-destino"),decision:"rechazar"},"Traslado rechazado."); }); });
+  var ca=document.getElementById("caAssign");
+  if(ca) ca.addEventListener("click",function(){
+    var usr=document.getElementById("caUser").value.trim(); if(!usr){ toast("Escribe el usuario exacto."); return; }
+    call("/api/campus-assignments/assign",{username:usr,campusId:viewCampusId(),role:document.getElementById("caRole").value},"Persona asignada a este campus con su misma cuenta.");
+  });
+}
 function scopedClasses(){ return db.classes.filter(function(c){ return inViewCampus(c); }); }
 function rectorExists(){ return db.users.some(function(u){ return u.role==="rector"; }); }
 /* Jerarquía de creación (Marco, 2026-12-18): el rector crea el campus y
@@ -2119,7 +2203,7 @@ function viewInicio(){
       '<div class="field"><label>Contraseña inicial</label><input id="ncAdminPass" type="password" autocomplete="new-password" /></div></div>'+
       '<div class="actions"><button class="btn gold" id="ncCreate">Crear seminario y director</button></div>'+
       '<p class="muted small">El rector le da a saber al director su usuario y contraseña. El director entra por el mismo enlace, solo ve su campus y crea a su administrador; el administrador crea a los maestros y alumnos.</p></div>'+
-      cards;
+      cards+transfersHtml();
   }
   if(isCampusAdminUser(u)){
     var teachers = scopedUsers("maestro").length;
@@ -2150,7 +2234,7 @@ function viewInicio(){
       "</div></div>";
   }
   if(u.role==="maestro"){
-    var mine = db.classes.filter(function(c){return c.teacherId===u.id && c.status==="activa";});
+    var mine = db.classes.filter(function(c){return c.teacherId===u.id && c.status==="activa" && (c.campusId||"tapachula")===viewCampusId();});
     var pend = pendingGradingCount(u.id);
     var attAlerts = [];
     mine.forEach(function(c){ var subj=subjectById(c.subjectId); c.studentIds.forEach(function(sid){ var ab=absencesOf(c.id,sid); if(ab>=1){ var st=userById(sid); attAlerts.push({name:st?st.name:"Alumno", subject:subj?subj.name:"", ab:ab, classId:c.id}); } }); });
@@ -2190,7 +2274,7 @@ function viewInicio(){
       (tRows || '<tr><td colspan="6" class="muted">Sin clases activas en '+tSelYear+'.</td></tr>')+"</tbody></table></div>"+
       '<p class="muted small" style="margin:.7rem 0 0">Toca una clase para abrirla. Cuando una clase se marca como <b>finalizada</b>, sale de esta tabla y pasa a tu Historial.</p>'+
       '<div class="actions"><button class="btn ghost small" data-goto="historial">Ver historial</button></div></div>';
-    return '<h1 class="page-title">Mis clases</h1><p class="page-sub">Hola, '+esc(u.name)+'. Estas son tus clases activas, agrupadas por año según su fecha de inicio. Las que aún no tienen fecha se muestran en todos los años.</p>'+
+    return '<h1 class="page-title">Mis clases</h1>'+campusSelectorHtml()+'<p class="page-sub">Hola, '+esc(u.name)+'. Estas son tus clases activas, agrupadas por año según su fecha de inicio. Las que aún no tienen fecha se muestran en todos los años.</p>'+
       attAlertHtml+
       salasBannerHtml()+
       (pend ? '<div class="card" style="border-color:var(--gold)"><b>Tienes '+pend+' entrega(s) por calificar.</b><div class="actions"><button class="btn gold small" data-goto="porcalificar">Revisar ahora</button></div></div>' : "")+
@@ -2198,7 +2282,7 @@ function viewInicio(){
       '<p class="muted" style="margin-top:1rem">Usa el botón <b>+</b> para crear rápido una tarea, un foro o un material.</p>';
   }
   // alumno
-  var myActive = db.classes.filter(function(c){return c.studentIds.indexOf(u.id)>=0 && c.status==="activa";});
+  var myActive = db.classes.filter(function(c){return c.studentIds.indexOf(u.id)>=0 && c.status==="activa" && !enrollmentClosed(c,u.id);});
   var n = studentNotices(u.id);
   var myAttAlerts = myActive.map(function(c){ var ab=absencesOf(c.id,u.id); var subj=subjectById(c.subjectId); return {ab:ab, subject:subj?subj.name:""}; }).filter(function(x){return x.ab>=1;});
   var myAttHtml = myAttAlerts.map(function(al){
@@ -2206,7 +2290,7 @@ function viewInicio(){
     return '<div class="alert-warn">⚠ Tienes tu <b>primera falta</b> en '+esc(al.subject)+'. Cuidado: <b>una segunda falta significa clase reprobada</b>.</div>';
   }).join("");
   var myTerm = studentTermInfo(u.id);
-  return '<h1 class="page-title">Mis clases</h1><p class="page-sub">Hola, '+esc(u.name)+'. Estas son las clases que llevas en este momento.</p>'+
+  return '<h1 class="page-title">Mis clases</h1>'+campusSelectorHtml()+'<p class="page-sub">Hola, '+esc(u.name)+'. Estas son las clases que llevas en este momento.</p>'+
     '<div class="card"><h3>Tu cuatrimestre: '+esc(myTerm.label)+'</h3><p class="muted" style="margin:.15rem 0 0">Programa: <b style="color:var(--ink)">'+esc(myTerm.program)+'</b></p></div>'+
     (myTerm.programComplete ? '<div class="alert-warn"><b>Ya terminaste tu programa de '+esc(myTerm.program)+'.</b> Cursaste todas las materias de tu etapa, hasta el '+esc(termLabel(myTerm.programMax))+'. Habla con administración: puedes <b>graduarte</b> o <b>continuar</b> con el siguiente programa (el cambio lo autoriza el director).</div>' : "")+
     myAttHtml+
@@ -2216,6 +2300,7 @@ function viewInicio(){
     '<p class="muted" style="margin-top:1rem">Usa el botón <b>+</b> para entregar rápido una tarea.</p>';
 }
 function bindInicio(){
+  bindTransfers();
   document.querySelectorAll("[data-enter-campus]").forEach(function(b){ b.addEventListener("click", function(){ ui.viewCampus=b.getAttribute("data-enter-campus"); ui.rectorInCampus=true; render(); window.scrollTo(0,0); }); });
   var backC=document.getElementById("backCampuses");
   if(backC) backC.addEventListener("click", function(){ ui.rectorInCampus=false; render(); window.scrollTo(0,0); });
@@ -2249,7 +2334,7 @@ function viewHistorial(){
   var u = me();
   var list = [];
   if(u.role==="maestro") list = db.classes.filter(function(c){return c.teacherId===u.id && c.status==="finalizada";});
-  else if(u.role==="alumno") list = db.classes.filter(function(c){return c.studentIds.indexOf(u.id)>=0 && c.status==="finalizada";});
+  else if(u.role==="alumno") list = db.classes.filter(function(c){return c.studentIds.indexOf(u.id)>=0 && (c.status==="finalizada" || enrollmentClosed(c,u.id));});
   else list = scopedClasses().filter(function(c){return c.status==="finalizada";});
   var rows = list.map(function(c){
     var s=subjectById(c.subjectId);
@@ -2783,7 +2868,7 @@ function bindAdministrar(){
     if(ui.editType!=="user" && !canCreateRole(role)){ toast("Las cuentas de "+ROLE_PLURAL[role].toLowerCase()+" las crea "+creatorOfRole(role)+"."); return; }
     var name=document.getElementById("pName").value.trim(), usr=document.getElementById("pUser").value.trim(), pw=document.getElementById("pPass").value.trim();
     if(!name||!usr){ toast("Completa el nombre y el usuario. Si la contraseña queda vacía, el usuario no podrá entrar hasta que un administrador le asigne una desde el registro."); return; }
-    if(db.users.some(function(u){return u.username.toLowerCase()===usr.toLowerCase() && u.id!==ui.editId;})){ toast("Ese usuario ya existe."); return; }
+    if(db.users.some(function(u){return u.username.toLowerCase()===usr.toLowerCase() && u.id!==ui.editId;})){ toast("Ese usuario ya existe en Seminapps. Prueba una variante, por ejemplo "+usr+"."+viewCampusId()+" o "+usr+"2."); return; }
     var extra = { email:document.getElementById("pEmail").value.trim(), phone1:document.getElementById("pPhone1").value.trim(), phone2:document.getElementById("pPhone2").value.trim() };
     if(role==="maestro") extra.level = (document.getElementById("pLevel")||{value:"Licenciatura"}).value;
     var progReq = null, progPending = false;
