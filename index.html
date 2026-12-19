@@ -807,10 +807,228 @@ function seed(){
 }
 function sanitizePasswords(target){ (target&&target.users||[]).forEach(function(u){ if(u.password){ u.hasPassword=true; u.password=""; } }); return target; }
 function persistLocal(){ sanitizePasswords(db); try{ localStorage.setItem(DB_KEY, JSON.stringify(db)); }catch(e){ toast("No se pudo guardar en este navegador."); } }
-function saveDB(){ sanitizePasswords(db); var raw = JSON.stringify(db); try{ localStorage.setItem(DB_KEY, raw); }catch(e){ toast("No se pudo guardar en este navegador."); } markLocalChange(raw); }
+function saveDB(){ sanitizePasswords(db); var raw = JSON.stringify(db); try{ localStorage.setItem(DB_KEY, raw); }catch(e){ toast("No se pudo guardar en este navegador."); } auditReportSaveDiff(); markLocalChange(raw); }
 function loadDB(){
-  try{ var raw = localStorage.getItem(DB_KEY); if(raw){ db = ensureCampusesClient(sanitizePasswords(JSON.parse(raw))); var chMig = migrateCurriculum(); if(migrateGrupo1()) chMig = true; if(chMig) persistLocal(); refreshStudentTerms(); return; } }catch(e){}
-  db = seed(); migrateCurriculum(); migrateGrupo1(); refreshStudentTerms(); persistLocal();
+  try{ var raw = localStorage.getItem(DB_KEY); if(raw){ db = ensureCampusesClient(sanitizePasswords(JSON.parse(raw))); var chMig = migrateCurriculum(); if(migrateGrupo1()) chMig = true; if(chMig) persistLocal(); refreshStudentTerms(); auditResetBaseline(); return; } }catch(e){}
+  db = seed(); migrateCurriculum(); migrateGrupo1(); refreshStudentTerms(); persistLocal(); auditResetBaseline();
+}
+
+/* ---------------- Auditoría: reporte de movimientos desde el cliente ----------------
+   Cada guardado local (saveDB) se compara contra la última foto conocida
+   (auditBaseline) y los cambios se reportan a la puerta segura con
+   POST /api/audit/record, con el token de sesión, sin esperar respuesta
+   (fire-and-forget: si falla, la app sigue igual). Nunca viajan
+   contraseñas ni contenido (descripciones, comentarios, mensajes,
+   motivos, adjuntos o enlaces): solo tipo, etiqueta clara y objetivo
+   (nombre/título y campus/clase cuando aplica).
+   La foto se reinicia al cargar, al adoptar datos de la nube y al
+   recibir cambios de otro dispositivo, para no reportar como propios
+   los movimientos ajenos ni las migraciones. Los cambios que van
+   directo al servidor (traslados, crear campus/rector, ver o
+   restablecer contraseñas, links de túnel) no se duplican desde aquí:
+   esos los registra el propio servidor al ejecutarlos. */
+var auditBaseline = null;
+function auditSafeExtra(extra){
+  var out = {};
+  if(!extra || typeof extra !== "object") return out;
+  Object.keys(extra).forEach(function(k){
+    if(/pass|contrase|content|contenido|^text|texto|message|mensaje|comment|comentario|desc|reason|motivo|attach|adjunto|url|token|secret|clave/i.test(k)) return;
+    var v = extra[k];
+    if(v==null || typeof v==="string" || typeof v==="number" || typeof v==="boolean") out[k]=v;
+  });
+  return out;
+}
+function auditRecord(type, label, extra){
+  try{
+    if(!secureToken()) return;
+    var payload = auditSafeExtra(extra);
+    payload.type = String(type||"movimiento");
+    payload.label = String(label||type||"Movimiento");
+    payload.source = "seminapps-web";
+    if(!payload.campusId){
+      try{ var u=me(); if(u && u.role!=="programador") payload.campusId = viewCampusId(); }catch(e){}
+    }
+    secureApi("/api/audit/record","POST",payload).catch(function(){});
+  }catch(e){}
+}
+function auditCloneRec(rec){
+  try{
+    return JSON.parse(JSON.stringify(rec||{}, function(k,v){
+      if(k==="password"||k==="pushTokens"||k==="term") return undefined;
+      return v;
+    }));
+  }catch(e){ return {}; }
+}
+function auditEntities(){
+  var base = (typeof SYNC_ENTITIES!=="undefined" && SYNC_ENTITIES) ? SYNC_ENTITIES.slice() : ["campuses","users","subjects","classes","units","assignments","submissions","attendance","alerts","gradeRequests","transfers"];
+  if(base.indexOf("salas")<0) base.push("salas");
+  return base;
+}
+function auditSnapshotDb(){
+  if(!db) return null;
+  var snap = {};
+  auditEntities().forEach(function(ent){
+    snap[ent] = {};
+    var seen = {};
+    (db[ent]||[]).forEach(function(rec,i){
+      var base = String((rec && (rec.id||rec.docId||rec.username)) || ("sinid_"+i));
+      seen[base]=(seen[base]||0)+1;
+      var key = seen[base]>1 ? base+"__dup"+seen[base] : base;
+      var clone = auditCloneRec(rec);
+      snap[ent][key] = { rec:clone, raw:JSON.stringify(clone) };
+    });
+  });
+  return snap;
+}
+function auditResetBaseline(){ try{ auditBaseline = auditSnapshotDb(); }catch(e){ auditBaseline=null; } }
+function auditChangedFields(prev,next,ignore){
+  ignore = ignore||[];
+  var keys={}, out=[];
+  Object.keys(prev||{}).forEach(function(k){keys[k]=true;});
+  Object.keys(next||{}).forEach(function(k){keys[k]=true;});
+  Object.keys(keys).forEach(function(k){
+    if(ignore.indexOf(k)>=0) return;
+    if(JSON.stringify((prev||{})[k])!==JSON.stringify((next||{})[k])) out.push(k);
+  });
+  return out;
+}
+function auditUserTarget(u){ return u ? ((u.name||"Persona")+(u.username?" ("+u.username+")":"")) : "Persona"; }
+function auditClassTarget(c){
+  if(!c) return "Clase";
+  var subj=null; try{ subj=subjectById(c.subjectId); }catch(e){}
+  return (subj?subj.name:"Materia")+(c.name?" — "+c.name:"");
+}
+function auditAssignmentTarget(a){
+  if(!a) return "Contenido";
+  var c=null; try{ c=classById(a.classId); }catch(e){}
+  return (a.title||typeLabel(a.type))+(c?" · "+auditClassTarget(c):"");
+}
+function auditStudentName(id){ var u=null; try{ u=userById(id); }catch(e){} return u?u.name:"Alumno"; }
+function auditEventsFor(ent, op, prev, next){
+  var rec = next||prev||{};
+  var evs=[];
+  function ev(type,label,extra){ evs.push({type:type,label:label,extra:auditSafeExtra(extra||{})}); }
+  var baseExtra={targetType:ent,targetId:rec.id||rec.docId||"",campusId:rec.campusId||""};
+  function withExtra(o){ var x={}; Object.keys(baseExtra).forEach(function(k){x[k]=baseExtra[k];}); Object.keys(o||{}).forEach(function(k){x[k]=o[k];}); return x; }
+  if(ent==="users"){
+    var rol=roleName(rec.role||"").toLowerCase();
+    var x=withExtra({targetLabel:auditUserTarget(rec),username:rec.username||"",role:rec.role||"",campusId:rec.campusId||""});
+    if(op==="alta") ev("usuario-alta","Alta de "+rol,x);
+    else if(op==="baja") ev("usuario-baja","Baja de "+rol,x);
+    else if(auditChangedFields(prev,next).join(",")==="hasPassword") ev("usuario-contrasena","Contraseña actualizada de "+rol,x);
+    else ev("usuario-edicion","Edición de "+rol,x);
+  } else if(ent==="subjects"){
+    var xs=withExtra({targetLabel:(rec.name||"Materia")+(rec.code?" ("+rec.code+")":"")});
+    if(op==="alta") ev("materia-alta","Alta de materia",xs);
+    else if(op==="baja") ev("materia-baja","Baja de materia",xs);
+    else if(auditChangedFields(prev,next,["units"]).length) ev("materia-edicion","Edición de materia",xs);
+  } else if(ent==="classes"){
+    var xc=withExtra({targetLabel:auditClassTarget(rec),classId:rec.id||""});
+    if(op==="alta"){
+      ev("clase-alta","Alta de clase",xc);
+      (rec.studentIds||[]).forEach(function(sid){ ev("inscripcion-alta","Inscripción de alumno",withExtra({targetLabel:auditStudentName(sid)+" · "+auditClassTarget(rec),classId:rec.id||"",studentId:sid})); });
+    } else if(op==="baja") ev("clase-baja","Baja de clase",xc);
+    else {
+      var before=(prev&&prev.studentIds)||[], after=(next&&next.studentIds)||[];
+      after.filter(function(sid){return before.indexOf(sid)<0;}).forEach(function(sid){ ev("inscripcion-alta","Inscripción de alumno",withExtra({targetLabel:auditStudentName(sid)+" · "+auditClassTarget(rec),classId:rec.id||"",studentId:sid})); });
+      before.filter(function(sid){return after.indexOf(sid)<0;}).forEach(function(sid){ ev("inscripcion-baja","Baja de inscripción",withExtra({targetLabel:auditStudentName(sid)+" · "+auditClassTarget(rec),classId:rec.id||"",studentId:sid})); });
+      var closuresBefore=((prev&&prev.enrollmentClosures)||[]).length, closuresAfter=((next&&next.enrollmentClosures)||[]).length;
+      if(closuresAfter>closuresBefore) ev("inscripcion-cierre","Cierre de inscripción en clase",xc);
+      if(prev && next && prev.status!==next.status) ev("clase-estado","Clase marcada como "+next.status,xc);
+      else if(auditChangedFields(prev,next,["studentIds","enrollmentClosures"]).length) ev("clase-edicion","Edición de clase",xc);
+    }
+  } else if(ent==="units"){
+    var cu=null; try{ cu=classById(rec.classId); }catch(e){}
+    var xu=withExtra({targetLabel:(rec.title||"Unidad")+(cu?" · "+auditClassTarget(cu):""),classId:rec.classId||""});
+    if(op==="alta") ev("unidad-alta","Alta de unidad",xu);
+    else if(op==="baja") ev("unidad-baja","Baja de unidad",xu);
+    else ev("unidad-edicion","Edición de unidad",xu);
+  } else if(ent==="assignments"){
+    var tipo = rec.type==="pregunta" ? "foro" : (rec.type||"contenido");
+    var tipoLabel = tipo==="foro" ? "foro" : tipo;
+    var xa=withExtra({targetLabel:auditAssignmentTarget(rec),classId:rec.classId||""});
+    if(op==="alta") ev(tipo+"-alta","Alta de "+tipoLabel+(rec.status==="publicada"?" (publicado)":" (borrador)"),xa);
+    else if(op==="baja") ev(tipo+"-baja","Baja de "+tipoLabel,xa);
+    else {
+      var forumBefore=((prev&&prev.forum)||[]).length, forumAfter=((next&&next.forum)||[]).length;
+      if(forumAfter>forumBefore) ev("foro-participacion","Participación en foro",xa);
+      else if(forumAfter<forumBefore) ev("foro-comentario-baja","Comentario borrado de foro",xa);
+      var gradesBefore=(prev&&prev.forumGrades)||{}, gradesAfter=(next&&next.forumGrades)||{};
+      Object.keys(gradesAfter).forEach(function(sid){
+        if(gradesBefore[sid]!==gradesAfter[sid]) ev("calificacion-foro","Calificación de participación en foro",withExtra({targetLabel:auditStudentName(sid)+" · "+auditAssignmentTarget(rec),classId:rec.classId||"",studentId:sid,grade:gradesAfter[sid]}));
+      });
+      if(prev && next && prev.status!==next.status) ev(tipo+"-estado",typeLabel(rec.type)+" marcado como "+next.status,xa);
+      else if(auditChangedFields(prev,next,["forum","forumGrades"]).length) ev(tipo+"-edicion","Edición de "+tipoLabel,xa);
+    }
+  } else if(ent==="submissions"){
+    var asg=null; try{ asg=assignmentById(rec.assignmentId); }catch(e){}
+    var xsub=withExtra({targetLabel:auditStudentName(rec.studentId)+(asg?" · "+auditAssignmentTarget(asg):""),classId:asg?asg.classId:"",studentId:rec.studentId||"",grade:(rec.grade==null?"":rec.grade)});
+    if(op==="alta") ev("entrega-alta","Entrega de tarea",xsub);
+    else if(op==="baja") ev("entrega-baja","Baja de entrega",xsub);
+    else {
+      var msgsBefore=((prev&&prev.messages)||[]).length, msgsAfter=((next&&next.messages)||[]).length;
+      if(prev && next && (prev.grade!==next.grade || (next.status==="calificada"&&prev.status!=="calificada"))) ev("calificacion-tarea","Calificación de tarea",xsub);
+      else if(prev && next && next.status==="rechazada" && prev.status!=="rechazada") ev("entrega-rechazo","Entrega rechazada",xsub);
+      else if(prev && next && next.status==="entregada" && prev.status!=="entregada") ev("entrega-nueva","Nueva entrega de tarea",xsub);
+      else if(msgsAfter!==msgsBefore) ev("entrega-comentario","Comentario en entrega de tarea",xsub);
+      else ev("entrega-edicion","Edición de entrega",xsub);
+    }
+  } else if(ent==="attendance"){
+    var ca=null; try{ ca=classById(rec.classId); }catch(e){}
+    var vals=Object.keys(rec.records||{}).map(function(k){return rec.records[k];});
+    var xatt=withExtra({targetLabel:auditClassTarget(ca||{subjectId:""})+" · "+(rec.date||""),classId:rec.classId||"",date:rec.date||"",
+      presentes:vals.filter(function(v){return v==="presente";}).length,ausentes:vals.filter(function(v){return v==="ausente";}).length});
+    if(op==="alta") ev("asistencia-alta","Asistencia registrada",xatt);
+    else if(op==="baja") ev("asistencia-baja","Sesión de asistencia borrada",xatt);
+    else ev("asistencia-edicion","Asistencia editada",xatt);
+  } else if(ent==="gradeRequests"){
+    var cg=null; try{ cg=classById(rec.classId); }catch(e){}
+    var xg=withExtra({targetLabel:auditStudentName(rec.studentId)+(cg?" · "+auditClassTarget(cg):""),classId:rec.classId||"",studentId:rec.studentId||"",grade:(rec.grade==null?"":rec.grade)});
+    if(op==="alta") ev("calificacion-manual-solicitud","Solicitud de calificación manual",xg);
+    else if(op==="baja") ev("calificacion-manual-cancelada","Solicitud de calificación manual cancelada",xg);
+    else if(prev && next && prev.status!==next.status && next.status==="autorizada") ev("calificacion-manual-autorizada","Calificación manual autorizada",xg);
+    else if(prev && next && prev.status!==next.status && next.status==="rechazada") ev("calificacion-manual-rechazada","Calificación manual rechazada",xg);
+    else ev("calificacion-manual-edicion","Edición de solicitud de calificación manual",xg);
+  } else if(ent==="alerts"){
+    var xal=withExtra({targetLabel:auditStudentName(rec.studentId),studentId:rec.studentId||"",classId:rec.classId||""});
+    var que = rec.type==="programa" ? "cambio de grupo" : "inscripción fuera de cuatrimestre";
+    if(op==="alta") ev("autorizacion-solicitud","Solicitud de autorización: "+que,xal);
+    else if(op==="baja") ev("autorizacion-baja","Solicitud de autorización borrada: "+que,xal);
+    else if(prev && next && prev.status!==next.status && next.status==="autorizada") ev("autorizacion-autorizada","Autorización aprobada: "+que,xal);
+    else if(prev && next && prev.status!==next.status && next.status==="rechazada") ev("autorizacion-rechazada","Autorización rechazada: "+que,xal);
+    else ev("autorizacion-edicion","Edición de solicitud de autorización: "+que,xal);
+  } else if(ent==="transfers"){
+    ev("traslado-"+op,"Traslado entre campus ("+op+")",withExtra({targetLabel:rec.studentName||"Alumno",campusId:rec.fromCampusId||""}));
+  } else if(ent==="campuses"){
+    ev("campus-"+op,(op==="alta"?"Alta":op==="baja"?"Baja":"Edición")+" de campus",withExtra({targetLabel:rec.name||rec.id||"Campus",campusId:rec.id||""}));
+  } else if(ent==="salas"){
+    ev("sala-"+op,(op==="alta"?"Alta":op==="baja"?"Baja":"Edición")+" de sala virtual",withExtra({targetLabel:rec.titulo||rec.title||"Sala virtual"}));
+  }
+  return evs;
+}
+function auditReportSaveDiff(){
+  try{
+    if(!db) return;
+    var next = auditSnapshotDb();
+    if(!auditBaseline){ auditBaseline=next; return; }
+    var prev = auditBaseline;
+    auditBaseline = next; /* actualizar antes de reportar: sin reentradas ni duplicados */
+    if(!secureToken()) return;
+    var evs=[];
+    auditEntities().forEach(function(ent){
+      var before=prev[ent]||{}, after=next[ent]||{};
+      Object.keys(after).forEach(function(k){
+        if(!before[k]) evs=evs.concat(auditEventsFor(ent,"alta",null,after[k].rec));
+        else if(before[k].raw!==after[k].raw) evs=evs.concat(auditEventsFor(ent,"edicion",before[k].rec,after[k].rec));
+      });
+      Object.keys(before).forEach(function(k){
+        if(!after[k]) evs=evs.concat(auditEventsFor(ent,"baja",before[k].rec,null));
+      });
+    });
+    var LIMITE=80;
+    evs.slice(0,LIMITE).forEach(function(e){ auditRecord(e.type,e.label,e.extra); });
+    if(evs.length>LIMITE) auditRecord("auditoria-resumen","Guardado con "+evs.length+" movimientos; se reportaron los primeros "+LIMITE,{totalMovimientos:evs.length,reportados:LIMITE});
+  }catch(e){}
 }
 
 /* ---------------- Sincronización paso 2: base por registros ----------------
@@ -1002,6 +1220,7 @@ function adoptDb(newDb){
   var g1Changed = migrateGrupo1();
   refreshStudentTerms();
   persistLocal();
+  auditResetBaseline();
   if(session && session!==PROGRAMADOR_ID && !userById(session)){ session = null; try{ sessionStorage.removeItem(SESSION_KEY); }catch(e){} }
   render();
   return g1Changed;
@@ -1029,6 +1248,7 @@ function applyRecordChange(ent, key, wrapper){
   }
   refreshStudentTerms();
   persistLocal();
+  auditResetBaseline();
   syncMeta.hash = dbFingerprint(JSON.stringify(db));
   saveSyncMeta();
   render();
@@ -1208,6 +1428,7 @@ function sesionSeguraVencida(){
      vencido: no sirve para ver contraseñas. Se cierra y se pide entrar
      de nuevo para obtener sesión segura del servidor. */
   session = null; impersonator = null; programadorAccountsCache=null; rectorExistsCache=null;
+  programadorRevealed=null; programadorTab="rescate"; resetAuditState();
   try{ sessionStorage.removeItem(SESSION_KEY); sessionStorage.removeItem(IMPERSONATOR_KEY); sessionStorage.removeItem(SECURE_TOKEN_KEY); }catch(e){}
   ui.view="inicio"; ui.classId=null; render();
   var err=document.getElementById("loginError");
@@ -1768,6 +1989,358 @@ function creatorOfRole(role){
 function secureApiCampus(path, body){
   return secureApi(path, "POST", body);
 }
+
+/* ---------------- Traslado y Auditoría ----------------
+   Traslado vive en su propia vista del menú izquierdo (antes la tarjeta
+   salía duplicada en el Panel del director/rector/inicio).
+   Auditoría: solo director (super), rector y programador. Carga
+   GET /api/audit con el token de sesión y organiza los movimientos
+   por campus -> año -> mes, con despliegues y conteos, filtros
+   combinables (campus, año, mes, tipo y persona) y buscador en vivo
+   sin acentos (persona, usuario, campus, tipo y fecha). */
+function canViewAudit(u){ return !!u && (u.role==="super"||u.role==="rector"||u.role==="programador"); }
+function viewTraslado(){
+  var u=me();
+  if(!u||!isCampusAdminUser(u)) return '<h1 class="page-title">Traslado</h1><div class="card"><p class="muted">Solo administración, dirección y rectoría pueden ver los traslados entre campus.</p></div>';
+  ensureCampusesClient();
+  var selector="";
+  if(isRectorUser(u)){
+    selector='<div class="card"><h3>Campus de origen / trabajo</h3><div class="actions">'+
+      db.campuses.map(function(cp){ return '<button class="btn '+(cp.id===viewCampusId()?"gold":"ghost")+'" data-work-campus="'+esc(cp.id)+'">'+esc(cp.name)+'</button>'; }).join("")+
+      '</div><p class="muted small">El traslado se solicita desde el campus elegido; el rector autoriza y el director destino acepta.</p></div>';
+  } else {
+    selector=campusSelectorHtml();
+  }
+  return '<h1 class="page-title">Traslado</h1>'+
+    '<p class="page-sub">Traslados de alumnos entre campus y maestros invitados a este campus, con la misma cuenta.</p>'+
+    selector+transfersHtml();
+}
+function bindTraslado(){ bindTransfers(); }
+
+var AUDIT_MONTHS=["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
+var auditCache=null, auditLoading=false, auditError="", auditSearch="";
+var auditFilterCampus="todos", auditFilterYear="todos", auditFilterMonth="todos", auditFilterType="todos", auditFilterPerson="todas";
+var auditExpanded={};
+function resetAuditState(){
+  auditCache=null; auditLoading=false; auditError=""; auditSearch="";
+  auditFilterCampus="todos"; auditFilterYear="todos"; auditFilterMonth="todos"; auditFilterType="todos"; auditFilterPerson="todas";
+  auditExpanded={};
+}
+function auditNorm(s){
+  return String(s==null?"":s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g," ").trim();
+}
+function auditPick(sources,keys){
+  for(var i=0;i<sources.length;i++){
+    var o=sources[i]; if(!o||typeof o!=="object") continue;
+    for(var j=0;j<keys.length;j++){
+      var v=o[keys[j]];
+      if(v!=null && v!=="" && typeof v!=="object") return v;
+    }
+  }
+  return "";
+}
+function auditPickObj(sources,keys){
+  for(var i=0;i<sources.length;i++){
+    var o=sources[i]; if(!o||typeof o!=="object") continue;
+    for(var j=0;j<keys.length;j++){
+      var v=o[keys[j]];
+      if(v && typeof v==="object" && !Array.isArray(v)) return v;
+    }
+  }
+  return null;
+}
+function auditDateOf(raw){
+  if(raw==null||raw==="") return null;
+  if(typeof raw==="object"){
+    if(raw._seconds!=null) raw=raw._seconds*1000;
+    else if(raw.seconds!=null) raw=raw.seconds*1000;
+    else return null;
+  }
+  if(typeof raw==="number" || /^\d{10,13}$/.test(String(raw).trim())){
+    var n=Number(raw); if(n<100000000000) n=n*1000;
+    var dn=new Date(n); return isNaN(dn.getTime())?null:dn;
+  }
+  var txt=String(raw).trim();
+  var m=txt.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?/);
+  if(m && !/[zZ]|[+-]\d{2}:?\d{2}$/.test(txt)){
+    var dl=new Date(parseInt(m[1],10),parseInt(m[2],10)-1,parseInt(m[3],10),parseInt(m[4]||"0",10),parseInt(m[5]||"0",10),parseInt(m[6]||"0",10));
+    return isNaN(dl.getTime())?null:dl;
+  }
+  var d=new Date(txt);
+  return isNaN(d.getTime())?null:d;
+}
+function auditPad(n){ return String(n).padStart(2,"0"); }
+function auditHumanType(t){
+  var txt=String(t||"movimiento").replace(/[-_]+/g," ").trim();
+  return txt ? txt.charAt(0).toUpperCase()+txt.slice(1) : "Movimiento";
+}
+function auditNormalizeEntry(e){
+  e=e||{};
+  var nested=[e,e.extra,e.meta,e.data,e.payload].filter(function(x){return x&&typeof x==="object";});
+  var actorObj=auditPickObj(nested,["actor","user","createdBy","by"])||{};
+  var targetObj=auditPickObj(nested,["target","objetivo","object"])||{};
+  var sources=nested.concat([actorObj]);
+  var actorName=auditPick(sources,["actorName","userName","nombre","createdByName","byName","name"])||auditPick([actorObj],["name","nombre"])||"";
+  var actorUsername=auditPick(sources,["actorUsername","username","usuario","user"])||auditPick([actorObj],["username","usuario"])||"";
+  if(typeof actorUsername!=="string") actorUsername=String(actorUsername||"");
+  var actorRoleRaw=auditPick(sources,["actorRole","role","rol"])||auditPick([actorObj],["role","rol"])||"";
+  var actorRole=actorRoleRaw ? (roleName(actorRoleRaw)!==actorRoleRaw ? roleName(actorRoleRaw) : auditHumanType(actorRoleRaw)) : "";
+  var campusId=auditPick(nested,["campusId","campus_id"])||"";
+  var campusRaw=auditPick(nested,["campusName","campus"])||"";
+  var campus="";
+  if(campusId){ try{ campus=campusName(campusId); }catch(err){ campus=String(campusId); } }
+  if(!campus || campus===campusId) campus=campusRaw||campus||"Sin campus";
+  /* Clave canónica: "tapachula", "Tapachula" y "Campus Tapachula" son
+     el mismo campus y deben agrupar/filtrar juntos. */
+  var campusKey=auditNorm(campus).replace(/^campus /,"")||"sin-campus";
+  try{
+    var known=(typeof db!=="undefined"&&db&&db.campuses)||[];
+    var match=known.find(function(cp){ return cp.id===campusId || auditNorm(cp.name).replace(/^campus /,"")===campusKey || auditNorm(cp.id)===campusKey; });
+    if(match){ campus=match.name; campusKey=auditNorm(match.name).replace(/^campus /,""); }
+  }catch(err){}
+  var type=auditPick(nested,["type","tipo","event","evento","actionType"])||"movimiento";
+  var label=auditPick(nested,["label","action","accion","title","titulo"])||auditHumanType(type);
+  var target=auditPick(nested,["targetLabel","objetivoLabel","objectLabel","subjectLabel"])||"";
+  if(!target && typeof e.target==="string") target=e.target;
+  if(!target && typeof e.objetivo==="string") target=e.objetivo;
+  if(!target) target=auditPick([targetObj],["label","name","nombre","title","titulo"])||auditPick(nested,["detail","detalle"])||"";
+  var dateRaw=auditPick(nested,["createdAt","at","timestamp","ts","date","time","fecha","created_at","hora"]);
+  if(!dateRaw){ var dObj=auditPickObj(nested,["createdAt","timestamp","date"]); if(dObj) dateRaw=dObj; }
+  var date=auditDateOf(dateRaw);
+  var year=date?date.getFullYear():null;
+  var month=date?date.getMonth()+1:null;
+  var fechaTxt=date?auditPad(date.getDate())+"/"+auditPad(month)+"/"+year:"Sin fecha";
+  var fechaIso=date?year+"-"+auditPad(month)+"-"+auditPad(date.getDate()):"";
+  var horaTxt=date?auditPad(date.getHours())+":"+auditPad(date.getMinutes()):"";
+  var entry={
+    raw:e, actorName:String(actorName||actorUsername||"Sin persona"), actorUsername:String(actorUsername||""),
+    actorRole:String(actorRole||""), campus:String(campus), campusKey:campusKey,
+    type:String(type), label:String(label), target:String(target||""),
+    date:date, year:year, month:month, fechaTxt:fechaTxt, horaTxt:horaTxt
+  };
+  entry.personKey=entry.actorUsername||entry.actorName;
+  entry.personLabel=entry.actorName+(entry.actorUsername&&entry.actorUsername!==entry.actorName?" ("+entry.actorUsername+")":"");
+  entry.haystack=auditNorm([
+    entry.actorName,entry.actorUsername,entry.actorRole,entry.campus,entry.campusKey,
+    entry.type,auditHumanType(entry.type),entry.label,entry.target,
+    fechaTxt,fechaIso,fechaIso.slice(0,7),auditPad(date?date.getDate():0)+"-"+auditPad(month||0)+"-"+(year||""),
+    horaTxt,month?AUDIT_MONTHS[month-1]:"",year||"",month&&year?AUDIT_MONTHS[month-1]+" "+year:""
+  ].join(" "));
+  return entry;
+}
+function auditListFromResponse(d){
+  if(Array.isArray(d)) return d;
+  if(!d||typeof d!=="object") return [];
+  var keys=["entries","audit","records","items","movements","movimientos","events","logs","results","data"];
+  for(var i=0;i<keys.length;i++){
+    if(Array.isArray(d[keys[i]])) return d[keys[i]];
+    if(d[keys[i]] && typeof d[keys[i]]==="object"){
+      var inner=auditListFromResponse(d[keys[i]]);
+      if(inner.length) return inner;
+    }
+  }
+  return [];
+}
+function auditCurrentFilters(){
+  return {search:auditSearch,campus:auditFilterCampus,year:auditFilterYear,month:auditFilterMonth,type:auditFilterType,person:auditFilterPerson};
+}
+function auditFilterEntries(entries,f){
+  f=f||{};
+  var tokens=auditNorm(f.search||"").split(" ").filter(Boolean);
+  return (entries||[]).filter(function(e){
+    if(f.campus && f.campus!=="todos" && e.campusKey!==f.campus) return false;
+    if(f.year && f.year!=="todos"){
+      if(f.year==="sin-fecha"){ if(e.year) return false; }
+      else if(String(e.year)!==String(f.year)) return false;
+    }
+    if(f.month && f.month!=="todos"){
+      if(f.month==="sin-fecha"){ if(e.month) return false; }
+      else if(String(e.month)!==String(f.month)) return false;
+    }
+    if(f.type && f.type!=="todos" && e.type!==f.type) return false;
+    if(f.person && f.person!=="todas" && e.personKey!==f.person) return false;
+    for(var i=0;i<tokens.length;i++){ if(e.haystack.indexOf(tokens[i])<0) return false; }
+    return true;
+  }).slice().sort(function(a,b){
+    var ta=a.date?a.date.getTime():-1, tb=b.date?b.date.getTime():-1;
+    return tb-ta;
+  });
+}
+function auditGroupEntries(entries){
+  var campusMap={}, campusOrder=[];
+  (entries||[]).forEach(function(e){
+    var ck=e.campusKey||e.campus;
+    if(!campusMap[ck]){ campusMap[ck]={key:ck,label:e.campus,count:0,years:{},yearOrder:[]}; campusOrder.push(ck); }
+    var cg=campusMap[ck]; cg.count++;
+    var yk=e.year?String(e.year):"sin-fecha";
+    if(!cg.years[yk]){ cg.years[yk]={key:yk,label:e.year?String(e.year):"Sin fecha",count:0,months:{},monthOrder:[]}; cg.yearOrder.push(yk); }
+    var yg=cg.years[yk]; yg.count++;
+    var mk=e.month?String(e.month):"sin-fecha";
+    if(!yg.months[mk]){ yg.months[mk]={key:mk,label:e.month?auditHumanType(AUDIT_MONTHS[e.month-1]):"Sin fecha",count:0,rows:[]}; yg.monthOrder.push(mk); }
+    var mg=yg.months[mk]; mg.count++; mg.rows.push(e);
+  });
+  function sortKeys(keys,numericDesc){
+    return keys.slice().sort(function(a,b){
+      if(a==="sin-fecha") return 1;
+      if(b==="sin-fecha") return -1;
+      return numericDesc ? (parseInt(b,10)-parseInt(a,10)) : String(a).localeCompare(String(b));
+    });
+  }
+  return campusOrder.map(function(ck){return campusMap[ck];})
+    .sort(function(a,b){ return auditNorm(a.label).localeCompare(auditNorm(b.label)); })
+    .map(function(cg){
+      cg.yearsList=sortKeys(cg.yearOrder,true).map(function(yk){
+        var yg=cg.years[yk];
+        yg.monthsList=sortKeys(yg.monthOrder,true).map(function(mk){ return yg.months[mk]; });
+        return yg;
+      });
+      return cg;
+    });
+}
+function auditDistinct(entries,keyFn,labelFn){
+  var seen={}, out=[];
+  (entries||[]).forEach(function(e){
+    var k=keyFn(e); if(k==null||k===""||seen[k]) return;
+    seen[k]=true; out.push({value:String(k),label:labelFn(e)});
+  });
+  return out;
+}
+function auditOptionsHtml(options,selected,allValue,allLabel){
+  return '<option value="'+esc(allValue)+'"'+(String(selected)===allValue?" selected":"")+'>'+esc(allLabel)+'</option>'+
+    options.map(function(o){ return '<option value="'+esc(o.value)+'"'+(String(selected)===o.value?" selected":"")+'>'+esc(o.label)+'</option>'; }).join("");
+}
+function auditRowHtml(e){
+  return '<div class="list-row"><div class="grow">'+
+    '<b>'+esc(e.label)+'</b> <span class="badge info">'+esc(auditHumanType(e.type))+'</span>'+
+    (e.target?'<div>'+esc(e.target)+'</div>':"")+
+    '<div class="muted small">'+esc(e.fechaTxt)+(e.horaTxt?" · "+esc(e.horaTxt)+" h":"")+
+    ' · '+esc(e.personLabel)+(e.actorRole?" · "+esc(e.actorRole):"")+' · '+esc(e.campus)+'</div>'+
+    '</div></div>';
+}
+function auditFiltersActive(){
+  return !!(auditSearch.trim()||auditFilterCampus!=="todos"||auditFilterYear!=="todos"||auditFilterMonth!=="todos"||auditFilterType!=="todos"||auditFilterPerson!=="todas");
+}
+function auditPanelHtml(){
+  if(auditLoading && auditCache===null) return '<div class="card"><p class="muted">Cargando movimientos de auditoría…</p></div>';
+  if(auditError && auditCache===null){
+    return '<div class="card"><h3>No se pudo cargar la auditoría</h3><p class="muted">'+esc(auditError)+'</p>'+
+      '<div class="actions"><button class="btn gold" id="auditReload">Reintentar</button></div></div>';
+  }
+  var entries=auditCache||[];
+  var filtered=auditFilterEntries(entries,auditCurrentFilters());
+  var campusOpts=auditDistinct(entries,function(e){return e.campusKey;},function(e){return e.campus;})
+    .sort(function(a,b){return auditNorm(a.label).localeCompare(auditNorm(b.label));});
+  var yearOpts=auditDistinct(entries,function(e){return e.year?String(e.year):"sin-fecha";},function(e){return e.year?String(e.year):"Sin fecha";})
+    .sort(function(a,b){ if(a.value==="sin-fecha")return 1; if(b.value==="sin-fecha")return -1; return parseInt(b.value,10)-parseInt(a.value,10); });
+  var monthOpts=auditDistinct(entries,function(e){return e.month?String(e.month):"sin-fecha";},function(e){return e.month?auditHumanType(AUDIT_MONTHS[e.month-1]):"Sin fecha";})
+    .sort(function(a,b){ if(a.value==="sin-fecha")return 1; if(b.value==="sin-fecha")return -1; return parseInt(a.value,10)-parseInt(b.value,10); });
+  var typeOpts=auditDistinct(entries,function(e){return e.type;},function(e){return auditHumanType(e.type);})
+    .sort(function(a,b){return auditNorm(a.label).localeCompare(auditNorm(b.label));});
+  var personOpts=auditDistinct(entries,function(e){return e.personKey;},function(e){return e.personLabel;})
+    .sort(function(a,b){return auditNorm(a.label).localeCompare(auditNorm(b.label));});
+  var controls='<div class="card"><h3>Buscar y filtrar movimientos</h3>'+
+    '<div class="field"><label>Buscar por persona, usuario, campus, tipo o fecha</label>'+
+    '<input id="auditSearch" value="'+esc(auditSearch)+'" autocomplete="off" placeholder="Ej. jose, elicamas, tapachula, calificacion, diciembre 2026, 19/12/2026" /></div>'+
+    '<div class="row2">'+
+    '<div class="field"><label>Campus</label><select id="auditCampus">'+auditOptionsHtml(campusOpts,auditFilterCampus,"todos","Todos los campus")+'</select></div>'+
+    '<div class="field"><label>Persona</label><select id="auditPerson">'+auditOptionsHtml(personOpts,auditFilterPerson,"todas","Todas las personas")+'</select></div>'+
+    '</div><div class="row2">'+
+    '<div class="field"><label>Año</label><select id="auditYear">'+auditOptionsHtml(yearOpts,auditFilterYear,"todos","Todos los años")+'</select></div>'+
+    '<div class="field"><label>Mes</label><select id="auditMonth">'+auditOptionsHtml(monthOpts,auditFilterMonth,"todos","Todos los meses")+'</select></div>'+
+    '</div>'+
+    '<div class="field"><label>Tipo de movimiento</label><select id="auditType">'+auditOptionsHtml(typeOpts,auditFilterType,"todos","Todos los tipos")+'</select></div>'+
+    '<p class="muted" style="margin:.4rem 0"><b>Resultados: '+filtered.length+' de '+entries.length+' movimiento(s)</b>'+
+    (auditFiltersActive()?" con la búsqueda/filtros actuales.":" en total.")+'</p>'+
+    '<div class="actions"><button class="btn ghost" id="auditClear">Limpiar búsqueda y filtros</button>'+
+    '<button class="btn" id="auditReload">Actualizar</button></div></div>';
+  if(!entries.length){
+    return controls+'<div class="card"><p class="muted">Todavía no hay movimientos registrados en auditoría.</p></div>';
+  }
+  if(!filtered.length){
+    return controls+'<div class="card"><h3>Sin resultados</h3><p class="muted">Ningún movimiento coincide con esa búsqueda y esos filtros. Prueba con otra palabra o limpia los filtros.</p>'+
+      '<div class="actions"><button class="btn gold" id="auditClear2">Limpiar búsqueda y filtros</button></div></div>';
+  }
+  var openAll=auditFiltersActive();
+  var groups=auditGroupEntries(filtered);
+  var body=groups.map(function(cg,ci){
+    var campusKey="audit_"+cg.key;
+    var campusOpen=openAll || (auditExpanded[campusKey]!=null?auditExpanded[campusKey]:ci===0);
+    var yearsHtml=cg.yearsList.map(function(yg,yi){
+      var yearKey=campusKey+"_"+yg.key;
+      var yearOpen=openAll || (auditExpanded[yearKey]!=null?auditExpanded[yearKey]:(ci===0&&yi===0));
+      var monthsHtml=yg.monthsList.map(function(mg,mi){
+        var monthKey=yearKey+"_"+mg.key;
+        var monthOpen=openAll || (auditExpanded[monthKey]!=null?auditExpanded[monthKey]:(ci===0&&yi===0&&mi===0));
+        return '<details class="fold" data-audit-fold="'+esc(monthKey)+'"'+(monthOpen?" open":"")+'><summary><span>'+esc(mg.label)+'</span> <span class="badge info">'+mg.count+' movimiento(s)</span><span class="chev">▾ expandir / recoger</span></summary>'+
+          '<div class="fold-body">'+mg.rows.map(auditRowHtml).join("")+'</div></details>';
+      }).join("");
+      return '<details class="fold" data-audit-fold="'+esc(yearKey)+'"'+(yearOpen?" open":"")+'><summary><span>'+esc(yg.label)+'</span> <span class="badge info">'+yg.count+' movimiento(s)</span><span class="chev">▾ expandir / recoger</span></summary>'+
+        '<div class="fold-body">'+monthsHtml+'</div></details>';
+    }).join("");
+    return '<details class="fold" data-audit-fold="'+esc(campusKey)+'"'+(campusOpen?" open":"")+'><summary><span>'+esc(cg.label)+'</span> <span class="badge info">'+cg.count+' movimiento(s)</span><span class="chev">▾ expandir / recoger</span></summary>'+
+      '<div class="fold-body">'+yearsHtml+'</div></details>';
+  }).join("");
+  return controls+'<div class="card"><h3>Movimientos por campus, año y mes</h3>'+body+'</div>';
+}
+function ensureAuditLoaded(){
+  if(auditCache!==null||auditLoading||auditError) return;
+  auditLoading=true;
+  secureApi("/api/audit","GET").then(function(d){
+    auditCache=auditListFromResponse(d).map(auditNormalizeEntry);
+    auditLoading=false; auditError="";
+    render();
+  }).catch(function(e){
+    auditLoading=false;
+    if(e && (e.code==="bad_session"||e.status===401)){
+      toast("Tu sesión segura venció. Vuelve a entrar para ver la auditoría.");
+      sesionSeguraVencida();
+      return;
+    }
+    auditError=(e && e.status===403)
+      ? "Tu sesión no tiene permiso para ver la auditoría. Solo pueden verla el director, el rector y programador."
+      : "No se pudieron cargar los movimientos: "+((e&&e.message)||"revisa tu conexión y reintenta.");
+    render();
+  });
+}
+function bindAuditPanel(){
+  ensureAuditLoaded();
+  var search=document.getElementById("auditSearch");
+  if(search) search.addEventListener("input",function(){
+    auditSearch=search.value;
+    var pos=search.selectionStart;
+    render();
+    var again=document.getElementById("auditSearch");
+    if(again){ again.focus(); try{again.setSelectionRange(pos,pos);}catch(e){} }
+  });
+  [["auditCampus",function(v){auditFilterCampus=v;}],
+   ["auditYear",function(v){auditFilterYear=v;}],
+   ["auditMonth",function(v){auditFilterMonth=v;}],
+   ["auditType",function(v){auditFilterType=v;}],
+   ["auditPerson",function(v){auditFilterPerson=v;}]].forEach(function(pair){
+    var el=document.getElementById(pair[0]);
+    if(el) el.addEventListener("change",function(){ pair[1](el.value); render(); });
+  });
+  function clearAll(){
+    auditSearch=""; auditFilterCampus="todos"; auditFilterYear="todos"; auditFilterMonth="todos"; auditFilterType="todos"; auditFilterPerson="todas";
+    render();
+  }
+  var clear=document.getElementById("auditClear"); if(clear) clear.addEventListener("click",clearAll);
+  var clear2=document.getElementById("auditClear2"); if(clear2) clear2.addEventListener("click",clearAll);
+  var reload=document.getElementById("auditReload");
+  if(reload) reload.addEventListener("click",function(){ auditCache=null; auditError=""; auditLoading=false; render(); });
+  document.querySelectorAll("details.fold[data-audit-fold]").forEach(function(d){
+    d.addEventListener("toggle",function(){ auditExpanded[d.getAttribute("data-audit-fold")]=d.open; });
+  });
+}
+function viewAuditoria(){
+  var u=me();
+  if(!canViewAudit(u) || u.role==="programador") return '<h1 class="page-title">Auditoría</h1><div class="card"><p class="muted">Solo el director y el rector pueden ver la auditoría desde este menú.</p></div>';
+  return '<h1 class="page-title">Auditoría</h1>'+
+    '<p class="page-sub">Movimientos registrados en Seminapps, organizados por campus, año y mes. Busca y filtra por persona, usuario, campus, tipo y fecha.</p>'+
+    auditPanelHtml();
+}
+function bindAuditoria(){ bindAuditPanel(); }
+
 function classLabel(c){ var s=subjectById(c.subjectId); return (s?s.name:"Materia")+" — "+c.name; }
 function unitsOf(classId){ return db.units.filter(function(u){return u.classId===classId;}); }
 function assignmentsOf(classId, onlyPublished){
@@ -2103,19 +2676,24 @@ var ICONS = {
   avisos:'<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 10-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M13.7 20a2 2 0 01-3.4 0"/></svg>',
   admin:'<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09a1.65 1.65 0 00-1-1.51 1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09a1.65 1.65 0 001.51-1 1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33h0a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09a1.65 1.65 0 001 1.51h0a1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82v0a1.65 1.65 0 001.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>',
   carnet:'<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M2 10h20M6 15h4"/></svg>',
-  cuenta:'<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg>'
+  cuenta:'<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg>',
+  traslado:'<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h13M13 3l4 4-4 4M20 17H7M11 13l-4 4 4 4"/></svg>',
+  auditoria:'<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg>'
 };
 function navItems(){
   var u = me(); if(!u || u.role==="programador") return [];
   if(isCampusAdminUser(u)){
-    return [
+    var items=[
       {view:"inicio",label:"Inicio",short:"Inicio",icon:ICONS.inicio},
       {view:"administrar",label:"Administrar",short:"Admin",icon:ICONS.admin},
       {view:"autorizaciones",label:"Autorizaciones",short:"Autorizar",icon:ICONS.avisos,count:pendingAlertsCount()+pendingGradeRequestsCount()},
       {view:"alumnos-estatus",label:"Alumnos por estatus",short:"Estatus",icon:ICONS.cuenta},
       {view:"clases",label:"Clases",short:"Clases",icon:ICONS.clases},
-      {view:"carnet",label:"Carnet",short:"Carnet",icon:ICONS.carnet}
+      {view:"traslado",label:"Traslado",short:"Traslado",icon:ICONS.traslado,sideOnly:true}
     ];
+    if(u.role==="super"||u.role==="rector") items.push({view:"auditoria",label:"Auditoría",short:"Auditoría",icon:ICONS.auditoria,sideOnly:true});
+    items.push({view:"carnet",label:"Carnet",short:"Carnet",icon:ICONS.carnet});
+    return items;
   }
   if(u.role==="maestro"){
     return [
@@ -2137,7 +2715,7 @@ function renderNav(){
   var items = navItems();
   var active = ui.view==="clase" ? (me().role==="maestro"||me().role==="alumno" ? "inicio":"clases") : ui.view;
   function navHtml(useShort){
-    return items.map(function(it){
+    return items.filter(function(it){ return !useShort || !it.sideOnly; }).map(function(it){
       return '<button type="button" data-nav="'+it.view+'" class="'+(active===it.view?"active":"")+'">'+it.icon+"<span>"+(useShort?(it.short||it.label):it.label)+"</span>"+(it.count?'<span class="count">'+it.count+"</span>":"")+"</button>";
     }).join("");
   }
@@ -2183,6 +2761,8 @@ function render(){
   else if(ui.view==="alumnos-estatus") root.innerHTML = viewAlumnosEstatus();
   else if(ui.view==="autorizaciones") root.innerHTML = viewAutorizaciones();
   else if(ui.view==="clases") root.innerHTML = viewClasesAdmin();
+  else if(ui.view==="traslado") root.innerHTML = viewTraslado();
+  else if(ui.view==="auditoria") root.innerHTML = viewAuditoria();
   else if(ui.view==="carnet") root.innerHTML = viewCarnet();
   else if(ui.view==="historial") root.innerHTML = viewHistorial();
   else if(ui.view==="porcalificar") root.innerHTML = viewPorCalificar();
@@ -2201,6 +2781,8 @@ function bindView(){
   if(v==="alumnos-estatus") bindAlumnosEstatus();
   if(v==="autorizaciones") bindAutorizaciones();
   if(v==="clases") bindClasesAdmin();
+  if(v==="traslado") bindTraslado();
+  if(v==="auditoria") bindAuditoria();
   if(v==="carnet") bindCarnet();
   if(v==="porcalificar") bindGradingList(document);
   if(v==="avisos") document.querySelectorAll("[data-submit-for]").forEach(function(b){ b.addEventListener("click", function(){ openSubmitModal(b.getAttribute("data-submit-for")); }); });
@@ -2235,47 +2817,102 @@ var rectorExistsCache=null, rectorExistsLoading=false;
 /* Pantalla de rescate de programador: solo restablecer contraseñas de
    cualquier campus, sin ver las actuales y sin datos escolares. */
 var programadorAccountsCache=null, programadorAccountsLoading=false, programadorAccountsError="", programadorSearch="";
+var programadorTab="rescate", programadorRevealed=null, programadorRevealLoading="";
+function programadorCampusOf(a){ return a.campus||a.campusName||a.campusId||"Sin campus"; }
 function viewProgramador(){
+  var tabs='<div class="actions" style="margin-bottom:1rem">'+
+    '<button class="btn '+(programadorTab==="rescate"?"gold":"ghost")+'" data-pg-tab="rescate">Rescate</button>'+
+    '<button class="btn '+(programadorTab==="auditoria"?"gold":"ghost")+'" data-pg-tab="auditoria">Auditoría</button></div>';
+  if(programadorTab==="auditoria"){
+    return '<h1 class="page-title">Programador</h1>'+
+      '<p class="page-sub">Auditoría de movimientos de todos los campus, organizada por campus, año y mes, con buscador y filtros.</p>'+
+      tabs+auditPanelHtml();
+  }
   var body="";
   if(programadorAccountsCache===null){
     body='<div class="card"><p class="muted">'+(programadorAccountsError ? esc(programadorAccountsError) : 'Cargando cuentas…')+'</p></div>';
   } else {
     var q=programadorSearch.trim().toLowerCase();
     var list=programadorAccountsCache.filter(function(a){
-      return !q || (a.name+" "+a.username+" "+a.campus+" "+roleName(a.role)).toLowerCase().indexOf(q)>=0;
+      return !q || (a.name+" "+a.username+" "+programadorCampusOf(a)+" "+roleName(a.role)).toLowerCase().indexOf(q)>=0;
     });
-    var groups={}; list.forEach(function(a){ (groups[a.campus]=groups[a.campus]||[]).push(a); });
+    var groups={}; list.forEach(function(a){ var cp=programadorCampusOf(a); (groups[cp]=groups[cp]||[]).push(a); });
     var opts=Object.keys(groups).map(function(campus){
       return '<optgroup label="'+esc(campus)+'">'+groups[campus].map(function(a){
         return '<option value="'+esc(a.username)+'">'+esc(a.name)+' · '+esc(roleName(a.role))+' · Usuario: '+esc(a.username)+'</option>';
       }).join("")+'</optgroup>';
     }).join("");
+    var rows=list.map(function(a){
+      var revealed=programadorRevealed && programadorRevealed.username===a.username;
+      var loading=programadorRevealLoading===a.username;
+      return '<div class="list-row"><div class="grow"><b>'+esc(a.name)+'</b>'+
+        '<div class="muted">Usuario: '+esc(a.username)+' · '+esc(roleName(a.role))+' · '+esc(programadorCampusOf(a))+'</div>'+
+        (revealed?'<div style="margin-top:.45rem">Contraseña: <code style="word-break:break-all">'+esc(programadorRevealed.password)+'</code></div>':"")+
+        '</div><div class="actions" style="margin-top:0">'+
+        (revealed
+          ? '<button class="btn small ghost" data-pg-hide="1">Ocultar</button>'
+          : '<button class="btn small" data-pg-reveal="'+esc(a.username)+'"'+(loading?" disabled":"")+'>'+(loading?"Consultando…":"Ver")+'</button>')+
+        '</div></div>';
+    }).join("");
     body='<div class="card"><h3>Restablecer una contraseña</h3>'+
-      '<p class="muted small">Elige la persona de cualquier campus, escribe su contraseña nueva y confírmala. La anterior deja de servir y el cambio queda registrado. Aquí no se ven las contraseñas actuales.</p>'+
+      '<p class="muted small">Elige la persona de cualquier campus, escribe su contraseña nueva y confírmala. La anterior deja de servir y el cambio queda registrado.</p>'+
       '<div class="field"><label>Buscar por nombre, usuario, rol o campus</label><input id="pgSearch" value="'+esc(programadorSearch)+'" autocomplete="off" placeholder="Ej. elicamas" /></div>'+
       '<div class="field"><label>Persona</label><select id="pgAccount">'+(opts||'<option value="">Sin resultados</option>')+'</select></div>'+
       '<div class="row2"><div class="field"><label>Contraseña nueva</label><input id="pgNewPass" type="password" autocomplete="new-password" /></div>'+
       '<div class="field"><label>Confirmar contraseña nueva</label><input id="pgNewPass2" type="password" autocomplete="new-password" /></div></div>'+
-      '<div class="actions"><button class="btn gold" id="pgReset">Restablecer contraseña</button></div></div>';
+      '<div class="actions"><button class="btn gold" id="pgReset">Restablecer contraseña</button></div></div>'+
+      '<div class="card"><h3>Personas ('+list.length+')</h3>'+
+      '<p class="muted small">La lista no trae contraseñas. Con <b>Ver</b> se pide al servidor solo la de esa persona y se muestra únicamente en su renglón; con <b>Ocultar</b> desaparece de la pantalla.</p>'+
+      (rows||'<p class="muted">Sin resultados para tu búsqueda.</p>')+'</div>';
   }
   return '<h1 class="page-title">Programador</h1>'+
-    '<p class="page-sub">Herramientas de rescate de Seminapps multi-seminario. Solo restablecer contraseñas, con registro de cada cambio.</p>'+body;
+    '<p class="page-sub">Herramientas de rescate de Seminapps multi-seminario: restablecer contraseñas, ver la de una persona al momento y revisar la auditoría, con registro de cada acción.</p>'+tabs+body;
 }
 function bindProgramador(){
+  document.querySelectorAll("[data-pg-tab]").forEach(function(b){
+    b.addEventListener("click",function(){
+      programadorTab=b.getAttribute("data-pg-tab");
+      programadorRevealed=null;
+      render(); window.scrollTo(0,0);
+    });
+  });
+  if(programadorTab==="auditoria"){ bindAuditPanel(); return; }
   if(programadorAccountsCache===null && !programadorAccountsLoading){
     programadorAccountsLoading=true;
     secureApi("/api/programador/accounts","GET").then(function(d){
       programadorAccountsCache=d.accounts||[]; programadorAccountsLoading=false; render();
     }).catch(function(e){
       programadorAccountsLoading=false;
+      if(e.code==="bad_session"||e.status===401){ toast("Tu sesión segura venció. Vuelve a entrar como programador."); sesionSeguraVencida(); return; }
       programadorAccountsError="No se pudieron cargar las cuentas: "+(e.message||"revisa tu sesión y recarga la página.");
       render();
     });
   }
   var search=document.getElementById("pgSearch");
   if(search) search.addEventListener("input", function(){
-    programadorSearch=search.value; var pos=search.selectionStart; render();
+    programadorSearch=search.value; programadorRevealed=null; var pos=search.selectionStart; render();
     var again=document.getElementById("pgSearch"); if(again){ again.focus(); try{again.setSelectionRange(pos,pos);}catch(e){} }
+  });
+  document.querySelectorAll("[data-pg-reveal]").forEach(function(b){
+    b.addEventListener("click",function(){
+      var username=b.getAttribute("data-pg-reveal");
+      programadorRevealLoading=username; programadorRevealed=null; render();
+      secureApi("/api/programador/reveal-password","POST",{username:username}).then(function(d){
+        programadorRevealLoading="";
+        var pw=d.password||d.contrasena||d.revealedPassword||(d.account&&d.account.password)||"";
+        if(!pw){ toast("El servidor no devolvió la contraseña de esa persona."); render(); return; }
+        programadorRevealed={username:username,password:String(pw)};
+        render();
+      }).catch(function(e){
+        programadorRevealLoading="";
+        if(e.code==="bad_session"||e.status===401){ toast(e.message||"Tu sesión segura venció. Vuelve a entrar como programador."); sesionSeguraVencida(); return; }
+        toast(e.message||"No se pudo ver la contraseña de esa persona.");
+        render();
+      });
+    });
+  });
+  document.querySelectorAll("[data-pg-hide]").forEach(function(b){
+    b.addEventListener("click",function(){ programadorRevealed=null; render(); });
   });
   var btn=document.getElementById("pgReset");
   if(btn) btn.addEventListener("click", function(){
@@ -2288,8 +2925,10 @@ function bindProgramador(){
     btn.disabled=true;
     secureApi("/api/programador/reset-password","POST",{username:username,password:p1}).then(function(d){
       toast(d.message||"Contraseña restablecida.");
+      if(programadorRevealed && programadorRevealed.username===username) programadorRevealed=null;
       document.getElementById("pgNewPass").value=""; document.getElementById("pgNewPass2").value=""; btn.disabled=false;
-    }).catch(function(e){ btn.disabled=false; if(e.code==="bad_session"){ toast(e.message); sesionSeguraVencida(); } else toast(e.message||"No se pudo restablecer la contraseña."); });
+      render();
+    }).catch(function(e){ btn.disabled=false; if(e.code==="bad_session"||e.status===401){ toast(e.message); sesionSeguraVencida(); } else toast(e.message||"No se pudo restablecer la contraseña."); });
   });
 }
 function viewInicio(){
@@ -2316,7 +2955,7 @@ function viewInicio(){
       '<div class="field"><label>Contraseña inicial</label><input id="ncAdminPass" type="password" autocomplete="new-password" /></div></div>'+
       '<div class="actions"><button class="btn gold" id="ncCreate">Crear seminario y director</button></div>'+
       '<p class="muted small">El rector le da a saber al director su usuario y contraseña. El director entra por el mismo enlace, solo ve su campus y crea a su administrador; el administrador crea a los maestros y alumnos.</p></div>'+
-      cards+transfersHtml();
+      cards;
   }
   if(isCampusAdminUser(u)){
     var teachers = scopedUsers("maestro").length;
@@ -2344,8 +2983,7 @@ function viewInicio(){
       '<div class="card"><h3>Accesos frecuentes</h3><div class="actions">'+
       '<button class="btn" data-goto="administrar">Dar de alta y asignar</button>'+
       '<button class="btn gold" data-goto="carnet">Crear carnet de calificaciones</button>'+
-      "</div></div>"+
-      transfersHtml();
+      "</div></div>";
   }
   if(u.role==="maestro"){
     var mine = db.classes.filter(function(c){return c.teacherId===u.id && c.status==="activa" && (c.campusId||"tapachula")===viewCampusId();});
@@ -2414,7 +3052,7 @@ function viewInicio(){
     '<p class="muted" style="margin-top:1rem">Usa el botón <b>+</b> para entregar rápido una tarea.</p>';
 }
 function bindInicio(){
-  bindTransfers();
+  bindTransfers(); /* solo el selector de campus de maestro/alumno; la tarjeta de traslado vive en la vista Traslado */
   document.querySelectorAll("[data-enter-campus]").forEach(function(b){ b.addEventListener("click", function(){ ui.viewCampus=b.getAttribute("data-enter-campus"); ui.rectorInCampus=true; render(); window.scrollTo(0,0); }); });
   var backC=document.getElementById("backCampuses");
   if(backC) backC.addEventListener("click", function(){ ui.rectorInCampus=false; render(); window.scrollTo(0,0); });
@@ -3022,7 +3660,9 @@ function bindAdministrar(){
     else { var nu = {id:uid("u"),username:usr,password:SECURE_MODE?"":pw,hasPassword:!!pw,name:name,role:role,campusId:(role==="rector"?"nacional":viewCampusId())}; Object.assign(nu, extra); db.users.push(nu); destinoPwId = nu.id; toast("Alta registrada."); if(role==="maestro" || role==="alumno") nuevoMaestro = nu; }
     if(SECURE_MODE && pw && destinoPwId){
       secureApi("/api/auth/set-password", "POST", { userId: destinoPwId, password: pw })
-        .then(function(){ toast("Contraseña guardada cifrada en el servidor."); })
+        .then(function(){ toast("Contraseña guardada cifrada en el servidor.");
+          auditRecord("usuario-contrasena","Contraseña actualizada de "+roleName(role).toLowerCase(),
+            {targetLabel:name+" ("+usr+")",username:usr,role:role,targetId:destinoPwId}); })
         .catch(function(){ toast("Ojo: no se pudo guardar la contraseña cifrada en el servidor; inténtalo de nuevo."); });
     }
     if(progReq){
@@ -3214,14 +3854,33 @@ function viewAutorizaciones(){
     }
     return html + "</div>";
   }
+  function manualHistoryByYearHtml(list){
+    if(!list.length) return '<p class="muted">Todavía no se autoriza ni se rechaza ninguna calificación manual.</p>';
+    function dateOf(r){ return String(r.decidedAt||r.createdAt||""); }
+    function yearOf(r){ var y=parseInt(dateOf(r).slice(0,4),10); return (!isNaN(y)&&y>=1900&&y<=2200)?y:null; }
+    var sorted=list.slice().sort(function(a,b){ return dateOf(b).localeCompare(dateOf(a)); });
+    var groups={}, order=[];
+    sorted.forEach(function(r){ var y=yearOf(r); var k=y?String(y):"sin-fecha"; if(!groups[k]){groups[k]=[];order.push(k);} groups[k].push(r); });
+    order.sort(function(a,b){ if(a==="sin-fecha")return 1; if(b==="sin-fecha")return -1; return parseInt(b,10)-parseInt(a,10); });
+    var currentYear=new Date().getFullYear();
+    return order.map(function(k){
+      var rows=groups[k];
+      var label=k==="sin-fecha"?"Sin fecha":k;
+      var title='<span>'+esc(label)+'</span> <span class="badge info">'+rows.length+(rows.length===1?' registro':' registros')+'</span>';
+      return foldHtml("mghist_"+k, title, rows.map(function(r){return growHtml(r,false);}).join(""), k===String(currentYear));
+    }).join("");
+  }
   return '<h1 class="page-title">Autorizaciones</h1>'+
     '<p class="page-sub">Aquí llegan las solicitudes que <b>solo el director</b> puede autorizar o rechazar: las <b>calificaciones manuales</b> que piden los maestros (al autorizar una, esa calificación sustituye la suma de tareas, foros y asistencia del alumno en esa clase), las de <b>cuatrimestre</b>, de alumnos a los que se les quiso asignar una materia que no corresponde a su cuatrimestre automático o que queda fuera del límite de su grupo (al autorizarlas, el alumno queda inscrito en esa clase de inmediato), y los <b>cambios de grupo</b> de un alumno ya registrado, por ejemplo cuando terminó su etapa y decide continuar con el siguiente grupo (al autorizarlos, el alumno pasa al nuevo grupo).</p>'+
     '<div class="card"><h3>Calificaciones manuales pendientes ('+gpend.length+')</h3>'+(gpend.length ? gpend.map(function(r){ return growHtml(r,true); }).join("") : '<p class="muted">No hay solicitudes de calificación manual pendientes. Cuando un maestro pida poner una calificación sin tomar en cuenta la suma de tareas, la solicitud aparecerá aquí.</p>')+"</div>"+
     '<div class="card"><h3>Cuatrimestres y cambios de grupo pendientes ('+pend.length+')</h3>'+(pend.length ? pend.map(function(a){ return rowHtml(a,true); }).join("") : '<p class="muted">No hay solicitudes pendientes. Cuando un alumno sea seleccionado para una materia de otro cuatrimestre o fuera del límite de su grupo, o se pida un cambio de grupo, la alerta aparecerá aquí.</p>')+"</div>"+
-    '<div class="card"><h3>Historial de calificaciones manuales</h3>'+(gdone.length ? gdone.map(function(r){ return growHtml(r,false); }).join("") : '<p class="muted">Todavía no se autoriza ni se rechaza ninguna calificación manual.</p>')+"</div>"+
+    '<div class="card"><h3>Historial de calificaciones manuales ('+gdone.length+')</h3>'+manualHistoryByYearHtml(gdone)+"</div>"+
     '<div class="card"><h3>Historial de cuatrimestres y grupos</h3>'+(done.length ? done.map(function(a){ return rowHtml(a,false); }).join("") : '<p class="muted">Todavía no se autoriza ni se rechaza ninguna solicitud.</p>')+"</div>";
 }
 function bindAutorizaciones(){
+  document.querySelectorAll("details.fold[data-fold^='mghist_']").forEach(function(d){
+    d.addEventListener("toggle", function(){ ui.expanded[d.getAttribute("data-fold")] = d.open; });
+  });
   document.querySelectorAll("[data-auth-ok]").forEach(function(b){ b.addEventListener("click", function(){
     var a = (db.alerts||[]).find(function(x){ return x.id===b.getAttribute("data-auth-ok"); });
     if(!a || (me().role!=="super"&&me().role!=="rector")) return;
@@ -4449,6 +5108,7 @@ function exitImpersonation(){
 }
 function doLogout(){
   programadorAccountsCache=null; rectorExistsCache=null;
+  programadorRevealed=null; programadorTab="rescate"; resetAuditState();
   session = null;
   impersonator = null;
   try{ sessionStorage.removeItem(SESSION_KEY); sessionStorage.removeItem(IMPERSONATOR_KEY); sessionStorage.removeItem(SECURE_TOKEN_KEY); }catch(e){}
@@ -4480,7 +5140,10 @@ function init(){
         try{ sessionStorage.setItem(SESSION_KEY, session); if(impersonator) sessionStorage.setItem(IMPERSONATOR_KEY, impersonator); else sessionStorage.removeItem(IMPERSONATOR_KEY); }catch(e2){}
         errS.classList.add("hidden");
         ui.view="inicio"; ui.classId=null;
-        if(d.user.role==="programador"){ programadorAccountsCache=null; programadorAccountsError=""; programadorSearch=""; render(); toast("Bienvenido, programador. Solo herramientas de rescate."); return; }
+        resetAuditState();
+        auditRecord("login", impersonator ? "Inicio de sesión de administrador en perfil ajeno" : "Inicio de sesión",
+          {targetLabel:d.user.name+(d.user.username?" ("+d.user.username+")":""),username:d.user.username||"",role:d.user.role||"",campusId:d.user.campusId||""});
+        if(d.user.role==="programador"){ programadorAccountsCache=null; programadorAccountsError=""; programadorSearch=""; programadorTab="rescate"; programadorRevealed=null; render(); toast("Bienvenido, programador. Solo herramientas de rescate y auditoría."); return; }
         render();
         if(!impersonator){ initPushForeground(); refrescarTokenPush(); }
         toast(impersonator ? "Entraste como administrador al perfil de "+d.user.name+"." : "Bienvenido, "+d.user.name+".");
