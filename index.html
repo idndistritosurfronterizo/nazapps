@@ -1186,6 +1186,8 @@ var TUNEL_WORKER_URL = "https://nazapps-puerta-segura.idndistritosurfronterizo.w
 var SECURE_MODE = !/[?&]seguridad=off\b/.test(location.search || ""); /* Seminapps: seguridad activa por defecto */
 var SECURE_TOKEN_KEY = "nazapps_secure_token_v1";
 function secureToken(){ try{ return sessionStorage.getItem(SECURE_TOKEN_KEY) || ""; }catch(e){ return ""; } }
+function secureTokenClaims(){ try{ var t=secureToken().split(".")[0]; if(!t) return null; t=t.replace(/-/g,"+").replace(/_/g,"/"); while(t.length%4) t+="="; return JSON.parse(decodeURIComponent(escape(atob(t)))); }catch(e){ return null; } }
+function secureTokenVigentePara(userId, impersonatorId){ var c=secureTokenClaims(); if(!c||!c.exp||c.exp*1000<Date.now()) return false; return c.sub===userId && (c.impersonator||null)===(impersonatorId||null); }
 function secureApi(path, method, body){
   return fetch(TUNEL_WORKER_URL + path, { method: method || "GET",
     headers: { "content-type":"application/json", "authorization":"Bearer " + secureToken() },
@@ -1681,6 +1683,9 @@ function transfersHtml(){
       '<div class="field"><label>Motivo</label><input id="trReason" placeholder="Ej. Se muda a Tijuana" /></div>'+
       '<div class="actions"><button class="btn gold" id="trRequest">'+(u.role==="rector"?"Trasladar directo":"Solicitar al rector")+'</button></div>'+
       '<p class="muted small">Misma cuenta, mismo usuario y contraseña; historial y calificaciones viajan con el alumno. Sus clases activas de origen se cierran con fecha del traslado y administración del destino lo inscribe en clases nuevas abiertas.</p>';
+  }
+  if((u.role==="super"||u.role==="rector")&&!others.length){
+    form='<p class="muted">Todavía no hay otro campus destino. Para solicitar el traslado de un alumno, primero el rector debe crear el seminario destino con su director desde el Panel del rector. En cuanto exista, aquí aparecerán el alumno, el campus destino y el motivo para enviar la solicitud al rector.</p>';
   }
   var assign="";
   if(u.role==="super"||u.role==="rector"){
@@ -2231,7 +2236,8 @@ function viewInicio(){
       '<div class="card"><h3>Accesos frecuentes</h3><div class="actions">'+
       '<button class="btn" data-goto="administrar">Dar de alta y asignar</button>'+
       '<button class="btn gold" data-goto="carnet">Crear carnet de calificaciones</button>'+
-      "</div></div>";
+      "</div></div>"+
+      transfersHtml();
   }
   if(u.role==="maestro"){
     var mine = db.classes.filter(function(c){return c.teacherId===u.id && c.status==="activa" && (c.campusId||"tapachula")===viewCampusId();});
@@ -2313,7 +2319,7 @@ function bindInicio(){
     secureApiCampus("/api/campuses/create", body).then(function(d){
       toast("Seminario creado: "+(d.campus?d.campus.name:body.name)+". Dale a saber al director su usuario y contraseña para que entre por este mismo enlace.");
       setTimeout(function(){ location.reload(); }, 900);
-    }).catch(function(e){ nc.disabled=false; toast(e.message||"No se pudo crear el seminario."); });
+    }).catch(function(e){ nc.disabled=false; if(e.code==="bad_session"){ toast(e.message); sesionSeguraVencida(); } else toast(e.message||"No se pudo crear el seminario."); });
   });
   var rc=document.getElementById("rcCreate");
   if(rc) rc.addEventListener("click", function(){
@@ -2323,7 +2329,7 @@ function bindInicio(){
     secureApiCampus("/api/rector/create", body).then(function(){
       toast("Cuenta de rector creada. Ya puede entrar por este mismo enlace y crear seminarios.");
       setTimeout(function(){ location.reload(); }, 900);
-    }).catch(function(e){ rc.disabled=false; toast(e.message||"No se pudo crear el rector."); });
+    }).catch(function(e){ rc.disabled=false; if(e.code==="bad_session"){ toast(e.message); sesionSeguraVencida(); } else toast(e.message||"No se pudo crear el rector."); });
   });
   document.querySelectorAll("[data-goto]").forEach(function(b){ b.addEventListener("click", function(){ go(b.getAttribute("data-goto")); }); });
   document.querySelectorAll("[data-stat-tab]").forEach(function(b){ b.addEventListener("click", function(){ ui.adminTab = b.getAttribute("data-stat-tab"); ui.editType = null; ui.editId = null; go("administrar"); }); });
@@ -4338,7 +4344,7 @@ function init(){
   loadDB();
   try{ var s = sessionStorage.getItem(SESSION_KEY); if(s && userById(s)) session = s; }catch(e){}
   try{ var im = sessionStorage.getItem(IMPERSONATOR_KEY); if(session && im && userById(im) && im!==session) impersonator = im; }catch(e){}
-  if(SECURE_MODE && session && !secureToken()){
+  if(SECURE_MODE && session && !secureTokenVigentePara(session, impersonator)){
     /* Sesión de antes de Seminapps seguro: sin token firmado no puede
        ver contraseñas. Se pide entrar de nuevo una sola vez. */
     session = null; impersonator = null;
