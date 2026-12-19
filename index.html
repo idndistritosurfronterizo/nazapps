@@ -2184,6 +2184,25 @@ function classCard(c, showTeacher){
     (showTeacher ? '<p>Maestro: '+esc(t?t.name:"—")+"</p>" : '<p>'+c.studentIds.length+" alumnos · "+units+" unidades</p>")+
     '<p class="small">'+fmtDate(c.startDate)+" — "+fmtDate(c.endDate)+"</p>"+extra+"</button>";
 }
+
+/* Recuperación del rector (Marco, 2026-12-18): el director ve nombre y
+   usuario del rector en su panel y puede restablecer su contraseña si se
+   olvida. La contraseña anterior no se muestra; la nueva la escribe el
+   director aquí y el servidor audita el restablecimiento. */
+function rectorRecoveryHtml(){
+  var u=me(); if(!u || u.role!=="super") return "";
+  var rectores=db.users.filter(function(x){return x.role==="rector";});
+  if(!rectores.length) return "";
+  var opts=rectores.map(function(r){return '<option value="'+esc(r.username)+'">'+esc(r.name)+' · Usuario: '+esc(r.username)+'</option>';}).join("");
+  var primero=rectores[0];
+  return '<div class="card"><h3>Cuenta de rector (nivel nacional)</h3>'+
+    '<p class="muted">Rector registrado: <b style="color:var(--ink)">'+esc(primero.name)+'</b> · Usuario: <b style="color:var(--ink)">'+esc(primero.username)+'</b></p>'+
+    '<p class="muted small">Si no se recuerda la contraseña del rector, como director puedes restablecerla aquí: escribe una contraseña nueva, confírmala y entrégasela al rector. La anterior deja de servir y el restablecimiento queda registrado.</p>'+
+    (rectores.length>1 ? '<div class="field"><label>Cuenta de rector</label><select id="rrUser">'+opts+'</select></div>' : '<input type="hidden" id="rrUser" value="'+esc(primero.username)+'" />')+
+    '<div class="row2"><div class="field"><label>Contraseña nueva del rector</label><input id="rrPass" type="password" autocomplete="new-password" /></div>'+
+    '<div class="field"><label>Confirmar contraseña nueva</label><input id="rrPass2" type="password" autocomplete="new-password" /></div></div>'+
+    '<div class="actions"><button class="btn gold" id="rrReset">Restablecer contraseña del rector</button></div></div>';
+}
 function viewInicio(){
   var u = me();
   if(isRectorUser(u) && !ui.rectorInCampus){
@@ -2233,6 +2252,7 @@ function viewInicio(){
       (function(){ var fin = scopedUsers("alumno").filter(function(x){ return x.role==="alumno" && (x.status||"Activo")==="Activo" && studentTermInfo(x.id).programComplete; });
         return fin.length ? '<div class="alert-warn"><b>'+fin.length+' alumno(s) ya terminaron su programa</b> y pueden graduarse o continuar con el siguiente (el cambio lo autoriza el director): '+fin.map(function(x){ return esc(x.name)+' ('+esc(studentTermInfo(x.id).program)+')'; }).join(", ")+".</div>" : ""; })()+
       (!rectorExists() && u.role==="super" ? '<div class="card"><h3>Cuenta de rector (nivel nacional)</h3><p class="muted">Todavía no hay rector. El rector es quien crea los seminarios/campus nuevos. Crea su cuenta aquí; puede ser para ti o para quien designen los líderes.</p><div class="field"><label>Nombre completo</label><input id="rcName" /></div><div class="row2"><div class="field"><label>Usuario</label><input id="rcUser" autocomplete="off" /></div><div class="field"><label>Contraseña</label><input id="rcPass" type="password" autocomplete="new-password" /></div></div><div class="actions"><button class="btn gold" id="rcCreate">Crear cuenta de rector</button></div></div>' : '')+
+      rectorRecoveryHtml()+
       '<div class="card"><h3>Accesos frecuentes</h3><div class="actions">'+
       '<button class="btn" data-goto="administrar">Dar de alta y asignar</button>'+
       '<button class="btn gold" data-goto="carnet">Crear carnet de calificaciones</button>'+
@@ -2330,6 +2350,19 @@ function bindInicio(){
       toast("Cuenta de rector creada. Ya puede entrar por este mismo enlace y crear seminarios.");
       setTimeout(function(){ location.reload(); }, 900);
     }).catch(function(e){ rc.disabled=false; if(e.code==="bad_session"){ toast(e.message); sesionSeguraVencida(); } else toast(e.message||"No se pudo crear el rector."); });
+  });
+  var rr=document.getElementById("rrReset");
+  if(rr) rr.addEventListener("click", function(){
+    var username=document.getElementById("rrUser").value;
+    var p1=document.getElementById("rrPass").value, p2=document.getElementById("rrPass2").value;
+    if(p1.length<6){ toast("La contraseña nueva del rector debe tener al menos 6 caracteres."); return; }
+    if(p1!==p2){ toast("Las contraseñas nuevas no coinciden. Escríbelas igual en los dos campos."); return; }
+    if(!confirm("¿Restablecer la contraseña del rector? La anterior dejará de servir y quedará registrado.")) return;
+    rr.disabled=true;
+    secureApiCampus("/api/rector/reset-password", {username:username,password:p1}).then(function(d){
+      toast(d.message||"Contraseña del rector restablecida.");
+      document.getElementById("rrPass").value=""; document.getElementById("rrPass2").value=""; rr.disabled=false;
+    }).catch(function(e){ rr.disabled=false; if(e.code==="bad_session"){ toast(e.message); sesionSeguraVencida(); } else toast(e.message||"No se pudo restablecer la contraseña del rector."); });
   });
   document.querySelectorAll("[data-goto]").forEach(function(b){ b.addEventListener("click", function(){ go(b.getAttribute("data-goto")); }); });
   document.querySelectorAll("[data-stat-tab]").forEach(function(b){ b.addEventListener("click", function(){ ui.adminTab = b.getAttribute("data-stat-tab"); ui.editType = null; ui.editId = null; go("administrar"); }); });
