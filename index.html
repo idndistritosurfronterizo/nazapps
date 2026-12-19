@@ -1701,7 +1701,7 @@ function transfersHtml(){
   var assign="";
   if(u.role==="super"||u.role==="rector"){
     assign='<h3 style="margin-top:.8rem">Maestro invitado a este campus</h3>'+
-      '<div class="row2"><div class="field"><label>Usuario exacto de la persona</label><input id="caUser" autocomplete="off" placeholder="Ej. juanperez" /></div>'+
+      '<div class="row2"><div class="field"><label>Maestro</label><select id="caUser" disabled><option value="">Cargando maestros de todos los campus…</option></select></div>'+
       '<div class="field"><label>Rol en este campus</label><select id="caRole"><option value="maestro">Maestro</option><option value="admin">Administrador</option><option value="super">Director</option></select></div></div>'+
       '<div class="actions"><button class="btn" id="caAssign">Asignar a '+esc(campusName(viewCampusId()))+'</button></div>'+
       '<p class="muted small">No se crea otra cuenta: su mismo usuario y contraseña le sirven, y al entrar elige en qué campus trabajar.</p>';
@@ -1721,9 +1721,32 @@ function bindTransfers(){
   document.querySelectorAll("[data-transfer-reject-rector]").forEach(function(b){ b.addEventListener("click",function(){ call("/api/transfers/authorize",{transferId:b.getAttribute("data-transfer-reject-rector"),decision:"rechazar"},"Traslado rechazado."); }); });
   document.querySelectorAll("[data-transfer-accept]").forEach(function(b){ b.addEventListener("click",function(){ call("/api/transfers/accept",{transferId:b.getAttribute("data-transfer-accept")},"Traslado aceptado."); }); });
   document.querySelectorAll("[data-transfer-reject-destino]").forEach(function(b){ b.addEventListener("click",function(){ call("/api/transfers/accept",{transferId:b.getAttribute("data-transfer-reject-destino"),decision:"rechazar"},"Traslado rechazado."); }); });
+  var caSel=document.getElementById("caUser");
+  if(caSel && !caSel.dataset.loaded){
+    caSel.dataset.loaded="1";
+    /* Lista acordada (Marco, 2026-12-18/19): primero el campus y después
+       la lista de sus maestros, en grupos de la lista desplegable. El
+       servidor entrega nombre, usuario y campus solo al director o
+       administrador autorizado; sin contraseñas. */
+    secureApi("/api/campus-assignments/teachers?campusId="+encodeURIComponent(viewCampusId()),"GET").then(function(d){
+      var html='<option value="">Elige un maestro…</option>';
+      (d.campuses||[]).forEach(function(cp){
+        html+='<optgroup label="'+esc(cp.name)+'">';
+        if(!(cp.teachers||[]).length) html+='<option value="" disabled>Sin maestros registrados en este campus</option>';
+        (cp.teachers||[]).forEach(function(t){
+          html+='<option value="'+esc(t.username)+'">'+esc(t.name)+' ('+esc(t.username)+')'+(t.alreadyAssigned?' · ya está en este campus':'')+'</option>';
+        });
+        html+='</optgroup>';
+      });
+      caSel.innerHTML=html; caSel.disabled=false;
+    }).catch(function(e){
+      caSel.innerHTML='<option value="">No se pudo cargar la lista de maestros</option>';
+      toast(e.message||"No se pudo cargar la lista de maestros.");
+    });
+  }
   var ca=document.getElementById("caAssign");
   if(ca) ca.addEventListener("click",function(){
-    var usr=document.getElementById("caUser").value.trim(); if(!usr){ toast("Escribe el usuario exacto."); return; }
+    var usr=document.getElementById("caUser").value.trim(); if(!usr){ toast("Elige un maestro de la lista."); return; }
     call("/api/campus-assignments/assign",{username:usr,campusId:viewCampusId(),role:document.getElementById("caRole").value},"Persona asignada a este campus con su misma cuenta.");
   });
 }
