@@ -366,7 +366,7 @@ var IMPERSONATOR_KEY = "nazapps_impersonator_v5";
 var db = null;
 var session = null; // user id
 var impersonator = null; // id del administrador que entró al perfil de otro usuario con su propia contraseña
-var ui = { view:"inicio", classId:null, classTab:"unidades", editType:null, editId:null, adminTab:"materias", carnetStudent:null, attDate:null, attClass:null, attFormOpen:false, expanded:{}, statusStudent:null, alumnoFormOpen:false, maestroFormOpen:false, adminFormOpen:false, superFormOpen:false, materiaFormOpen:false, claseFormOpen:false, clasesYear:null, clasesAdminYear:null, teacherYear:null, salaFormOpen:false, rectorSearch:"", rectorNewOpen:false, auditSearchOpen:false, pgResetOpen:false };
+var ui = { view:"inicio", classId:null, classTab:"unidades", editType:null, editId:null, adminTab:"materias", carnetStudent:null, attDate:null, attClass:null, attFormOpen:false, expanded:{}, statusStudent:null, alumnoFormOpen:false, maestroFormOpen:false, adminFormOpen:false, superFormOpen:false, materiaFormOpen:false, claseFormOpen:false, clasesYear:null, clasesStatus:"todas", clasesAdminYear:null, teacherYear:null, salaFormOpen:false, rectorSearch:"", rectorNewOpen:false, auditSearchOpen:false, pgResetOpen:false };
 /* =====================================================================
    Plan de estudios oficial del Seminario A.R. Campus Tapachula:
    52 materias en 9 cuatrimestres (números romanos en los nombres).
@@ -2859,7 +2859,7 @@ function classCard(c, showTeacher){
 var rectorExistsCache=null, rectorExistsLoading=false;
 /* Pantalla de rescate de programador: solo restablecer contraseñas de
    cualquier campus, sin ver las actuales y sin datos escolares. */
-var programadorAccountsCache=null, programadorAccountsLoading=false, programadorAccountsError="", programadorSearch="";
+var programadorAccountsCache=null, programadorAccountsLoading=false, programadorAccountsError="", programadorSearch="", programadorListSearch="";
 var programadorTab="rescate", programadorRevealed=null, programadorRevealLoading="";
 function programadorCampusOf(a){ return a.campus||a.campusName||a.campusId||"Sin campus"; }
 function viewProgramador(){
@@ -2885,8 +2885,15 @@ function viewProgramador(){
         return '<option value="'+esc(a.username)+'">'+esc(a.name)+' · '+esc(roleName(a.role))+' · Usuario: '+esc(a.username)+'</option>';
       }).join("")+'</optgroup>';
     }).join("");
+    var lq=normText(programadorListSearch.trim());
+    var listRows=list.filter(function(a){
+      return !lq || lq.split(/\s+/).every(function(t){ return normText(a.name+" "+a.username+" "+programadorCampusOf(a)+" "+roleName(a.role)).indexOf(t)>=0; });
+    }).slice().sort(function(a,b){
+      var c=programadorCampusOf(a).localeCompare(programadorCampusOf(b),"es"); if(c) return c;
+      return String(a.name||"").localeCompare(String(b.name||""),"es");
+    });
     var lastPgCampus=null;
-    var rows=list.map(function(a){
+    var rows=listRows.map(function(a){
       var pgHead="";
       if(programadorCampusOf(a)!==lastPgCampus){ lastPgCampus=programadorCampusOf(a); pgHead='<h4 style="margin:.9rem 0 .2rem">'+esc(lastPgCampus)+'</h4>'; }
       var revealed=programadorRevealed && programadorRevealed.username===a.username;
@@ -2908,9 +2915,17 @@ function viewProgramador(){
       '<div class="row2"><div class="field"><label>Contraseña nueva</label><input id="pgNewPass" type="password" autocomplete="new-password" /></div>'+
       '<div class="field"><label>Confirmar contraseña nueva</label><input id="pgNewPass2" type="password" autocomplete="new-password" /></div></div>'+
       '<div class="actions"><button class="btn gold" id="pgReset">Restablecer contraseña</button></div></div>':"")+'</div>'+
-      '<div class="card"><h3>Personas ('+list.length+')</h3>'+
-      '<p class="muted small">La lista no trae contraseñas. Con <b>Ver</b> se pide al servidor solo la de esa persona y se muestra únicamente en su renglón; con <b>Ocultar</b> desaparece de la pantalla.</p>'+
-      (rows||'<p class="muted">Sin resultados para tu búsqueda.</p>')+'</div>';
+      '<div class="card"><button type="button" class="create-toggle" data-pg-rector-toggle aria-expanded="'+(ui.pgRectorOpen?"true":"false")+'">Crear un rector<span class="plus" aria-hidden="true">'+(ui.pgRectorOpen?"−":"+")+'</span></button>'+(ui.pgRectorOpen?'<div class="create-form">'+
+      '<p class="muted small">Solo programador crea un rector. Usuario único en todo Seminapps, sin espacios, y contraseña fuerte que tú pones en pantalla. Queda registrado en auditoría.</p>'+
+      '<div class="field"><label>Nombre completo del rector</label><input id="pgRectorName" autocomplete="off" placeholder="Ej. Pbro. Nombre Apellido" /></div>'+
+      '<div class="field"><label>Usuario</label><input id="pgRectorUser" autocomplete="off" placeholder="Sin espacios, ej. nombrerector" /></div>'+
+      '<div class="row2"><div class="field"><label>Contraseña fuerte</label><input id="pgRectorPass" type="password" autocomplete="new-password" placeholder="Mínimo 10, letras y números" /></div>'+
+      '<div class="field"><label>Confirmar contraseña</label><input id="pgRectorPass2" type="password" autocomplete="new-password" /></div></div>'+
+      '<div class="actions"><button class="btn gold" id="pgCreateRector">Crear rector</button></div></div>':"")+'</div>'+
+      '<div class="card"><h3>Personas ('+listRows.length+' de '+list.length+')</h3>'+
+      '<div class="field"><label>Buscar por nombre</label><input id="pgListSearch" value="'+esc(programadorListSearch)+'" autocomplete="off" placeholder="Ej. Felipe, elicamas, maestro, Tapachula…" /></div>'+
+      '<p class="muted small">Resultados: '+listRows.length+' de '+list.length+' personas, apartadas por campus. La lista no trae contraseñas. Con <b>Ver</b> se pide al servidor solo la de esa persona y se muestra únicamente en su renglón; con <b>Ocultar</b> desaparece de la pantalla.</p>'+
+      (rows||'<p class="muted">Sin resultados para «'+esc(programadorListSearch)+'». Prueba con otro nombre, usuario, rol o campus.</p>')+'</div>';
   }
   return '<h1 class="page-title">Programador</h1>'+
     '<p class="page-sub">Herramientas de rescate de Seminapps multi-seminario: restablecer contraseñas, ver la de una persona al momento y revisar la auditoría, con registro de cada acción.</p>'+tabs+body;
@@ -2925,6 +2940,24 @@ function bindProgramador(){
   });
   var pgT=document.querySelector("[data-pg-reset-toggle]");
   if(pgT) pgT.addEventListener("click",function(){ ui.pgResetOpen=!ui.pgResetOpen; render(); });
+  var pgRT=document.querySelector("[data-pg-rector-toggle]");
+  if(pgRT) pgRT.addEventListener("click",function(){ ui.pgRectorOpen=!ui.pgRectorOpen; render(); });
+  var pgCR=document.getElementById("pgCreateRector");
+  if(pgCR) pgCR.addEventListener("click",function(){
+    var name=document.getElementById("pgRectorName").value.trim();
+    var username=document.getElementById("pgRectorUser").value.trim();
+    var p1=document.getElementById("pgRectorPass").value, p2=document.getElementById("pgRectorPass2").value;
+    if(!name||!username){ toast("Falta nombre o usuario del rector."); return; }
+    if(/\s/.test(username)){ toast("El usuario del rector va sin espacios."); return; }
+    if(p1.length<10||!/[A-Za-zÁÉÍÓÚáéíóúÑñ]/.test(p1)||!/[0-9]/.test(p1)){ toast("La contraseña del rector debe ser fuerte: al menos 10 caracteres, con letras y números."); return; }
+    if(p1!==p2){ toast("Las contraseñas no coinciden. Escríbelas igual en los dos campos."); return; }
+    if(!confirm("¿Crear al rector "+name+" con usuario "+username+"? Quedará registrado en auditoría.")) return;
+    pgCR.disabled=true;
+    secureApi("/api/rector/create","POST",{name:name,username:username,password:p1}).then(function(d){
+      toast("Rector creado: "+name+" ("+username+"). Ya puede entrar con su contraseña.");
+      ui.pgRectorOpen=false; programadorAccountsCache=null; render();
+    }).catch(function(e){ pgCR.disabled=false; if(e.code==="bad_session"||e.status===401){ toast(e.message); sesionSeguraVencida(); } else toast(e.message||"No se pudo crear el rector."); });
+  });
   if(programadorTab==="auditoria"){ bindAuditPanel(); return; }
   if(programadorAccountsCache===null && !programadorAccountsLoading){
     programadorAccountsLoading=true;
@@ -2941,6 +2974,11 @@ function bindProgramador(){
   if(search) search.addEventListener("input", function(){
     programadorSearch=search.value; programadorRevealed=null; var pos=search.selectionStart; render();
     var again=document.getElementById("pgSearch"); if(again){ again.focus(); try{again.setSelectionRange(pos,pos);}catch(e){} }
+  });
+  var listSearch=document.getElementById("pgListSearch");
+  if(listSearch) listSearch.addEventListener("input", function(){
+    programadorListSearch=listSearch.value; programadorRevealed=null; var pos=listSearch.selectionStart; render();
+    var again=document.getElementById("pgListSearch"); if(again){ again.focus(); try{again.setSelectionRange(pos,pos);}catch(e){} }
   });
   document.querySelectorAll("[data-pg-reveal]").forEach(function(b){
     b.addEventListener("click",function(){
@@ -3014,7 +3052,6 @@ function viewInicio(){
     }
     return '<h1 class="page-title">Panel del rector</h1>'+
       '<p class="page-sub">Seminapps multi-seminario · Todos los seminarios. Hola, '+esc(u.name)+'.</p>'+
-      '<div class="card"><h3>Buscar en todos los seminarios</h3><div class="field"><label>Seminario, maestro o alumno</label><input id="rectorSearch" value="'+esc(ui.rectorSearch||"")+'" autocomplete="off" placeholder="Ej. Felipe, Oaxaca, Tapachula…" /></div><p class="muted small">Si un nombre coincide como maestro y como alumno, la búsqueda muestra a cada quien con su rol y su campus.</p></div>'+rResults+
       '<div class="card"><button type="button" class="create-toggle" data-toggle-rector-new aria-expanded="'+(ui.rectorNewOpen?"true":"false")+'">Nuevo seminario<span class="plus" aria-hidden="true">'+(ui.rectorNewOpen?"−":"+")+'</span></button>'+(ui.rectorNewOpen?'<div class="create-form">'+
       '<div class="row2"><div class="field"><label>Nombre del campus</label><input id="ncName" placeholder="Ej. Campus Oaxaca" /></div>'+
       '<div class="field"><label>Ciudad</label><input id="ncCity" placeholder="Ej. Oaxaca" /></div></div>'+
@@ -3025,6 +3062,7 @@ function viewInicio(){
       '<div class="field"><label>Contraseña inicial</label><input id="ncAdminPass" type="password" autocomplete="new-password" /></div></div>'+
       '<div class="actions"><button class="btn gold" id="ncCreate">Crear seminario y director</button></div>'+
       '<p class="muted small">El rector le da a saber al director su usuario y contraseña. El director entra por el mismo enlace, solo ve su campus y crea a su administrador; el administrador crea a los maestros y alumnos.</p></div>':"")+'</div>'+
+      '<div class="card"><h3>Buscar en todos los seminarios</h3><div class="field"><label>Seminario, maestro o alumno</label><input id="rectorSearch" value="'+esc(ui.rectorSearch||"")+'" autocomplete="off" placeholder="Ej. Felipe, Oaxaca, Tapachula…" /></div><p class="muted small">Si un nombre coincide como maestro y como alumno, la búsqueda muestra a cada quien con su rol y su campus.</p></div>'+rResults+
       cards;
   }
   if(isCampusAdminUser(u)){
@@ -3183,7 +3221,13 @@ function viewHistorial(){
 function viewAdministrar(){
   var tab = ui.adminTab;
   var tabs = [["materias","Materias"],["maestros","Maestros"],["alumnos","Alumnos"],["administradores","Administradores"],["superadministradores","Directores"],["clases","Clases y asignación"]];
-  if(me() && me().role==="rector") tabs.splice(5,0,["rectores","Rectores"]);
+  if(me() && me().role==="rector"){
+    /* Marco, 2026-12-19: en Administrar del rector no va Clases y
+       asignación; el rector solo crea directores y consulta información. */
+    tabs = tabs.filter(function(t){return t[0]!=="clases";});
+    tabs.push(["rectores","Rectores"]);
+    if(tab==="clases"){ tab="materias"; ui.adminTab="materias"; }
+  }
   var html = '<h1 class="page-title">Administrar</h1>'+
     '<div class="tabs">'+tabs.map(function(t){return '<button type="button" data-atab="'+t[0]+'" class="'+(tab===t[0]?"active":"")+'">'+t[1]+"</button>";}).join("")+"</div>";
   if(tab==="materias") html += adminMaterias();
@@ -4085,7 +4129,7 @@ function classMatchesYear(c, year){
 }
 function viewClasesAdmin(){
   var esRector=!!(me()&&me().role==="rector");
-  var sourceClasses=esRector?db.classes.slice():sourceClasses;
+  var sourceClasses=esRector?db.classes.slice():scopedClasses();
   var currentYear = new Date().getFullYear();
   var maxYear = Math.max(2025, currentYear);
   sourceClasses.forEach(function(c){ var y = classYearOf(c); if(y && y>maxYear) maxYear = y; });
@@ -4117,16 +4161,26 @@ function viewClasesAdmin(){
   ];
   var yearClasses = sourceClasses.filter(function(c){ return classMatchesYear(c, selYear); });
   var totalUndated = yearClasses.filter(function(c){ return classIsUndated(c); }).length;
+  /* Marco, 2026-12-19: botones Activas / Finalizadas en Clases. */
+  var statusFilter = ui.clasesStatus || "todas";
+  if(["todas","activa","finalizada"].indexOf(statusFilter)<0) statusFilter="todas";
+  var activasCount = yearClasses.filter(function(c){return c.status==="activa";}).length;
+  var finalizadasCount = yearClasses.filter(function(c){return c.status==="finalizada";}).length;
+  var statusBtns = [["todas","Todas ("+yearClasses.length+")"],["activa","Activas ("+activasCount+")"],["finalizada","Finalizadas ("+finalizadasCount+")"]].map(function(b){
+    return '<button type="button" data-clase-status="'+b[0]+'" class="'+(statusFilter===b[0]?"active":"")+'" aria-pressed="'+(statusFilter===b[0]?"true":"false")+'">'+b[1]+'</button>';
+  }).join("");
+  var visibleGroups = statusFilter==="todas" ? groups : groups.filter(function(g){return g[0]===statusFilter;});
   var html = '<h1 class="page-title">Clases</h1>'+
     '<div class="card"><div class="field"><label>Año</label><select id="clasesYearSel">'+yearOpts+'</select><p class="hint" style="margin:.25rem 0 0">'+yearClasses.length+' clase(s) en '+selYearLabel+(totalUndated?' · '+totalUndated+' sin fecha':'')+'.</p></div>'+
-    '<div class="search-wrap" style="margin-bottom:0"><input type="search" class="search-input" id="searchClasesAdmin" placeholder="Buscar clase por materia, maestro o cuatrimestre…" autocomplete="off" aria-label="Buscar clase por materia, maestro o cuatrimestre" /></div>'+
+    '<div class="tabs" role="group" aria-label="Filtrar clases por estado" style="margin:.2rem 0 .7rem">'+statusBtns+'</div>'+
+    '<div class="search-wrap" style="margin-bottom:0"><input type="search" class="search-input" id="searchClasesAdmin" placeholder="Buscar clase por materia, maestro, cuatrimestre o campus…" autocomplete="off" aria-label="Buscar clase por materia, maestro, cuatrimestre o campus" /></div>'+
     '<p class="muted" id="clasesAdminSearchEmpty" hidden style="margin:.6rem 0 0">Sin resultados para tu búsqueda en '+selYearLabel+'.</p></div>';
   if(!yearClasses.length) html += '<div class="empty">Sin clases registradas en '+selYearLabel+'.</div>';
   function claseRows(list){
     return list.map(function(c){
       var s=subjectById(c.subjectId), t=userById(c.teacherId);
       var undated = classIsUndated(c);
-      return '<tr data-open-class="'+c.id+'" data-clase-row style="cursor:pointer"><td data-label="Materia"><b>'+esc(s?s.name:"Materia")+'</b>'+(undated?' <span class="badge warn">Sin fecha</span>':"")+(esRector?'<br><span class="muted small">'+esc(campusName(c.campusId||"tapachula"))+'</span>':"")+'</td><td data-label="Cuatrimestre">'+esc(s?yearDisplay(s.year):"—")+'</td><td data-label="Maestro">'+esc(t?t.name:"—")+'</td><td data-label="Inicio">'+(undated?"Sin fecha":fmtDate(c.startDate))+'</td><td data-label="Final">'+fmtDate(c.endDate)+'</td><td class="num" data-label="Alumnos">'+c.studentIds.length+'</td></tr>';
+      return '<tr data-open-class="'+c.id+'" data-clase-row style="cursor:pointer"><td data-label="Materia"><b>'+esc(s?s.name:"Materia")+'</b>'+(undated?' <span class="badge warn">Sin fecha</span>':"")+'<br><span class="badge info">'+esc(campusName(c.campusId||"tapachula"))+'</span>'+'</td><td data-label="Cuatrimestre">'+esc(s?yearDisplay(s.year):"—")+'</td><td data-label="Maestro">'+esc(t?t.name:"—")+'</td><td data-label="Inicio">'+(undated?"Sin fecha":fmtDate(c.startDate))+'</td><td data-label="Final">'+fmtDate(c.endDate)+'</td><td class="num" data-label="Alumnos">'+c.studentIds.length+'</td></tr>';
     }).join("");
   }
   function grupoCard(titulo,list){
@@ -4148,19 +4202,23 @@ function viewClasesAdmin(){
     ensureCampusesClient();
     db.campuses.forEach(function(cp){
       var delCampus=yearClasses.filter(function(c){return (c.campusId||"tapachula")===cp.id;});
-      html += '<h2 style="margin:1.1rem 0 .5rem">'+esc(cp.name)+' · '+delCampus.length+' clase(s)</h2>';
-      groups.forEach(function(g){
+      html += '<div data-campus-classes><h2 style="margin:1.1rem 0 .5rem">'+esc(cp.name)+' · '+delCampus.length+' clase(s)</h2>';
+      visibleGroups.forEach(function(g){
         html += grupoCard(g[1],sortedStatus(delCampus.filter(function(c){return c.status===g[0];})));
       });
+      html += '</div>';
     });
   } else {
-    groups.forEach(function(g){
+    visibleGroups.forEach(function(g){
       html += grupoCard(g[1],sortedStatus(yearClasses.filter(function(c){return c.status===g[0];})));
     });
   }
   return html;
 }
 function bindClasesAdmin(){
+  document.querySelectorAll("[data-clase-status]").forEach(function(b){
+    b.addEventListener("click", function(){ ui.clasesStatus=b.getAttribute("data-clase-status")||"todas"; render(); });
+  });
   var sel = document.getElementById("clasesYearSel");
   if(sel) sel.addEventListener("change", function(){ var v = sel.value; ui.clasesYear = (v==="all"||v==="sin-fecha") ? v : (parseInt(v,10)||null); render(); });
   var search = document.getElementById("searchClasesAdmin");
@@ -4183,6 +4241,11 @@ function bindClasesAdmin(){
       if(visible) anyVisible = true;
       card.style.display = (q && !visible && totalRows>0) ? "none" : "";
       if(q && !totalRows) card.style.display = "";
+    });
+    document.querySelectorAll("[data-campus-classes]").forEach(function(wrap){
+      var vis=false;
+      wrap.querySelectorAll("[data-clase-row]").forEach(function(row){ if(row.style.display!=="none") vis=true; });
+      wrap.style.display = (q && !vis) ? "none" : "";
     });
     var emptyMsg = document.getElementById("clasesAdminSearchEmpty");
     if(emptyMsg) emptyMsg.hidden = !(q && !anyVisible);
