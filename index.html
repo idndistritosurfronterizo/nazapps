@@ -292,6 +292,9 @@
   .attach{display:inline-flex;align-items:center;gap:.4rem;background:var(--surface2);border:1px solid var(--line);border-radius:9px;padding:.35rem .6rem;font-size:.85rem;font-weight:600;color:var(--ink)}
   .empty{border:1.5px dashed var(--line);border-radius:var(--radius);padding:1.4rem;text-align:center;color:var(--ink-soft);background:var(--surface)}
   .back-btn{background:none;border:none;color:var(--info);font-weight:700;padding:.4rem 0;display:inline-flex;gap:.35rem;align-items:center}
+  .page-back-bar{display:flex;align-items:center;margin:0 0 .65rem}
+  .page-back-btn{background:#ffffff;color:#111111;border:1px solid var(--line);border-radius:999px;padding:.55rem .95rem;font:inherit;font-weight:800;display:inline-flex;gap:.4rem;align-items:center;box-shadow:var(--shadow);cursor:pointer}
+  .person-row.focused-person{outline:2px solid var(--gold);outline-offset:2px;border-radius:12px;background:var(--gold-soft)}
 
   /* ---------- FAB & modal ---------- */
   .fab{position:fixed;right:1.1rem;bottom:5.6rem;z-index:50;width:3.6rem;height:3.6rem;border-radius:50%;border:1px solid var(--line);background:#ffffff;color:#111111;box-shadow:0 8px 22px rgba(0,0,0,.18);display:flex;align-items:center;justify-content:center}
@@ -398,7 +401,7 @@ var IMPERSONATOR_KEY = "nazapps_impersonator_v5";
 var db = null;
 var session = null; // user id
 var impersonator = null; // id del administrador que entró al perfil de otro usuario con su propia contraseña
-var ui = { view:"inicio", classId:null, classTab:"unidades", editType:null, editId:null, adminTab:"materias", carnetStudent:null, attDate:null, attClass:null, attFormOpen:false, expanded:{}, statusStudent:null, alumnoFormOpen:false, maestroFormOpen:false, adminFormOpen:false, superFormOpen:false, materiaFormOpen:false, claseFormOpen:false, clasesYear:null, clasesStatus:"todas", clasesAdminYear:null, teacherYear:null, salaFormOpen:false, rectorSearch:"", rectorNewOpen:false, auditSearchOpen:false, pgResetOpen:false, calMonth:null, calDay:null };
+var ui = { view:"inicio", classId:null, classTab:"unidades", editType:null, editId:null, adminTab:"materias", carnetStudent:null, attDate:null, attClass:null, attFormOpen:false, expanded:{}, statusStudent:null, alumnoFormOpen:false, maestroFormOpen:false, adminFormOpen:false, superFormOpen:false, materiaFormOpen:false, claseFormOpen:false, clasesYear:null, clasesStatus:"todas", clasesAdminYear:null, teacherYear:null, salaFormOpen:false, rectorSearch:"", rectorNewOpen:false, rectorFocusPerson:null, auditSearchOpen:false, pgResetOpen:false, calMonth:null, calDay:null };
 /* =====================================================================
    Plan de estudios oficial del Seminario A.R. Campus Tapachula:
    52 materias en 9 cuatrimestres (números romanos en los nombres).
@@ -2797,6 +2800,103 @@ function navItems(){
     {view:"historial",label:"Historial",short:"Historial",icon:ICONS.historial}
   ];
 }
+
+/* Navegación interna (Marco, 2026-12-20): cada página tiene botón
+   «Retroceder» que vuelve a la página anterior real, no al inicio.
+   El botón retroceder del celular primero recorre ese historial; si ya
+   no hay página anterior dentro de Seminapps, pregunta antes de salir. */
+var navStack=[], navLastSig=null, navLastSnapshot=null, navLastUserId=null, navRestoring=false;
+var navExitArmed=false, navAllowExit=false, navExitModalOpen=false;
+function navSignature(){
+  return JSON.stringify([
+    me() ? me().id : "", ui.view, ui.classId, ui.classTab, ui.adminTab,
+    ui.editType, ui.editId, ui.carnetStudent, ui.statusStudent,
+    ui.rectorInCampus ? 1 : 0, ui.viewCampus || "",
+    ui.rectorFocusPerson ? [ui.rectorFocusPerson.id,ui.rectorFocusPerson.campusId,ui.rectorFocusPerson.role] : null,
+    me() && me().role==="programador" ? programadorTab : ""
+  ]);
+}
+function navSnapshot(){
+  var copy={};
+  Object.keys(ui).forEach(function(k){ copy[k]=ui[k]; });
+  copy.expanded=Object.assign({},ui.expanded||{});
+  if(ui.rectorFocusPerson) copy.rectorFocusPerson=Object.assign({},ui.rectorFocusPerson);
+  return {ui:copy, programadorTab:(typeof programadorTab!=="undefined"?programadorTab:"rescate"), scrollY:window.scrollY||0};
+}
+function navTrackBeforeRender(){
+  if(!me()){ navLastSig=null; navLastSnapshot=null; navLastUserId=null; navStack=[]; return; }
+  if(navLastUserId && navLastUserId!==me().id){ navStack=[]; navLastSig=null; navLastSnapshot=null; }
+  navLastUserId=me().id;
+  var sig=navSignature();
+  if(navLastSnapshot) navLastSnapshot.scrollY=window.scrollY||0;
+  if(navLastSig && sig!==navLastSig && !navRestoring && navLastSnapshot){
+    navStack.push(navLastSnapshot);
+    if(navStack.length>80) navStack.shift();
+  }
+  navLastSig=sig;
+  navLastSnapshot=navSnapshot();
+}
+function navRestore(snap){
+  if(!snap) return false;
+  navRestoring=true;
+  Object.keys(snap.ui).forEach(function(k){ ui[k]=snap.ui[k]; });
+  ui.expanded=Object.assign({},snap.ui.expanded||{});
+  if(snap.ui.rectorFocusPerson) ui.rectorFocusPerson=Object.assign({},snap.ui.rectorFocusPerson);
+  if(typeof programadorTab!=="undefined") programadorTab=snap.programadorTab||"rescate";
+  render();
+  navRestoring=false;
+  navLastSig=navSignature();
+  navLastSnapshot=navSnapshot();
+  window.scrollTo(0,snap.scrollY||0);
+  return true;
+}
+function navGoBack(){
+  if(!navStack.length) return false;
+  return navRestore(navStack.pop());
+}
+function navArmExitGuard(){
+  if(navExitArmed || !me() || !window.history || !history.pushState) return;
+  try{ history.pushState({seminappsGuard:true},"",location.href); navExitArmed=true; }catch(e){}
+}
+function navAskExit(){
+  if(navExitModalOpen) return;
+  navExitModalOpen=true;
+  openModal('<h2>Salir de Seminapps</h2><p>¿Deseas salirte de la plataforma?</p>'+
+    '<div class="actions modal-actions"><button class="btn ghost" id="navExitNo" style="flex:1">No</button>'+
+    '<button class="btn gold" id="navExitYes" style="flex:1">Sí</button></div>');
+  var no=document.getElementById("navExitNo"), yes=document.getElementById("navExitYes");
+  if(no) no.addEventListener("click",function(){
+    navExitModalOpen=false; closeModal();
+    try{ history.pushState({seminappsGuard:true},"",location.href); navExitArmed=true; }catch(e){}
+  });
+  if(yes) yes.addEventListener("click",function(){
+    navExitModalOpen=false; navAllowExit=true; closeModal();
+    if(window.history && history.length>1){ history.back(); setTimeout(function(){ if(me()){ navAllowExit=false; try{ history.pushState({seminappsGuard:true},"",location.href); navExitArmed=true; }catch(e){} } },700); }
+    else { toast("Ya puedes cerrar esta pestaña o ventana para salir de Seminapps."); navAllowExit=false; try{ history.pushState({seminappsGuard:true},"",location.href); }catch(e){} }
+  });
+}
+window.addEventListener("popstate",function(){
+  if(navAllowExit || !me()) return;
+  if(document.getElementById("modalRoot") && document.getElementById("modalRoot").innerHTML && !navExitModalOpen){
+    closeModal();
+    try{ history.pushState({seminappsGuard:true},"",location.href); navExitArmed=true; }catch(e){}
+    return;
+  }
+  if(navGoBack()){
+    try{ history.pushState({seminappsGuard:true},"",location.href); navExitArmed=true; }catch(e){}
+    return;
+  }
+  navAskExit();
+});
+function navBackBarHtml(){
+  if(!navStack.length) return "";
+  return '<div class="page-back-bar"><button type="button" class="page-back-btn" data-page-back aria-label="Retroceder a la página anterior">← Retroceder</button></div>';
+}
+function bindPageBack(){
+  document.querySelectorAll("[data-page-back]").forEach(function(b){
+    b.addEventListener("click",function(){ if(!navGoBack()) toast("Ya estás en la primera página de Seminapps."); });
+  });
+}
 function renderNav(){
   var items = navItems();
   var active = me().role==="programador" ? "pg-"+programadorTab : (ui.view==="clase" ? (me().role==="maestro"||me().role==="alumno" ? "inicio":"clases") : ui.view);
@@ -2838,10 +2938,11 @@ function render(){
     impBar.classList.remove("hidden");
   } else { impBar.classList.add("hidden"); }
   var root = document.getElementById("viewRoot");
+  navTrackBeforeRender(); navArmExitGuard();
   if(u.role==="programador"){
     renderNav();
     document.getElementById("fabBtn").classList.add("hidden");
-    root.innerHTML = viewProgramador(); bindProgramador(); return;
+    root.innerHTML = navBackBarHtml()+viewProgramador(); bindPageBack(); bindProgramador(); return;
   }
   refreshStudentTerms();
   updatePushButton();
@@ -2861,6 +2962,8 @@ function render(){
   else if(ui.view==="calendario") root.innerHTML = viewCalendario();
   else if(ui.view==="salas") root.innerHTML = viewSalas();
   else if(ui.view==="clase") root.innerHTML = viewClase();
+  root.innerHTML = navBackBarHtml()+root.innerHTML;
+  bindPageBack();
   bindView();
 }
 function bindView(){
@@ -3098,7 +3201,7 @@ function viewInicio(){
         campusAssignmentsOf(x).forEach(function(a){
           if(a.role!=="maestro"&&a.role!=="alumno") return;
           if(!hit(x.name+" "+(x.username||"")+" "+roleName(a.role)+" "+campusName(a.campusId))) return;
-          perHits.push('<div class="list-row"><div class="grow"><b>'+esc(x.name)+'</b> <span class="badge '+(a.role==="maestro"?"goldb":"info")+'">'+esc(roleName(a.role))+'</span><div class="muted">'+esc(campusName(a.campusId))+'</div></div><button class="btn small" data-rector-person="'+esc(a.campusId)+'|'+esc(a.role)+'">Ver en su campus</button></div>');
+          perHits.push('<div class="list-row"><div class="grow"><b>'+esc(x.name)+'</b> <span class="badge '+(a.role==="maestro"?"goldb":"info")+'">'+esc(roleName(a.role))+'</span><div class="muted">'+esc(campusName(a.campusId))+'</div></div><button class="btn small" data-rector-person="'+esc(a.campusId)+'|'+esc(a.role)+'|'+esc(x.id)+'">Ver en su campus</button></div>');
         });
       });
       var allHits=semHits.concat(perHits);
@@ -3220,9 +3323,9 @@ function bindInicio(){
   if(rNew) rNew.addEventListener("click",function(){ ui.rectorNewOpen=!ui.rectorNewOpen; render(); });
   var rSearch=document.getElementById("rectorSearch");
   if(rSearch) rSearch.addEventListener("input",function(){ ui.rectorSearch=rSearch.value; var pos=rSearch.selectionStart; render(); var again=document.getElementById("rectorSearch"); if(again){ again.focus(); try{again.setSelectionRange(pos,pos);}catch(e){} } });
-  document.querySelectorAll("[data-rector-person]").forEach(function(b){ b.addEventListener("click",function(){ var parts=b.getAttribute("data-rector-person").split("|"); ui.viewCampus=parts[0]; ui.rectorInCampus=true; ui.adminTab=parts[1]==="maestro"?"maestros":"alumnos"; ui.expanded["rector_list_"+parts[1]]=true; go("administrar"); }); });
+  document.querySelectorAll("[data-rector-person]").forEach(function(b){ b.addEventListener("click",function(){ var parts=b.getAttribute("data-rector-person").split("|"); ui.viewCampus=parts[0]; ui.rectorInCampus=true; ui.adminTab=parts[1]==="maestro"?"maestros":"alumnos"; ui.rectorFocusPerson={campusId:parts[0],role:parts[1],id:parts[2]||""}; ui.editType=null; ui.editId=null; ui.expanded["rector_list_"+parts[1]]=true; if(parts[2]) ui.expanded["usr_"+parts[2]]=true; go("administrar"); }); });
   var backC=document.getElementById("backCampuses");
-  if(backC) backC.addEventListener("click", function(){ ui.rectorInCampus=false; render(); window.scrollTo(0,0); });
+  if(backC) backC.addEventListener("click", function(){ if(navGoBack()) return; ui.rectorInCampus=false; render(); window.scrollTo(0,0); });
   var nc=document.getElementById("ncCreate");
   if(nc) nc.addEventListener("click", function(){
     var body={name:document.getElementById("ncName").value.trim(),city:document.getElementById("ncCity").value.trim(),logo:document.getElementById("ncLogo").value.trim(),
@@ -3252,7 +3355,7 @@ function bindInicio(){
     }).catch(function(){ rectorExistsLoading=false; });
   }
   document.querySelectorAll("[data-goto]").forEach(function(b){ b.addEventListener("click", function(){ go(b.getAttribute("data-goto")); }); });
-  document.querySelectorAll("[data-stat-tab]").forEach(function(b){ b.addEventListener("click", function(){ ui.adminTab = b.getAttribute("data-stat-tab"); ui.editType = null; ui.editId = null; go("administrar"); }); });
+  document.querySelectorAll("[data-stat-tab]").forEach(function(b){ b.addEventListener("click", function(){ ui.adminTab = b.getAttribute("data-stat-tab"); ui.editType = null; ui.editId = null; ui.rectorFocusPerson=null; go("administrar"); }); });
   var tYearSel = document.getElementById("teacherYearSel");
   if(tYearSel) tYearSel.addEventListener("change", function(){ ui.teacherYear = parseInt(tYearSel.value,10)||null; render(); });
 }
@@ -3592,7 +3695,8 @@ function subjectUnitBlockHtml(un){
     '<button type="button" class="btn small danger sub-unit-del">Quitar unidad</button></div>';
 }
 function adminMaterias(){
-  var editing = ui.editType==="subject" ? subjectById(ui.editId) : null;
+  var esRector=!!(me()&&me().role==="rector");
+  var editing = (!esRector && ui.editType==="subject") ? subjectById(ui.editId) : null;
   var cats = ["Biblia","Teología","Historia","Ministerio","Lenguas bíblicas","General"];
   var yearOpts = yearOptionsAll(editing ? editing.year : "");
   var catOpts = cats.map(function(ct){return '<option value="'+ct+'"'+(editing&&editing.category===ct?" selected":"")+">"+ct+"</option>";}).join("");
@@ -3602,14 +3706,14 @@ function adminMaterias(){
     var open = !!ui.expanded["sub_"+s.id];
     var html = '<div class="list-row"><div class="grow"><b>'+esc(s.name)+'</b> <span class="badge gray">'+esc(s.code)+'</span> <span class="badge info">'+esc(yearDisplay(s.year))+'</span> <span class="badge goldb">'+esc(s.category||"General")+'</span> <span class="badge info">Todos los seminarios</span><div class="muted">'+n+' clase(s) · '+((s.units||[]).length)+' unidad(es) guardadas en la materia</div></div>'+
       '<button class="btn small ghost" data-expand-subject="'+s.id+'" aria-expanded="'+(open?"true":"false")+'">'+(open?"Ocultar historial":"Ver historial")+'</button>'+
-      '<button class="btn small ghost" data-edit-subject="'+s.id+'">Editar</button><button class="btn small danger" data-del-subject="'+s.id+'">Borrar</button></div>';
+      (esRector ? '</div>' : '<button class="btn small ghost" data-edit-subject="'+s.id+'">Editar</button><button class="btn small danger" data-del-subject="'+s.id+'">Borrar</button></div>');
     if(open){
       if(!n) html += '<div class="subject-history"><p class="muted" style="margin:.45rem 0">Esta materia todavía no se ha impartido en ninguna clase.</p></div>';
       else html += '<div class="subject-history">'+clases.map(function(c){
         var t = userById(c.teacherId);
         return '<div class="hist-row"><b>'+esc(classNameClean(c)||"Clase")+'</b> '+statusBadge(c.status)+' <span class="badge info">'+esc(campusName(c.campusId||"tapachula"))+'</span>'+
           '<div class="muted">Maestro: '+esc(t?t.name:"—")+' · Inicio: '+fmtDate(c.startDate)+' · Fin: '+fmtDate(c.endDate)+' · '+(c.studentIds?c.studentIds.length:0)+' alumno(s)</div>'+
-          '<div class="actions"><button class="btn small ghost" data-edit-class="'+c.id+'">Editar</button><button class="btn small danger" data-del-class="'+c.id+'">Borrar</button></div></div>';
+          (esRector ? '</div>' : '<div class="actions"><button class="btn small ghost" data-edit-class="'+c.id+'">Editar</button><button class="btn small danger" data-del-class="'+c.id+'">Borrar</button></div></div>');
       }).join("")+"</div>";
     }
     return html;
@@ -3625,14 +3729,13 @@ function adminMaterias(){
     '<div class="actions"><button class="btn gold" id="subSave">'+(editing?"Guardar cambios":"Agregar materia")+"</button>"+
     (editing?'<button class="btn ghost" id="subCancel">Cancelar</button>':"")+"</div>";
   var subFormOpen = editing ? true : !!ui.materiaFormOpen;
-  var esRector=me()&&me().role==="rector";
   var matOpen=!!ui.expanded["rector_list_materias"];
   var matList=esRector
     ? '<details class="fold" data-rector-fold="materias"'+(matOpen?" open":"")+'><summary><span>Desplegar materias ('+db.subjects.length+')</span><span class="chev">▾ expandir / recoger</span></summary><div class="fold-body"><div data-search-list="materias">'+(list||'<p class="muted">Sin materias.</p>')+'</div></div></details>'
     : '<div data-search-list="materias">'+(list||'<p class="muted">Sin materias.</p>')+'</div>';
-  /* Marco 2026-12-19: el rector no crea materias (solo directores);
-     la tarjeta de alta no aparece en rector, editar sí sigue. */
-  var materiaCreateCard = (esRector && !editing) ? "" :
+  /* Marco 2026-12-20: materias en rector son solo de consulta;
+     sin crear, editar ni borrar para evitar cambios accidentales. */
+  var materiaCreateCard = esRector ? "" :
     '<div class="card"><button type="button" class="create-toggle" data-toggle-materia-form aria-expanded="'+(subFormOpen?"true":"false")+'">'+(editing?"Editar materia":"Nueva materia")+'<span class="plus" aria-hidden="true">'+(subFormOpen?"−":"+")+'</span></button>'+
     (subFormOpen ? '<div class="create-form">'+subFormFields+"</div>" : "")+"</div>";
   return materiaCreateCard+
@@ -3689,6 +3792,7 @@ function bindPasswordToggles(){
 }
 function adminPeople(role){
   var editing = ui.editType==="user" ? userById(ui.editId) : null;
+  if(me() && me().role==="rector" && (role==="alumno"||role==="maestro")) editing=null;
   var puedeCrear = canCreateRole(role) || !!editing;
   var esRector = !!(me() && me().role==="rector");
   /* Rector (Marco, 2026-12-19): información general de todos los campus,
@@ -3702,6 +3806,9 @@ function adminPeople(role){
       campusAssignmentsOf(x).forEach(function(a){ if(a.role===role) entries.push({p:x,campusId:a.campusId}); });
     });
     entries.sort(function(a,b){ return campusName(a.campusId).localeCompare(campusName(b.campusId),"es")||String(a.p.name).localeCompare(String(b.p.name),"es"); });
+    if(ui.rectorFocusPerson && ui.rectorFocusPerson.role===role){
+      entries=entries.filter(function(e){ return e.p.id===ui.rectorFocusPerson.id && e.campusId===ui.rectorFocusPerson.campusId; });
+    }
   } else {
     entries=scopedUsers(role).map(function(x){return {p:x,campusId:campusOf(x)};});
   }
@@ -3751,9 +3858,11 @@ function adminPeople(role){
         }).join("")+"</div>";
       }
     }
-    return campusHead+'<div class="list-row person-row"><div class="person-head"><div class="avatar" style="width:2.1rem;height:2.1rem;font-size:.8rem">'+initials(p.name)+'</div><div class="grow"><b class="person-name">'+esc(p.name)+'</b><div class="muted person-detail">'+detail+'</div></div></div>'+
-      '<div class="person-actions">'+
-      '<button class="btn small ghost" data-edit-user="'+p.id+'">Editar</button><button class="btn small danger" data-del-user="'+p.id+'">Borrar</button></div>'+
+    var soloConsultaRector = esRector && (role==="alumno"||role==="maestro");
+    var esPersonaBuscada = !!(ui.rectorFocusPerson && ui.rectorFocusPerson.id===p.id && ui.rectorFocusPerson.campusId===entryCampus && ui.rectorFocusPerson.role===role);
+    return campusHead+'<div class="list-row person-row'+(esPersonaBuscada?' focused-person':'')+'"'+(esPersonaBuscada?' id="rectorFocusedPerson"':'')+'><div class="person-head"><div class="avatar" style="width:2.1rem;height:2.1rem;font-size:.8rem">'+initials(p.name)+'</div><div class="grow"><b class="person-name">'+esc(p.name)+'</b><div class="muted person-detail">'+detail+'</div></div></div>'+
+      (soloConsultaRector ? '' : '<div class="person-actions">'+
+      '<button class="btn small ghost" data-edit-user="'+p.id+'">Editar</button><button class="btn small danger" data-del-user="'+p.id+'">Borrar</button></div>')+
       ((expandBtn || tunelButtonsHtml(p)) ? '<div class="person-actions">'+expandBtn+tunelButtonsHtml(p)+'</div>' : '')+'</div>'+expandHtml;
   }).join("");
   var extra = '<div class="row2"><div class="field"><label>Correo electrónico</label><input id="pEmail" type="email" value="'+esc(editing?editing.email||"":"")+'" placeholder="nombre@correo.com" /></div>'+
@@ -3787,20 +3896,25 @@ function adminPeople(role){
     var open=!!ui.expanded["rector_list_"+role];
     return '<details class="fold" data-rector-fold="'+role+'"'+(open?" open":"")+'><summary><span>Desplegar '+label+' ('+entries.length+')</span><span class="chev">▾ expandir / ocultar</span></summary><div class="fold-body">'+inner+'</div></details>';
   }
+  var focusBanner="";
+  if(esRector && ui.rectorFocusPerson && ui.rectorFocusPerson.role===role){
+    var fp=userById(ui.rectorFocusPerson.id);
+    focusBanner='<div class="card"><h3>Historial de '+esc(fp?fp.name:"la persona buscada")+'</h3><p class="muted">'+esc(roleName(role))+' · '+esc(campusName(ui.rectorFocusPerson.campusId))+'. Esta vista es solo de consulta.</p><div class="actions"><button class="btn small ghost" data-rector-focus-clear>Ver todos los '+ROLE_PLURAL[role].toLowerCase()+'</button></div></div>';
+  }
   if(role==="alumno"){
     var formOpen = editing ? true : !!ui.alumnoFormOpen;
-    var alumnoCreateCard = (esRector && !editing) ? "" :
+    var alumnoCreateCard = esRector ? "" :
       '<div class="card"><button type="button" class="create-toggle" data-toggle-alumno-form aria-expanded="'+(formOpen?"true":"false")+'">'+(editing?"Editar alumno":"Crear nuevo alumno")+'<span class="plus" aria-hidden="true">'+(formOpen?"−":"+")+'</span></button>'+
       (formOpen ? '<div class="create-form">'+formFields+"</div>" : "")+"</div>";
-    return alumnoCreateCard+
+    return focusBanner+alumnoCreateCard+
       '<div class="card"><h3>Alumnos registrados</h3>'+searchBoxHtml("searchAlumnos",esRector?"Buscar alumno por nombre, iglesia o campus…":"Buscar alumno por nombre, usuario o iglesia…")+rectorFold("alumnos por campus",'<div data-search-list="alumnos">'+(list||'<p class="muted">Sin registros.</p>')+'</div>')+'<p class="muted" data-search-empty hidden>Sin resultados para tu búsqueda.</p></div>';
   }
   if(role==="maestro"){
     var mFormOpen = editing ? true : !!ui.maestroFormOpen;
-    var maestroCreateCard = (esRector && !editing) ? "" :
+    var maestroCreateCard = esRector ? "" :
       '<div class="card"><button type="button" class="create-toggle" data-toggle-maestro-form aria-expanded="'+(mFormOpen?"true":"false")+'">'+(editing?"Editar maestro":"Nuevo maestro")+'<span class="plus" aria-hidden="true">'+(mFormOpen?"−":"+")+'</span></button>'+
       (mFormOpen ? '<div class="create-form">'+formFields+"</div>" : "")+"</div>";
-    return maestroCreateCard+
+    return focusBanner+maestroCreateCard+
       '<div class="card"><h3>Maestros registrados</h3>'+searchBoxHtml("searchMaestros",esRector?"Buscar maestro por nombre o campus…":"Buscar maestro por nombre, usuario o correo…")+rectorFold("maestros por campus",'<div data-search-list="maestros">'+(list||'<p class="muted">Sin registros.</p>')+'</div>')+'<p class="muted" data-search-empty hidden>Sin resultados para tu búsqueda.</p></div>';
   }
   if(role==="admin"){
@@ -3998,7 +4112,9 @@ function adminClases(){
     '<div data-search-list="clases">'+(list||'<p class="muted">Sin clases registradas en '+selYearLabel+'.</p>')+'</div><p class="muted" data-search-empty hidden>Sin resultados para tu búsqueda.</p></div>';
 }
 function bindAdministrar(){
-  document.querySelectorAll("[data-atab]").forEach(function(b){ b.addEventListener("click", function(){ ui.adminTab=b.getAttribute("data-atab"); ui.editType=null; render(); }); });
+  document.querySelectorAll("[data-rector-focus-clear]").forEach(function(b){ b.addEventListener("click",function(){ ui.rectorFocusPerson=null; render(); }); });
+  if(ui.rectorFocusPerson){ setTimeout(function(){ var fp=document.getElementById("rectorFocusedPerson"); if(fp) fp.scrollIntoView({block:"start",behavior:"smooth"}); },60); }
+  document.querySelectorAll("[data-atab]").forEach(function(b){ b.addEventListener("click", function(){ ui.adminTab=b.getAttribute("data-atab"); ui.editType=null; ui.editId=null; ui.rectorFocusPerson=null; render(); }); });
   bindSectionSearch("searchMaterias");
   bindSectionSearch("searchAlumnos");
   bindSectionSearch("searchMaestros");
@@ -4071,8 +4187,9 @@ function bindAdministrar(){
   });
   var subCancel=document.getElementById("subCancel"); if(subCancel) subCancel.addEventListener("click", function(){ ui.editType=null; ui.materiaFormOpen=false; render(); });
   document.querySelectorAll("[data-toggle-materia-form]").forEach(function(b){ b.addEventListener("click", function(){ if(ui.editType==="subject"){ ui.editType=null; ui.editId=null; } ui.materiaFormOpen=!ui.materiaFormOpen; render(); }); });
-  document.querySelectorAll("[data-edit-subject]").forEach(function(b){ b.addEventListener("click", function(){ ui.editType="subject"; ui.editId=b.getAttribute("data-edit-subject"); ui.materiaFormOpen=true; render(); window.scrollTo(0,0); }); });
+  document.querySelectorAll("[data-edit-subject]").forEach(function(b){ b.addEventListener("click", function(){ if(me()&&me().role==="rector"){ toast("En el rector las materias son solo de consulta."); return; } ui.editType="subject"; ui.editId=b.getAttribute("data-edit-subject"); ui.materiaFormOpen=true; render(); window.scrollTo(0,0); }); });
   document.querySelectorAll("[data-del-subject]").forEach(function(b){ b.addEventListener("click", function(){
+    if(me()&&me().role==="rector"){ toast("En el rector las materias son solo de consulta."); return; }
     var id=b.getAttribute("data-del-subject");
     if(db.classes.some(function(c){return c.subjectId===id;})){ toast("No se puede borrar: la materia tiene clases registradas."); return; }
     db.subjects = db.subjects.filter(function(s){return s.id!==id;}); saveDB(); render(); toast("Materia borrada.");
@@ -4145,9 +4262,9 @@ function bindAdministrar(){
     else if(progPending) toast("Datos guardados. Ya hay un cambio de grupo pendiente de autorización del director para este alumno.");
   });
   var pCancel=document.getElementById("pCancel"); if(pCancel) pCancel.addEventListener("click", function(){ ui.editType=null; ui.alumnoFormOpen=false; ui.maestroFormOpen=false; ui.adminFormOpen=false; ui.superFormOpen=false; render(); });
-  document.querySelectorAll("[data-edit-user]").forEach(function(b){ b.addEventListener("click", function(){ ui.editType="user"; ui.editId=b.getAttribute("data-edit-user"); var tgt=userById(ui.editId); if(tgt && tgt.role==="alumno") ui.alumnoFormOpen=true; if(tgt && tgt.role==="maestro") ui.maestroFormOpen=true; if(tgt && tgt.role==="admin") ui.adminFormOpen=true; if(tgt && tgt.role==="super") ui.superFormOpen=true; render(); window.scrollTo(0,0); }); });
+  document.querySelectorAll("[data-edit-user]").forEach(function(b){ b.addEventListener("click", function(){ var tgt0=userById(b.getAttribute("data-edit-user")); if(me()&&me().role==="rector"&&tgt0&&(tgt0.role==="alumno"||tgt0.role==="maestro")){ toast("En el rector alumnos y maestros son solo de consulta."); return; } ui.editType="user"; ui.editId=b.getAttribute("data-edit-user"); var tgt=userById(ui.editId); if(tgt && tgt.role==="alumno") ui.alumnoFormOpen=true; if(tgt && tgt.role==="maestro") ui.maestroFormOpen=true; if(tgt && tgt.role==="admin") ui.adminFormOpen=true; if(tgt && tgt.role==="super") ui.superFormOpen=true; render(); window.scrollTo(0,0); }); });
   document.querySelectorAll("[data-del-user]").forEach(function(b){ b.addEventListener("click", function(){
-    var id=b.getAttribute("data-del-user");
+    var id=b.getAttribute("data-del-user"); var tgtDel=userById(id); if(me()&&me().role==="rector"&&tgtDel&&(tgtDel.role==="alumno"||tgtDel.role==="maestro")){ toast("En el rector alumnos y maestros son solo de consulta."); return; }
     if(me() && id===me().id){ toast("No puedes borrar tu propia cuenta mientras estás dentro de la app."); return; }
     var target=userById(id);
     if(target && target.role==="super" && scopedUsers("super").length<=1){ toast("Debe quedar al menos un director en este campus."); return; }
@@ -5074,7 +5191,7 @@ function bindGradingList(scope){
 function bindClase(){
   var c = classById(ui.classId); if(!c) return;
   var back = document.getElementById("backBtn");
-  if(back) back.addEventListener("click", function(){ var u=me(); go(isCampusAdminUser(u) ? "clases" : "inicio"); });
+  if(back) back.addEventListener("click", function(){ if(navGoBack()) return; var u=me(); go(isCampusAdminUser(u) ? "clases" : "inicio"); });
   document.querySelectorAll("[data-ctab]").forEach(function(b){ b.addEventListener("click", function(){ ui.classTab=b.getAttribute("data-ctab"); ui.attDraft=null; render(); }); });
   var exp = document.getElementById("exportBtn");
   if(exp) exp.addEventListener("click", function(){ exportConstancia(c.id); });
