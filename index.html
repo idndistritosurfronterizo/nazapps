@@ -1950,7 +1950,15 @@ function transfersHtml(){
       '<div class="actions"><button class="btn" id="caAssign">Asignar a '+esc(campusName(viewCampusId()))+'</button></div>'+
       '<p class="muted small">No se crea otra cuenta: su mismo usuario y contraseña le sirven, y al entrar elige en qué campus trabajar.</p>';
   }
-  return '<div class="card"><h3>'+(u.role==="rector"?"Solicitudes de traslado":"Transferencias entre campus")+'</h3>'+(rows||'<p class="muted">Sin solicitudes de traslado pendientes.</p>')+form+assign+historialHtml+'</div>';
+  /* Marco 2026-12-19, orden Traslado rector: 1) solicitudes de los
+     directores como notificación con aprobar/rechazar, 2) traslado
+     directo, 3) maestro invitado, 4) historial. */
+  var solicitudesHtml = u.role==="rector"
+    ? '<h3>Solicitudes de traslado '+(pendingList.length?'<span class="badge warn">'+pendingList.length+' pendiente(s)</span>':'')+'</h3>'+
+      (pendingList.length?'<div class="alert-warn">Tienes <b>'+pendingList.length+' solicitud(es) de traslado</b> de los directores por revisar: autoriza o rechaza cada una aquí arriba.</div>':"")+
+      (rows||'<p class="muted">Sin solicitudes de traslado pendientes.</p>')
+    : '<h3>Transferencias entre campus</h3>'+(rows||'<p class="muted">Sin solicitudes de traslado pendientes.</p>');
+  return '<div class="card">'+solicitudesHtml+form+assign+historialHtml+'</div>';
 }
 function bindTransfers(){
   document.querySelectorAll("details.fold[data-traslado-historial]").forEach(function(d){
@@ -2004,7 +2012,7 @@ function rectorExists(){ return db.users.some(function(u){ return u.role==="rect
    crea maestros y alumnos. Editar dentro del alcance sigue permitido. */
 function canCreateRole(role){
   var u=me(); if(!u) return false;
-  if(u.role==="rector") return role==="super"||role==="rector";
+  if(u.role==="rector") return role==="super"; /* Marco 2026-12-19: el rector solo crea directores */
   if(u.role==="super") return role==="admin";
   if(u.role==="admin") return role==="maestro"||role==="alumno";
   return false;
@@ -3287,7 +3295,7 @@ function adminMaterias(){
     return html;
   }).join("");
   var unitBlocks = (editing && Array.isArray(editing.units) ? editing.units : []).map(function(un){ return subjectUnitBlockHtml(un); }).join("");
-  var subFormFields = '<p class="muted">Las materias son compartidas: 52 del plan más Curso Propedéutico = 53. Si administrador, director o rector crea una materia, se aplica en todos los seminarios.</p><div class="row2"><div class="field"><label>Nombre de la materia</label><input id="subName" value="'+esc(editing?editing.name:"")+'" placeholder="Ej. Teología Pastoral" /></div>'+
+  var subFormFields = '<p class="muted">Las materias son compartidas: 52 del plan más Curso Propedéutico = 53. Si administrador o director crea una materia, se aplica en todos los seminarios.</p><div class="row2"><div class="field"><label>Nombre de la materia</label><input id="subName" value="'+esc(editing?editing.name:"")+'" placeholder="Ej. Teología Pastoral" /></div>'+
     '<div class="field"><label>Clave</label><input id="subCode" value="'+esc(editing?editing.code:"")+'" placeholder="Ej. TEO-401" /></div></div>'+
     '<div class="row2"><div class="field"><label>Cuatrimestre</label><select id="subYear">'+yearOpts+'</select></div>'+
     '<div class="field"><label>Categoría</label><select id="subCategory">'+catOpts+'</select></div></div>'+
@@ -3302,8 +3310,12 @@ function adminMaterias(){
   var matList=esRector
     ? '<details class="fold" data-rector-fold="materias"'+(matOpen?" open":"")+'><summary><span>Desplegar materias ('+db.subjects.length+')</span><span class="chev">▾ expandir / recoger</span></summary><div class="fold-body"><div data-search-list="materias">'+(list||'<p class="muted">Sin materias.</p>')+'</div></div></details>'
     : '<div data-search-list="materias">'+(list||'<p class="muted">Sin materias.</p>')+'</div>';
-  return '<div class="card"><button type="button" class="create-toggle" data-toggle-materia-form aria-expanded="'+(subFormOpen?"true":"false")+'">'+(editing?"Editar materia":"Nueva materia")+'<span class="plus" aria-hidden="true">'+(subFormOpen?"−":"+")+'</span></button>'+
-    (subFormOpen ? '<div class="create-form">'+subFormFields+"</div>" : "")+"</div>"+
+  /* Marco 2026-12-19: el rector no crea materias (solo directores);
+     la tarjeta de alta no aparece en rector, editar sí sigue. */
+  var materiaCreateCard = (esRector && !editing) ? "" :
+    '<div class="card"><button type="button" class="create-toggle" data-toggle-materia-form aria-expanded="'+(subFormOpen?"true":"false")+'">'+(editing?"Editar materia":"Nueva materia")+'<span class="plus" aria-hidden="true">'+(subFormOpen?"−":"+")+'</span></button>'+
+    (subFormOpen ? '<div class="create-form">'+subFormFields+"</div>" : "")+"</div>";
+  return materiaCreateCard+
     '<div class="card"><h3>Materias registradas</h3>'+searchBoxHtml("searchMaterias","Buscar por nombre, clave, cuatrimestre o categoría…")+matList+'<p class="muted" data-search-empty hidden>Sin resultados para tu búsqueda.</p></div>';
 }
 var ROLE_SINGULAR = {alumno:"alumno", maestro:"maestro", admin:"administrador", super:"director", rector:"rector"};
@@ -3457,14 +3469,18 @@ function adminPeople(role){
   }
   if(role==="alumno"){
     var formOpen = editing ? true : !!ui.alumnoFormOpen;
-    return '<div class="card"><button type="button" class="create-toggle" data-toggle-alumno-form aria-expanded="'+(formOpen?"true":"false")+'">'+(editing?"Editar alumno":"Crear nuevo alumno")+'<span class="plus" aria-hidden="true">'+(formOpen?"−":"+")+'</span></button>'+
-      (formOpen ? '<div class="create-form">'+formFields+"</div>" : "")+"</div>"+
+    var alumnoCreateCard = (esRector && !editing) ? "" :
+      '<div class="card"><button type="button" class="create-toggle" data-toggle-alumno-form aria-expanded="'+(formOpen?"true":"false")+'">'+(editing?"Editar alumno":"Crear nuevo alumno")+'<span class="plus" aria-hidden="true">'+(formOpen?"−":"+")+'</span></button>'+
+      (formOpen ? '<div class="create-form">'+formFields+"</div>" : "")+"</div>";
+    return alumnoCreateCard+
       '<div class="card"><h3>Alumnos registrados</h3>'+searchBoxHtml("searchAlumnos",esRector?"Buscar alumno por nombre, iglesia o campus…":"Buscar alumno por nombre, usuario o iglesia…")+rectorFold("alumnos por campus",'<div data-search-list="alumnos">'+(list||'<p class="muted">Sin registros.</p>')+'</div>')+'<p class="muted" data-search-empty hidden>Sin resultados para tu búsqueda.</p></div>';
   }
   if(role==="maestro"){
     var mFormOpen = editing ? true : !!ui.maestroFormOpen;
-    return '<div class="card"><button type="button" class="create-toggle" data-toggle-maestro-form aria-expanded="'+(mFormOpen?"true":"false")+'">'+(editing?"Editar maestro":"Nuevo maestro")+'<span class="plus" aria-hidden="true">'+(mFormOpen?"−":"+")+'</span></button>'+
-      (mFormOpen ? '<div class="create-form">'+formFields+"</div>" : "")+"</div>"+
+    var maestroCreateCard = (esRector && !editing) ? "" :
+      '<div class="card"><button type="button" class="create-toggle" data-toggle-maestro-form aria-expanded="'+(mFormOpen?"true":"false")+'">'+(editing?"Editar maestro":"Nuevo maestro")+'<span class="plus" aria-hidden="true">'+(mFormOpen?"−":"+")+'</span></button>'+
+      (mFormOpen ? '<div class="create-form">'+formFields+"</div>" : "")+"</div>";
+    return maestroCreateCard+
       '<div class="card"><h3>Maestros registrados</h3>'+searchBoxHtml("searchMaestros",esRector?"Buscar maestro por nombre o campus…":"Buscar maestro por nombre, usuario o correo…")+rectorFold("maestros por campus",'<div data-search-list="maestros">'+(list||'<p class="muted">Sin registros.</p>')+'</div>')+'<p class="muted" data-search-empty hidden>Sin resultados para tu búsqueda.</p></div>';
   }
   if(role==="admin"){
@@ -3480,8 +3496,12 @@ function adminPeople(role){
       '<div class="card"><h3>Administradores registrados</h3>'+searchBoxHtml("searchAdministradores",esRector?"Buscar administrador por nombre o campus…":"Buscar administrador por nombre o usuario…")+rectorFold("administradores por campus",'<div data-search-list="administradores">'+(list||'<p class="muted">Sin registros.</p>')+'</div>')+'<p class="muted" data-search-empty hidden>Sin resultados para tu búsqueda.</p></div>';
   }
   var sFormOpen = editing ? true : !!ui.superFormOpen;
-  return '<div class="card"><button type="button" class="create-toggle" data-toggle-super-form aria-expanded="'+(sFormOpen?"true":"false")+'">'+(editing?"Editar "+ROLE_SINGULAR[role]:"Nuevo "+ROLE_SINGULAR[role])+'<span class="plus" aria-hidden="true">'+(sFormOpen?"−":"+")+'</span></button>'+
-    (sFormOpen ? '<div class="create-form">'+formFields+"</div>" : "")+"</div>"+
+  /* Marco 2026-12-19: en rector solo «Crear nuevo director»;
+     no crear un nuevo rector (editar el existente sí). */
+  var superCreateCard = (role==="rector" && !editing) ? "" :
+    '<div class="card"><button type="button" class="create-toggle" data-toggle-super-form aria-expanded="'+(sFormOpen?"true":"false")+'">'+(editing?"Editar "+ROLE_SINGULAR[role]:(role==="super"?"Crear nuevo director":"Nuevo "+ROLE_SINGULAR[role]))+'<span class="plus" aria-hidden="true">'+(sFormOpen?"−":"+")+'</span></button>'+
+    (sFormOpen ? '<div class="create-form">'+formFields+"</div>" : "")+"</div>";
+  return superCreateCard+
     '<div class="card"><h3>'+ROLE_PLURAL[role]+" registrados</h3>"+searchBoxHtml(role==="super"?"searchDirectores":"searchRectores",role==="super"?"Buscar director por nombre, usuario, correo o campus…":"Buscar rector por nombre o usuario…")+rectorFold(ROLE_PLURAL[role].toLowerCase()+" por campus",'<div data-search-list="'+role+'">'+(list||'<p class="muted">Sin registros.</p>')+'</div>')+'<p class="muted" data-search-empty hidden>Sin resultados para tu búsqueda.</p></div>';
 }
 function adminEstatus(){
@@ -3701,6 +3721,7 @@ function bindAdministrar(){
   if(subSave) subSave.addEventListener("click", function(){
     var name=document.getElementById("subName").value.trim(), code=document.getElementById("subCode").value.trim();
     var year=document.getElementById("subYear").value, category=document.getElementById("subCategory").value;
+    if(me()&&me().role==="rector"&&ui.editType!=="subject"){ toast("El rector solo crea directores. Las materias las crea administración o dirección de un campus y se aplican en todos los seminarios."); return; }
     if(!name||!code){ toast("Escribe el nombre y la clave de la materia."); return; }
     var units = Array.prototype.map.call(document.querySelectorAll("#subUnitsWrap .sub-unit"), function(b){
       var t = b.querySelector(".sub-unit-title").value.trim();
