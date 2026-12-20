@@ -132,6 +132,14 @@
   .cal-dot.clase{background:#0d9488}.cal-dot.tarea{background:var(--gold)}.cal-dot.foro{background:#2563eb}.cal-dot.vencida{background:#dc2626}
   .cal-day.selected .cal-dot{box-shadow:0 0 0 1px #ffffff}
   .cal-count{font-size:.62rem;font-weight:800;line-height:1}
+  .cal-tabs{display:flex;gap:.4rem;flex-wrap:wrap;margin:0 0 .8rem}
+  .cal-tabs button{border:1px solid var(--line);background:#ffffff;color:#111111;border-radius:999px;padding:.45rem .9rem;font-weight:700}
+  .cal-tabs button.active{outline:2px solid var(--navy);outline-offset:-2px}
+  .cal-dow.sat{color:var(--navy);background:var(--gold-soft);border-radius:8px}
+  .cal-day.sat{background:var(--gold-soft);border-color:var(--gold)}
+  .cal-day.sat.selected{background:var(--navy);color:#ffffff}
+  .cal-sat-note{font-size:.6rem;font-weight:800;line-height:1.1}
+  .cal-dot.publicada{background:#7c3aed}
   @media (prefers-color-scheme: dark){.cal-day{background:#ffffff;color:#111111}.cal-day.selected{background:#ffffff;color:#111111;outline:2px solid var(--gold);outline-offset:-2px}}
   /* ---------- Content ---------- */
   .page-title{margin:.1rem 0 .25rem;font-size:1.65rem;color:var(--navy)}
@@ -3271,8 +3279,13 @@ function calendarEvents(u){
       var d=calParseDay(c.startDate), end=calParseDay(c.endDate), guard=0;
       while(d && end && d<=end && guard<400){
         var iso=calISODate(d);
-        events.push(Object.assign({},base,{kind:"clase",date:iso,start:c.startDate,end:c.endDate,
-          label:iso===String(c.startDate).slice(0,10)?"Inicio de clase":(iso===String(c.endDate).slice(0,10)?"Final de clase":"Clase en curso")}));
+        /* Marco, 2026-12-20: las clases generalmente son los sábados;
+           en el calendario la clase se refleja los sábados de su rango,
+           más su inicio y su final aunque caigan en otro día. */
+        if(d.getDay()===6 || iso===String(c.startDate).slice(0,10) || iso===String(c.endDate).slice(0,10)){
+          events.push(Object.assign({},base,{kind:"clase",date:iso,start:c.startDate,end:c.endDate,saturday:d.getDay()===6,
+            label:iso===String(c.startDate).slice(0,10)?"Inicio de clase":(iso===String(c.endDate).slice(0,10)?"Final de clase":"Clase (sábado)")}));
+        }
         d.setDate(d.getDate()+1); guard++;
       }
     } else {
@@ -3284,10 +3297,18 @@ function calendarEvents(u){
       var sub=u.role==="alumno"?submissionOf(a.id,u.id):null;
       var dueDay=a.due?String(a.due).slice(0,10):"";
       var overdue=!!(u.role==="alumno" && a.due && new Date(a.due).getTime()<Date.now());
-      var ev=Object.assign({},base,{kind:a.type==="tarea"?"tarea":"foro",assignment:a,date:dueDay,due:a.due||"",
+      var published=a.publishedAt||a.createdAt||"";
+      var ev=Object.assign({},base,{kind:a.type==="tarea"?"tarea":"foro",assignment:a,date:dueDay,due:a.due||"",published:published,
         label:(a.type==="tarea"?"Entrega de tarea":"Foro"),overdue:overdue,rejected:!!(sub&&sub.status==="rechazada"),
         draft:a.status!=="publicada"});
       if(dueDay) events.push(ev); else undated.push(ev);
+      /* Cuándo el maestro dejó la tarea/foro: marca en su fecha de
+         publicación, además de la fecha en que termina. */
+      var pubDay=published?String(published).slice(0,10):"";
+      if(pubDay && pubDay!==dueDay){
+        events.push(Object.assign({},ev,{kind:"publicada",date:pubDay,overdue:false,
+          label:a.type==="tarea"?"Tarea dejada por el maestro":"Foro dejado por el maestro"}));
+      }
     });
   });
   events.sort(function(x,y){ return String(x.date).localeCompare(String(y.date)) || String(x.kind).localeCompare(String(y.kind)); });
@@ -3297,13 +3318,14 @@ function calEventHtml(ev,u){
   var title=ev.kind==="clase" ? ev.subject : itemTitle(ev.assignment);
   var badges="";
   if(ev.kind==="clase") badges='<span class="badge info">'+esc(ev.label)+'</span>';
+  else if(ev.kind==="publicada") badges='<span class="badge info">'+esc(ev.label)+'</span>';
   else badges='<span class="badge '+(ev.kind==="foro"?"info":"goldb")+'">'+(ev.kind==="foro"?"Foro":"Tarea")+'</span>';
   if(ev.overdue) badges+=' <span class="badge bad">Vencida</span>';
   if(ev.rejected) badges+=' <span class="badge bad">Rechazada por corregir</span>';
   if(ev.draft) badges+=' <span class="badge warn">Borrador</span>';
   var detail=ev.kind==="clase"
     ? fmtDate(ev.start)+" — "+fmtDate(ev.end)+(ev.className?" · "+esc(ev.className):"")
-    : esc(ev.subject)+(ev.due?" · Entrega: "+fmtDateTime(ev.due):" · Sin fecha de entrega");
+    : esc(ev.subject)+(ev.published?" · Dejada el "+fmtDateTime(ev.published):" · Fecha en que se dejó: sin registro")+(ev.due?" · Termina / entrega: "+fmtDateTime(ev.due):" · Sin fecha de entrega");
   if(u.role==="maestro" && ev.assignment){
     var subs=db.submissions.filter(function(x){return x.assignmentId===ev.assignment.id;});
     if(ev.kind==="tarea") detail+=" · "+subs.filter(function(x){return x.status!=="rechazada";}).length+" entrega(s) de "+(ev.cls.studentIds||[]).length+" alumno(s)";
@@ -3323,22 +3345,34 @@ function viewCalendario(){
   var gridStart=new Date(year,month,1-startOffset);
   var today=todayISO();
   if(!ui.calDay || ui.calDay.slice(0,7)!==ui.calMonth) ui.calDay=today.slice(0,7)===ui.calMonth?today:ui.calMonth+"-01";
+  var activeClasses=calActiveClasses(u);
+  if(ui.calClass && !activeClasses.some(function(c){return c.id===ui.calClass;})) ui.calClass="";
+  var tabsHtml='<div class="cal-tabs" role="tablist" aria-label="Materias que cursa actualmente">'+
+    '<button type="button" data-cal-class="" class="'+(!ui.calClass?"active":"")+'">Todas ('+activeClasses.length+')</button>'+
+    activeClasses.map(function(c){ var subj=subjectById(c.subjectId);
+      return '<button type="button" data-cal-class="'+c.id+'" class="'+(ui.calClass===c.id?"active":"")+'">'+esc(subj?subj.name:classNameClean(c))+'</button>'; }).join("")+'</div>';
   var data=calendarEvents(u);
+  if(ui.calClass){
+    data={events:data.events.filter(function(ev){return ev.cls.id===ui.calClass;}),
+          undated:data.undated.filter(function(ev){return ev.cls.id===ui.calClass;})};
+  }
   var byDay={};
   data.events.forEach(function(ev){ (byDay[ev.date]=byDay[ev.date]||[]).push(ev); });
   var monthName=first.toLocaleDateString("es-MX",{month:"long",year:"numeric"});
-  var cells=["Lun","Mar","Mié","Jue","Vie","Sáb","Dom"].map(function(d){return '<div class="cal-dow">'+d+'</div>';}).join("");
+  var cells=["Lun","Mar","Mié","Jue","Vie","Sáb","Dom"].map(function(d){return '<div class="cal-dow'+(d==="Sáb"?" sat":"")+'">'+d+'</div>';}).join("");
   for(var i=0;i<42;i++){
     var d=new Date(gridStart.getFullYear(),gridStart.getMonth(),gridStart.getDate()+i);
     var iso=calISODate(d), list=byDay[iso]||[];
     var kinds={};
     list.forEach(function(ev){ kinds[ev.overdue?"vencida":ev.kind]=true; });
     var dots=Object.keys(kinds).map(function(k){return '<span class="cal-dot '+k+'"></span>';}).join("");
-    cells+='<button type="button" class="cal-day'+(d.getMonth()!==month?" other":"")+(iso===today?" today":"")+(iso===ui.calDay?" selected":"")+'" data-cal-day="'+iso+'" aria-label="'+iso+'">'+
-      '<span>'+d.getDate()+'</span><span class="cal-dots">'+dots+'</span>'+(list.length?'<span class="cal-count">'+list.length+'</span>':"")+'</button>';
+    var satClasses=list.filter(function(ev){return ev.kind==="clase";}).length;
+    cells+='<button type="button" class="cal-day'+(d.getDay()===6?" sat":"")+(d.getMonth()!==month?" other":"")+(iso===today?" today":"")+(iso===ui.calDay?" selected":"")+'" data-cal-day="'+iso+'" aria-label="'+iso+'">'+
+      '<span>'+d.getDate()+'</span><span class="cal-dots">'+dots+'</span>'+(list.length?'<span class="cal-count">'+list.length+'</span>':"")+
+      (d.getDay()===6&&satClasses?'<span class="cal-sat-note">'+satClasses+' clase(s)</span>':"")+'</button>';
   }
   var selected=(byDay[ui.calDay]||[]).slice().sort(function(a,b){
-    var order={tarea:0,foro:1,clase:2}; return (order[a.kind]-order[b.kind]) || String(a.due||"").localeCompare(String(b.due||""));
+    var order={tarea:0,foro:1,publicada:2,clase:3}; return (order[a.kind]-order[b.kind]) || String(a.due||"").localeCompare(String(b.due||""));
   });
   var overdue=data.events.filter(function(ev){return ev.overdue;});
   var overdueHtml=overdue.length?'<div class="card" style="border-color:#dc2626"><h3>Vencidas por entregar ('+overdue.length+')</h3>'+
@@ -3347,17 +3381,20 @@ function viewCalendario(){
     data.undated.map(function(ev){return calEventHtml(ev,u);}).join("")+'</div>':"";
   return '<h1 class="page-title">Calendario</h1>'+campusSelectorHtml()+
     '<p class="page-sub">'+(u.role==="alumno"?"Tus clases activas y tus tareas y foros pendientes por fecha de entrega. Al entregar o participar, desaparecen de aquí.":"Tus clases activas y las tareas y foros que dejaste, por fecha de entrega.")+'</p>'+
-    overdueHtml+
+    tabsHtml+overdueHtml+
     '<div class="card"><div class="cal-head"><button type="button" class="btn small ghost" data-cal-nav="-1" aria-label="Mes anterior">‹</button><h3>'+esc(monthName)+'</h3>'+
     '<button type="button" class="btn small ghost" data-cal-today>Hoy</button><button type="button" class="btn small ghost" data-cal-nav="1" aria-label="Mes siguiente">›</button></div>'+
     '<div class="cal-grid">'+cells+'</div>'+
-    '<p class="muted small" style="margin:.7rem 0 0">Marcas: clase activa, tarea, foro y vencida en rojo.</p></div>'+
+    '<p class="muted small" style="margin:.7rem 0 0">Los sábados van destacados con las clases de ese día. Marcas: clase activa, tarea, foro, tarea dejada por el maestro y vencida en rojo.</p></div>'+
     '<div class="card"><h3>'+fmtDate(ui.calDay)+'</h3>'+
     (selected.length?selected.map(function(ev){return calEventHtml(ev,u);}).join(""):'<p class="muted">Sin clases ni entregas pendientes este día.</p>')+'</div>'+
     undatedHtml;
 }
 function bindCalendario(){
   bindTransfers();
+  document.querySelectorAll("[data-cal-class]").forEach(function(b){ b.addEventListener("click",function(){
+    ui.calClass=b.getAttribute("data-cal-class")||""; render();
+  }); });
   document.querySelectorAll("[data-cal-day]").forEach(function(b){ b.addEventListener("click",function(){
     ui.calDay=b.getAttribute("data-cal-day"); ui.calMonth=ui.calDay.slice(0,7); render();
   }); });
@@ -5245,7 +5282,9 @@ function openCreateAssignmentModal(editId){
         if(att && curAtt && att.kind==="link" && curAtt.kind==="link" && att.url===curAtt.url) att = curAtt;
         editing.classId = classId; editing.unitId = unitId; editing.type = type;
         editing.title = title; editing.desc = desc; editing.points = points;
-        editing.due = due; editing.status = status;
+        editing.due = due;
+        if(status==="publicada" && editing.status!=="publicada") editing.publishedAt = new Date().toISOString();
+        editing.status = status;
         if(att) editing.attachment = att;
         if(!editing.forum) editing.forum = [];
         saveDB(); closeModal(); toast("Cambios guardados.");
@@ -5258,6 +5297,8 @@ function openCreateAssignmentModal(editId){
         points:points,
         due:due,
         status:status,
+        createdAt:new Date().toISOString(),
+        publishedAt:status==="publicada"?new Date().toISOString():"",
         attachment:att, forum:[] };
       db.assignments.push(nuevoItem);
       saveDB(); closeModal(); toast(type==="material" ? "Material guardado." : "Guardado en la unidad indicada.");
