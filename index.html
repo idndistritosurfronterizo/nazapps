@@ -109,8 +109,9 @@
     .sidenav{display:none}
     .topbar .inst{display:none}
     .userchip .who{display:none}
-    .bottomnav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:40;background:var(--surface);border-top:1px solid var(--line);padding:.35rem .25rem calc(.35rem + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)))}
-    .bottomnav button{flex:1;min-width:0;background:none;border:none;color:var(--ink-soft);font-size:.62rem;font-weight:700;line-height:1.15;text-align:center;display:flex;flex-direction:column;align-items:center;gap:.15rem;padding:.35rem .05rem;border-radius:10px;position:relative}
+    .bottomnav{display:flex;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity;position:fixed;left:0;right:0;bottom:0;z-index:40;background:var(--surface);border-top:1px solid var(--line);padding:.35rem .25rem calc(.35rem + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)))}
+    .bottomnav::-webkit-scrollbar{display:none}
+    .bottomnav button{flex:1 0 3.55rem;scroll-snap-align:start;background:none;border:none;color:var(--ink-soft);font-size:.58rem;font-weight:700;line-height:1.15;text-align:center;display:flex;flex-direction:column;align-items:center;gap:.15rem;padding:.35rem .05rem;border-radius:10px;position:relative}
     .bottomnav button span{max-width:100%;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:break-word}
     .bottomnav button.active{color:var(--navy)}
     @media (prefers-color-scheme: dark){.bottomnav button.active{color:var(--gold)}}
@@ -2777,8 +2778,8 @@ function navItems(){
       items.push({view:"alumnos-estatus",label:"Alumnos por estatus",short:"Estatus",icon:ICONS.cuenta});
     }
     items.push({view:"clases",label:"Clases",short:"Clases",icon:ICONS.clases});
-    items.push({view:"traslado",label:"Traslado",short:"Traslado",icon:ICONS.traslado,sideOnly:true});
-    if(u.role==="super"||u.role==="rector") items.push({view:"auditoria",label:"Auditoría",short:"Auditoría",icon:ICONS.auditoria,sideOnly:true});
+    items.push({view:"traslado",label:"Traslado",short:"Traslado",icon:ICONS.traslado}); /* Marco 2026-12-20 foto rector celular: Traslado visible también en barra inferior */
+    if(u.role==="super"||u.role==="rector") items.push({view:"auditoria",label:"Auditoría",short:"Auditoría",icon:ICONS.auditoria}); /* Auditoría visible en celular rector/director */
     items.push({view:"carnet",label:"Carnet",short:"Carnet",icon:ICONS.carnet});
     return items;
   }
@@ -2916,6 +2917,8 @@ function renderNav(){
       });
     });
   });
+  var activeBottom=document.querySelector("#bottomNav button.active");
+  if(activeBottom && activeBottom.scrollIntoView) activeBottom.scrollIntoView({block:"nearest",inline:"nearest"});
   var fab = document.getElementById("fabBtn");
   if(me() && (me().role==="maestro" || me().role==="alumno")) fab.classList.remove("hidden"); else fab.classList.add("hidden");
 }
