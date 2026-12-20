@@ -2717,10 +2717,18 @@ var ICONS = {
   carnet:'<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M2 10h20M6 15h4"/></svg>',
   cuenta:'<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg>',
   traslado:'<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h13M13 3l4 4-4 4M20 17H7M11 13l-4 4 4 4"/></svg>',
+  rescate:'<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 4l3 3M14 7l3 3"/></svg>',
   auditoria:'<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg>'
 };
 function navItems(){
-  var u = me(); if(!u || u.role==="programador") return [];
+  var u = me(); if(!u) return [];
+  /* Marco, 2026-12-20: programador con menú al lado izquierdo:
+     Rescate, Auditoría y Crear un rector, cada opción su sección. */
+  if(u.role==="programador") return [
+    {view:"pg-rescate",label:"Rescate",short:"Rescate",icon:ICONS.rescate},
+    {view:"pg-auditoria",label:"Auditoría",short:"Auditoría",icon:ICONS.auditoria},
+    {view:"pg-crear-rector",label:"Crear un rector",short:"Rector",icon:ICONS.cuenta}
+  ];
   if(isCampusAdminUser(u)){
     var items=[
       {view:"inicio",label:"Inicio",short:"Inicio",icon:ICONS.inicio},
@@ -2756,7 +2764,7 @@ function navItems(){
 }
 function renderNav(){
   var items = navItems();
-  var active = ui.view==="clase" ? (me().role==="maestro"||me().role==="alumno" ? "inicio":"clases") : ui.view;
+  var active = me().role==="programador" ? "pg-"+programadorTab : (ui.view==="clase" ? (me().role==="maestro"||me().role==="alumno" ? "inicio":"clases") : ui.view);
   function navHtml(useShort){
     return items.filter(function(it){ return !useShort || !it.sideOnly; }).map(function(it){
       return '<button type="button" data-nav="'+it.view+'" class="'+(active===it.view?"active":"")+'">'+it.icon+"<span>"+(useShort?(it.short||it.label):it.label)+"</span>"+(it.count?'<span class="count">'+it.count+"</span>":"")+"</button>";
@@ -2766,7 +2774,11 @@ function renderNav(){
   document.getElementById("bottomNav").innerHTML = navHtml(true);
   ["sideNav","bottomNav"].forEach(function(id){
     document.getElementById(id).querySelectorAll("[data-nav]").forEach(function(b){
-      b.addEventListener("click", function(){ go(b.getAttribute("data-nav")); });
+      b.addEventListener("click", function(){
+        var v=b.getAttribute("data-nav");
+        if(me().role==="programador"){ programadorTab=v.replace("pg-",""); programadorRevealed=null; render(); window.scrollTo(0,0); }
+        else go(v);
+      });
     });
   });
   var fab = document.getElementById("fabBtn");
@@ -2792,7 +2804,7 @@ function render(){
   } else { impBar.classList.add("hidden"); }
   var root = document.getElementById("viewRoot");
   if(u.role==="programador"){
-    document.getElementById("sideNav").innerHTML=""; document.getElementById("bottomNav").innerHTML="";
+    renderNav();
     document.getElementById("fabBtn").classList.add("hidden");
     root.innerHTML = viewProgramador(); bindProgramador(); return;
   }
@@ -2864,13 +2876,21 @@ var programadorAccountsCache=null, programadorAccountsLoading=false, programador
 var programadorTab="rescate", programadorRevealed=null, programadorRevealLoading="";
 function programadorCampusOf(a){ return a.campus||a.campusName||a.campusId||"Sin campus"; }
 function viewProgramador(){
-  var tabs='<div class="actions" style="margin-bottom:1rem">'+
-    '<button class="btn '+(programadorTab==="rescate"?"gold":"ghost")+'" data-pg-tab="rescate">Rescate</button>'+
-    '<button class="btn '+(programadorTab==="auditoria"?"gold":"ghost")+'" data-pg-tab="auditoria">Auditoría</button></div>';
   if(programadorTab==="auditoria"){
-    return '<h1 class="page-title">Programador</h1>'+
+    return '<h1 class="page-title">Auditoría</h1>'+
       '<p class="page-sub">Auditoría de movimientos de todos los campus, organizada por campus, año y mes, con buscador y filtros.</p>'+
-      tabs+auditPanelHtml();
+      auditPanelHtml();
+  }
+  if(programadorTab==="crear-rector"){
+    return '<h1 class="page-title">Crear un rector</h1>'+
+      '<p class="page-sub">Solo programador crea un rector.</p>'+
+      '<div class="card"><h3>Crear un rector</h3>'+
+      '<p class="muted small">Usuario único en todo Seminapps, sin espacios, y contraseña fuerte que tú pones en pantalla. Queda registrado en auditoría.</p>'+
+      '<div class="field"><label>Nombre completo del rector</label><input id="pgRectorName" autocomplete="off" placeholder="Ej. Pbro. Nombre Apellido" /></div>'+
+      '<div class="field"><label>Usuario</label><input id="pgRectorUser" autocomplete="off" placeholder="Sin espacios, ej. nombrerector" /></div>'+
+      '<div class="row2"><div class="field"><label>Contraseña fuerte</label><input id="pgRectorPass" type="password" autocomplete="new-password" placeholder="Mínimo 10, letras y números" /></div>'+
+      '<div class="field"><label>Confirmar contraseña</label><input id="pgRectorPass2" type="password" autocomplete="new-password" /></div></div>'+
+      '<div class="actions"><button class="btn gold" id="pgCreateRector">Crear rector</button></div></div>';
   }
   var body="";
   if(programadorAccountsCache===null){
@@ -2916,33 +2936,17 @@ function viewProgramador(){
       '<div class="row2"><div class="field"><label>Contraseña nueva</label><input id="pgNewPass" type="password" autocomplete="new-password" /></div>'+
       '<div class="field"><label>Confirmar contraseña nueva</label><input id="pgNewPass2" type="password" autocomplete="new-password" /></div></div>'+
       '<div class="actions"><button class="btn gold" id="pgReset">Restablecer contraseña</button></div></div>':"")+'</div>'+
-      '<div class="card"><button type="button" class="create-toggle" data-pg-rector-toggle aria-expanded="'+(ui.pgRectorOpen?"true":"false")+'">Crear un rector<span class="plus" aria-hidden="true">'+(ui.pgRectorOpen?"−":"+")+'</span></button>'+(ui.pgRectorOpen?'<div class="create-form">'+
-      '<p class="muted small">Solo programador crea un rector. Usuario único en todo Seminapps, sin espacios, y contraseña fuerte que tú pones en pantalla. Queda registrado en auditoría.</p>'+
-      '<div class="field"><label>Nombre completo del rector</label><input id="pgRectorName" autocomplete="off" placeholder="Ej. Pbro. Nombre Apellido" /></div>'+
-      '<div class="field"><label>Usuario</label><input id="pgRectorUser" autocomplete="off" placeholder="Sin espacios, ej. nombrerector" /></div>'+
-      '<div class="row2"><div class="field"><label>Contraseña fuerte</label><input id="pgRectorPass" type="password" autocomplete="new-password" placeholder="Mínimo 10, letras y números" /></div>'+
-      '<div class="field"><label>Confirmar contraseña</label><input id="pgRectorPass2" type="password" autocomplete="new-password" /></div></div>'+
-      '<div class="actions"><button class="btn gold" id="pgCreateRector">Crear rector</button></div></div>':"")+'</div>'+
       '<div class="card"><h3>Personas ('+listRows.length+' de '+list.length+')</h3>'+
       '<div class="field"><label>Buscar por nombre</label><input id="pgListSearch" value="'+esc(programadorListSearch)+'" autocomplete="off" placeholder="Ej. Felipe, elicamas, maestro, Tapachula…" /></div>'+
       '<p class="muted small">Resultados: '+listRows.length+' de '+list.length+' personas, apartadas por campus. La lista no trae contraseñas. Con <b>Ver</b> se pide al servidor solo la de esa persona y se muestra únicamente en su renglón; con <b>Ocultar</b> desaparece de la pantalla.</p>'+
       (rows||'<p class="muted">Sin resultados para «'+esc(programadorListSearch)+'». Prueba con otro nombre, usuario, rol o campus.</p>')+'</div>';
   }
-  return '<h1 class="page-title">Programador</h1>'+
-    '<p class="page-sub">Herramientas de rescate de Seminapps multi-seminario: restablecer contraseñas, ver la de una persona al momento y revisar la auditoría, con registro de cada acción.</p>'+tabs+body;
+  return '<h1 class="page-title">Rescate</h1>'+
+    '<p class="page-sub">Restablecer contraseñas y ver la de una persona al momento, con registro de cada acción.</p>'+body;
 }
 function bindProgramador(){
-  document.querySelectorAll("[data-pg-tab]").forEach(function(b){
-    b.addEventListener("click",function(){
-      programadorTab=b.getAttribute("data-pg-tab");
-      programadorRevealed=null;
-      render(); window.scrollTo(0,0);
-    });
-  });
   var pgT=document.querySelector("[data-pg-reset-toggle]");
   if(pgT) pgT.addEventListener("click",function(){ ui.pgResetOpen=!ui.pgResetOpen; render(); });
-  var pgRT=document.querySelector("[data-pg-rector-toggle]");
-  if(pgRT) pgRT.addEventListener("click",function(){ ui.pgRectorOpen=!ui.pgRectorOpen; render(); });
   var pgCR=document.getElementById("pgCreateRector");
   if(pgCR) pgCR.addEventListener("click",function(){
     var name=document.getElementById("pgRectorName").value.trim();
@@ -2956,10 +2960,11 @@ function bindProgramador(){
     pgCR.disabled=true;
     secureApi("/api/rector/create","POST",{name:name,username:username,password:p1}).then(function(d){
       toast("Rector creado: "+name+" ("+username+"). Ya puede entrar con su contraseña.");
-      ui.pgRectorOpen=false; programadorAccountsCache=null; render();
+      programadorAccountsCache=null; render();
     }).catch(function(e){ pgCR.disabled=false; if(e.code==="bad_session"||e.status===401){ toast(e.message); sesionSeguraVencida(); } else toast(e.message||"No se pudo crear el rector."); });
   });
   if(programadorTab==="auditoria"){ bindAuditPanel(); return; }
+  if(programadorTab==="crear-rector"){ return; }
   if(programadorAccountsCache===null && !programadorAccountsLoading){
     programadorAccountsLoading=true;
     secureApi("/api/programador/accounts","GET").then(function(d){
