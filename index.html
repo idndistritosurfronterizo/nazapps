@@ -2872,7 +2872,7 @@ function classCard(c, showTeacher){
 var rectorExistsCache=null, rectorExistsLoading=false;
 /* Pantalla de rescate de programador: solo restablecer contraseñas de
    cualquier campus, sin ver las actuales y sin datos escolares. */
-var programadorAccountsCache=null, programadorAccountsLoading=false, programadorAccountsError="", programadorSearch="", programadorListSearch="";
+var programadorAccountsCache=null, programadorAccountsLoading=false, programadorAccountsError="", programadorSearch="", programadorListSearch="", programadorSelected="";
 var programadorTab="rescate", programadorRevealed=null, programadorRevealLoading="";
 function programadorCampusOf(a){ return a.campus||a.campusName||a.campusId||"Sin campus"; }
 function viewProgramador(){
@@ -2913,6 +2913,14 @@ function viewProgramador(){
       var c=programadorCampusOf(a).localeCompare(programadorCampusOf(b),"es"); if(c) return c;
       return String(a.name||"").localeCompare(String(b.name||""),"es");
     });
+    var pgAllSorted=list.slice().sort(function(a,b){ var c=programadorCampusOf(a).localeCompare(programadorCampusOf(b),"es"); if(c) return c; return String(a.name||"").localeCompare(String(b.name||""),"es"); });
+    var pgSelGroups={}; pgAllSorted.forEach(function(a){ var cp=programadorCampusOf(a); (pgSelGroups[cp]=pgSelGroups[cp]||[]).push(a); });
+    var pgSelOpts='<option value="">Todas las personas</option>'+Object.keys(pgSelGroups).map(function(campus){
+      return '<optgroup label="'+esc(campus)+'">'+pgSelGroups[campus].map(function(a){
+        return '<option value="'+esc(a.username)+'"'+(programadorSelected===a.username?" selected":"")+'>'+esc(a.name)+' · '+esc(roleName(a.role))+'</option>';
+      }).join("")+'</optgroup>';
+    }).join("");
+    if(programadorSelected) listRows=listRows.filter(function(a){ return a.username===programadorSelected; });
     var lastPgCampus=null;
     var rows=listRows.map(function(a){
       var pgHead="";
@@ -2938,6 +2946,7 @@ function viewProgramador(){
       '<div class="actions"><button class="btn gold" id="pgReset">Restablecer contraseña</button></div></div>':"")+'</div>'+
       '<div class="card"><h3>Personas ('+listRows.length+' de '+list.length+')</h3>'+
       '<div class="field"><label>Buscar por nombre</label><input id="pgListSearch" value="'+esc(programadorListSearch)+'" autocomplete="off" placeholder="Ej. Felipe, elicamas, maestro, Tapachula…" /></div>'+
+      '<div class="field"><label>Seleccionar persona</label><select id="pgPersonSelect">'+pgSelOpts+'</select></div>'+
       '<p class="muted small">Resultados: '+listRows.length+' de '+list.length+' personas, apartadas por campus. La lista no trae contraseñas. Con <b>Ver</b> se pide al servidor solo la de esa persona y se muestra únicamente en su renglón; con <b>Ocultar</b> desaparece de la pantalla.</p>'+
       (rows||'<p class="muted">Sin resultados para «'+esc(programadorListSearch)+'». Prueba con otro nombre, usuario, rol o campus.</p>')+'</div>';
   }
@@ -2983,9 +2992,11 @@ function bindProgramador(){
   });
   var listSearch=document.getElementById("pgListSearch");
   if(listSearch) listSearch.addEventListener("input", function(){
-    programadorListSearch=listSearch.value; programadorRevealed=null; var pos=listSearch.selectionStart; render();
+    programadorListSearch=listSearch.value; programadorSelected=""; programadorRevealed=null; var pos=listSearch.selectionStart; render();
     var again=document.getElementById("pgListSearch"); if(again){ again.focus(); try{again.setSelectionRange(pos,pos);}catch(e){} }
   });
+  var pgSel=document.getElementById("pgPersonSelect");
+  if(pgSel) pgSel.addEventListener("change",function(){ programadorSelected=pgSel.value; programadorRevealed=null; render(); });
   document.querySelectorAll("[data-pg-reveal]").forEach(function(b){
     b.addEventListener("click",function(){
       var username=b.getAttribute("data-pg-reveal");
@@ -5402,7 +5413,7 @@ function init(){
         resetAuditState();
         auditRecord("login", impersonator ? "Inicio de sesión de administrador en perfil ajeno" : "Inicio de sesión",
           {targetLabel:d.user.name+(d.user.username?" ("+d.user.username+")":""),username:d.user.username||"",role:d.user.role||"",campusId:d.user.campusId||""});
-        if(d.user.role==="programador"){ programadorAccountsCache=null; programadorAccountsError=""; programadorSearch=""; programadorTab="rescate"; programadorRevealed=null; render(); toast("Bienvenido, programador. Solo herramientas de rescate y auditoría."); return; }
+        if(d.user.role==="programador"){ programadorAccountsCache=null; programadorAccountsError=""; programadorSearch=""; programadorListSearch=""; programadorSelected=""; programadorTab="rescate"; programadorRevealed=null; render(); toast("Bienvenido, programador. Solo herramientas de rescate y auditoría."); return; }
         render();
         if(!impersonator){ initPushForeground(); refrescarTokenPush(); }
         toast(impersonator ? "Entraste como administrador al perfil de "+d.user.name+"." : "Bienvenido, "+d.user.name+".");
