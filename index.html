@@ -1929,7 +1929,7 @@ function campusSelectorHtml(){
     mine.map(function(a){ return '<button class="btn '+(a.campusId===viewCampusId()?"gold":"ghost")+'" data-work-campus="'+esc(a.campusId)+'">'+esc(campusName(a.campusId))+' · '+esc(roleName(a.role))+'</button>'; }).join("")+
     '</div><p class="muted small">Solo ves las clases del campus elegido. Tu misma cuenta sirve en todos tus campus.</p></div>';
 }
-function transfersHtml(){
+function transfersHtml(part){
   var u=me(); if(!u||!isCampusAdminUser(u)) return "";
   ensureCampusesClient();
   var list=(db.transfers||[]).slice().reverse();
@@ -1995,6 +1995,8 @@ function transfersHtml(){
     (rows||'<p class="muted">Sin solicitudes de traslado pendientes.</p>')+'</div>';
   var directoHtml = form ? '<div class="card" data-traslado-section="directo">'+(form.indexOf("<h3>")===0?form:'<h3>'+(u.role==="rector"?"Traslado directo":"Solicitar traslado al rector")+'</h3>'+form)+'</div>' : "";
   var invitadoHtml = assign ? '<div class="card" data-traslado-section="invitado">'+assign+'</div>' : "";
+  if(part==="solicitudes") return solicitudesHtml;
+  if(part==="resto") return directoHtml+invitadoHtml+historialHtml;
   return solicitudesHtml+directoHtml+invitadoHtml+historialHtml;
 }
 function bindTransfers(){
@@ -2084,7 +2086,7 @@ function viewTraslado(){
   }
   return '<h1 class="page-title">Traslado</h1>'+
     '<p class="page-sub">Traslados de alumnos entre campus y maestros invitados a este campus, con la misma cuenta.</p>'+
-    selector+transfersHtml();
+    transfersHtml("solicitudes")+selector+transfersHtml("resto"); /* Marco 2026-12-20: Solicitudes hasta arriba, antes de Campus de origen */
 }
 function bindTraslado(){ bindTransfers(); }
 
@@ -2298,6 +2300,15 @@ function auditPanelHtml(){
       '<div class="actions"><button class="btn gold" id="auditReload">Reintentar</button></div></div>';
   }
   var entries=auditCache||[];
+  /* Marco 2026-12-20: cada director solo ve la auditoría de su propio
+     campus. Aunque el servidor ya filtra, aquí se recorta de nuevo al
+     campus de trabajo para que no aparezca ningún otro campus. */
+  var auditUser=me();
+  if(auditUser && auditUser.role==="super"){
+    var miCampusKey=auditNorm(campusName(viewCampusId())).replace(/^campus /,"");
+    entries=entries.filter(function(e){ return e.campusKey===miCampusKey; });
+    if(auditFilterCampus!=="todos" && auditFilterCampus!==miCampusKey) auditFilterCampus="todos";
+  }
   var filtered=auditFilterEntries(entries,auditCurrentFilters());
   var campusOpts=auditDistinct(entries,function(e){return e.campusKey;},function(e){return e.campus;})
     .sort(function(a,b){return auditNorm(a.label).localeCompare(auditNorm(b.label));});
@@ -2807,7 +2818,7 @@ function navItems(){
    El botón retroceder del celular primero recorre ese historial; si ya
    no hay página anterior dentro de Seminapps, pregunta antes de salir. */
 var navStack=[], navLastSig=null, navLastSnapshot=null, navLastUserId=null, navRestoring=false;
-var navExitArmed=false, navAllowExit=false, navExitModalOpen=false;
+var navExitArmed=false, navAllowExit=false, navExitModalOpen=false, navGuardGesture=false;
 function navSignature(){
   return JSON.stringify([
     me() ? me().id : "", ui.view, ui.classId, ui.classTab, ui.adminTab,
@@ -2855,10 +2866,16 @@ function navGoBack(){
   if(!navStack.length) return false;
   return navRestore(navStack.pop());
 }
-function navArmExitGuard(){
-  if(navExitArmed || !me() || !window.history || !history.pushState) return;
-  try{ history.pushState({seminappsGuard:true},"",location.href); navExitArmed=true; }catch(e){}
+function navArmExitGuard(fromGesture){
+  if(!me() || !window.history || !history.pushState) return;
+  if(history.state && history.state.seminappsGuard && (navGuardGesture || !fromGesture)){ navExitArmed=true; return; }
+  try{ history.pushState({seminappsGuard:true},"",location.href); navExitArmed=true; if(fromGesture) navGuardGesture=true; }catch(e){}
 }
+/* Brave/Chrome saltan entradas de historial creadas sin toque del usuario:
+   armar la guarda tambien al primer toque/clic dentro de la app. */
+["pointerdown","touchstart","click","keydown"].forEach(function(ev){
+  document.addEventListener(ev,function(){ navArmExitGuard(true); },{capture:true,passive:true});
+});
 function navAskExit(){
   if(navExitModalOpen) return;
   navExitModalOpen=true;
@@ -2868,7 +2885,7 @@ function navAskExit(){
   var no=document.getElementById("navExitNo"), yes=document.getElementById("navExitYes");
   if(no) no.addEventListener("click",function(){
     navExitModalOpen=false; closeModal();
-    try{ history.pushState({seminappsGuard:true},"",location.href); navExitArmed=true; }catch(e){}
+    try{ history.pushState({seminappsGuard:true},"",location.href); navExitArmed=true; navGuardGesture=true; }catch(e){}
   });
   if(yes) yes.addEventListener("click",function(){
     navExitModalOpen=false; navAllowExit=true; closeModal();
@@ -2877,6 +2894,7 @@ function navAskExit(){
   });
 }
 window.addEventListener("popstate",function(){
+  navGuardGesture=false;
   if(navAllowExit || !me()) return;
   if(document.getElementById("modalRoot") && document.getElementById("modalRoot").innerHTML && !navExitModalOpen){
     closeModal();
@@ -3843,7 +3861,8 @@ function adminPeople(role){
     if(role==="maestro" || role==="alumno"){
       var openU = !!ui.expanded["usr_"+p.id];
       var btnLabel = role==="maestro" ? (openU?"Ocultar materias":"Ver Materias Impartidas") : (openU?"Ocultar materias":"Ver materias");
-      expandBtn = '<button class="btn small ghost" data-expand-user="'+p.id+'" aria-expanded="'+(openU?"true":"false")+'">'+btnLabel+'</button>';
+      expandBtn = '<button class="btn small ghost" data-expand-user="'+p.id+'" aria-expanded="'+(openU?"true":"false")+'">'+btnLabel+'</button>' +
+        (role==="alumno" ? ' <button class="btn small" data-carnet-open="'+p.id+'">Carnet</button>' : ''); /* Marco 2026-12-20 */
       if(openU){
         var myClasses = db.classes.filter(function(c){ return role==="maestro" ? c.teacherId===p.id : c.studentIds.indexOf(p.id)>=0; }).slice().sort(function(a,b){ return String(b.startDate||"").localeCompare(String(a.startDate||"")); });
         if(!myClasses.length) expandHtml = '<div class="subject-history"><p class="muted" style="margin:.45rem 0">'+(role==="maestro" ? "Este maestro todavía no ha impartido ninguna clase." : "Este alumno todavía no lleva ninguna materia.")+"</p></div>";
@@ -4199,6 +4218,7 @@ function bindAdministrar(){
   }); });
   document.querySelectorAll("[data-expand-subject]").forEach(function(b){ b.addEventListener("click", function(){ var k="sub_"+b.getAttribute("data-expand-subject"); ui.expanded[k]=!ui.expanded[k]; render(); }); });
   document.querySelectorAll("[data-expand-user]").forEach(function(b){ b.addEventListener("click", function(){ var k="usr_"+b.getAttribute("data-expand-user"); ui.expanded[k]=!ui.expanded[k]; render(); }); });
+  document.querySelectorAll("[data-carnet-open]").forEach(function(b){ b.addEventListener("click", function(){ openCarnetModal(b.getAttribute("data-carnet-open")); }); });
   document.querySelectorAll("[data-toggle-alumno-form]").forEach(function(b){ b.addEventListener("click", function(){ if(ui.editType==="user"){ ui.editType=null; ui.editId=null; } ui.alumnoFormOpen=!ui.alumnoFormOpen; render(); }); });
   document.querySelectorAll("[data-toggle-maestro-form]").forEach(function(b){ b.addEventListener("click", function(){ if(ui.editType==="user"){ ui.editType=null; ui.editId=null; } ui.maestroFormOpen=!ui.maestroFormOpen; render(); }); });
   document.querySelectorAll("[data-toggle-admin-form]").forEach(function(b){ b.addEventListener("click", function(){ if(ui.editType==="user"){ ui.editType=null; ui.editId=null; } ui.adminFormOpen=!ui.adminFormOpen; render(); }); });
@@ -4454,7 +4474,6 @@ function viewAutorizaciones(){
     }).join("");
   }
   return '<h1 class="page-title">Autorizaciones</h1>'+
-    '<p class="page-sub">Aquí llegan las solicitudes que <b>solo el director</b> puede autorizar o rechazar: las <b>calificaciones manuales</b> que piden los maestros (al autorizar una, esa calificación sustituye la suma de tareas, foros y asistencia del alumno en esa clase), las de <b>cuatrimestre</b>, de alumnos a los que se les quiso asignar una materia que no corresponde a su cuatrimestre automático o que queda fuera del límite de su grupo (al autorizarlas, el alumno queda inscrito en esa clase de inmediato), y los <b>cambios de grupo</b> de un alumno ya registrado, por ejemplo cuando terminó su etapa y decide continuar con el siguiente grupo (al autorizarlos, el alumno pasa al nuevo grupo).</p>'+
     '<div class="card"><h3>Calificaciones manuales pendientes ('+gpend.length+')</h3>'+(gpend.length ? gpend.map(function(r){ return growHtml(r,true); }).join("") : '<p class="muted">No hay solicitudes de calificación manual pendientes. Cuando un maestro pida poner una calificación sin tomar en cuenta la suma de tareas, la solicitud aparecerá aquí.</p>')+"</div>"+
     '<div class="card"><h3>Cuatrimestres y cambios de grupo pendientes ('+pend.length+')</h3>'+(pend.length ? pend.map(function(a){ return rowHtml(a,true); }).join("") : '<p class="muted">No hay solicitudes pendientes. Cuando un alumno sea seleccionado para una materia de otro cuatrimestre o fuera del límite de su grupo, o se pida un cambio de grupo, la alerta aparecerá aquí.</p>')+"</div>"+
     '<div class="card"><h3>Historial de calificaciones manuales ('+gdone.length+')</h3>'+manualHistoryByYearHtml(gdone)+"</div>"+
@@ -4596,9 +4615,14 @@ function viewClasesAdmin(){
   }
   function grupoCard(titulo,list){
     var rows=claseRows(list);
-    return '<div class="card" data-clase-group><h3>'+esc(titulo)+' (<span data-group-count>'+list.length+'</span>)</h3>'+
-      '<div class="table-scroll"><table class="rtable"><thead><tr><th>Materia</th><th>Cuatrimestre</th><th>Maestro</th><th>Inicio</th><th>Final</th><th class="num">Alumnos</th></tr></thead><tbody>'+
-      (rows || '<tr data-group-empty><td colspan="6" class="muted">Sin clases en este grupo.</td></tr>')+"</tbody></table></div></div>";
+    /* Marco 2026-12-20: botón desplegar/recoger; al entrar la lista
+       larga viene recogida y se despliega al tocar el título. */
+    var foldKey="clases_"+titulo+"_"+(ui.clasesYear||"")+"_"+statusFilter;
+    var abierto=!!ui.expanded[foldKey];
+    return '<div class="card" data-clase-group><details class="fold" data-clase-fold="'+esc(foldKey)+'"'+(abierto?" open":"")+' style="margin:0">'+
+      '<summary><span>'+esc(titulo)+' (<span data-group-count>'+list.length+'</span>)</span><span class="chev">▾ desplegar / recoger</span></summary>'+
+      '<div class="fold-body"><div class="table-scroll"><table class="rtable"><thead><tr><th>Materia</th><th>Cuatrimestre</th><th>Maestro</th><th>Inicio</th><th>Final</th><th class="num">Alumnos</th></tr></thead><tbody>'+
+      (rows || '<tr data-group-empty><td colspan="6" class="muted">Sin clases en este grupo.</td></tr>')+"</tbody></table></div></div></details></div>";
   }
   function sortedStatus(list){
     return list.slice().sort(function(a,b){
@@ -4636,6 +4660,9 @@ function viewClasesAdmin(){
   return html;
 }
 function bindClasesAdmin(){
+  document.querySelectorAll("details.fold[data-clase-fold]").forEach(function(d){
+    d.addEventListener("toggle",function(){ ui.expanded[d.getAttribute("data-clase-fold")]=d.open; });
+  });
   document.querySelectorAll("[data-clase-status]").forEach(function(b){
     b.addEventListener("click", function(){ ui.clasesStatus=b.getAttribute("data-clase-status")||"todas"; render(); });
   });
@@ -4659,6 +4686,8 @@ function bindClasesAdmin(){
       var emptyRow = card.querySelector("[data-group-empty]");
       if(emptyRow) emptyRow.style.display = visible ? "none" : "";
       if(visible) anyVisible = true;
+      var foldEl = card.querySelector("details.fold[data-clase-fold]");
+      if(foldEl && q && visible) foldEl.open = true;
       card.style.display = (q && !visible && totalRows>0) ? "none" : "";
       if(q && !totalRows) card.style.display = "";
     });
@@ -4674,11 +4703,37 @@ function bindClasesAdmin(){
 
 /* ---------------- Carnet (director) ---------------- */
 function viewCarnet(){
-  var students = scopedUsers("alumno");
-  var sel = ui.carnetStudent || (students[0] && students[0].id);
+  /* Marco 2026-12-20: selección del alumno agrupada por campus.
+     El rector elige entre todos los campus; director/administrador
+     entre los alumnos de su campus de trabajo. */
+  ensureCampusesClient();
+  var esRectorCarnet = !!(me() && me().role==="rector");
+  var entries = [];
+  if(esRectorCarnet){
+    db.users.forEach(function(x){
+      if(x.role==="programador"||String(x.username||"").toLowerCase()==="programador") return;
+      campusAssignmentsOf(x).forEach(function(a){ if(a.role==="alumno") entries.push({p:x,campusId:a.campusId}); });
+    });
+  } else {
+    entries = scopedUsers("alumno").map(function(x){ return {p:x,campusId:campusOf(x)}; });
+  }
+  entries.sort(function(a,b){ return campusName(a.campusId).localeCompare(campusName(b.campusId),"es")||String(a.p.name).localeCompare(String(b.p.name),"es"); });
+  var sel = ui.carnetStudent;
+  if(!sel || !entries.some(function(e){return e.p.id===sel;})) sel = entries[0] && entries[0].p.id;
+  var selEntry = entries.find(function(e){return e.p.id===sel;});
+  var optsHtml = "", lastCampusCarnet = null;
+  entries.forEach(function(e){
+    if(e.campusId!==lastCampusCarnet){
+      if(lastCampusCarnet!==null) optsHtml += "</optgroup>";
+      lastCampusCarnet = e.campusId;
+      optsHtml += '<optgroup label="'+esc(campusName(e.campusId))+'">';
+    }
+    optsHtml += '<option value="'+e.p.id+'"'+(e.p.id===sel?" selected":"")+">"+esc(e.p.name)+"</option>";
+  });
+  if(lastCampusCarnet!==null) optsHtml += "</optgroup>";
   var html = '<h1 class="page-title">Carnet de calificaciones</h1><p class="page-sub">Elige un alumno para generar su carnet con todas sus clases y calificaciones.</p>'+
     '<div class="card"><div class="field" style="margin-bottom:0"><label>Alumno</label><select id="carnetSel">'+
-    students.map(function(s){return '<option value="'+s.id+'"'+(s.id===sel?" selected":"")+">"+esc(s.name)+"</option>";}).join("")+"</select></div></div>";
+    optsHtml+"</select></div></div>";
   if(sel){
     var st = userById(sel);
     var myClasses = db.classes.filter(function(c){return c.studentIds.indexOf(sel)>=0;});
@@ -4691,7 +4746,7 @@ function viewCarnet(){
     html += '<div class="card" id="carnetCard"><div style="text-align:center;border-bottom:2px solid var(--gold);padding-bottom:.7rem;margin-bottom:.8rem">'+
       '<img class="carnet-logo" src="'+LOGO_SRC+'" alt="Logo del Seminario A.R. Campus Tapachula" />'+
       '<div style="font-family:Sora,sans-serif;font-weight:800;font-size:1.45rem">Seminario A.R.</div>'+
-      '<div style="font-weight:700">Campus Tapachula</div>'+
+      '<div style="font-weight:700">'+esc(campusName(selEntry?selEntry.campusId:campusOf(st)))+'</div>'+
       '<div class="muted">Iglesia del Nazareno en México</div></div>'+
       '<h3>Carnet de calificaciones</h3>'+
       '<p class="muted" style="margin-top:-.3rem">Alumno: <b style="color:var(--ink)">'+esc(st.name)+'</b> · Estatus: '+(st.status||"Activo")+' · Iglesia: '+esc(st.church||"—")+'<br>Cuatrimestre: <b style="color:var(--ink)">'+esc(studentTermInfo(st.id).label)+'</b></p>'+
