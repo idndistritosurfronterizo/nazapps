@@ -1924,15 +1924,15 @@ function transfersHtml(){
   var maestroHistoryHtml=maestroHistory.map(function(h){
     return '<div class="list-row"><div class="grow"><b>'+esc(h.name)+'</b> <span class="badge goldb">Maestro</span><div class="muted">Da clases también en '+esc(h.to)+' · Campus de origen: '+esc(h.from)+(h.at?' · '+esc(String(h.at).slice(0,10)):"")+'</div></div></div>';
   }).join("");
-  var historialHtml='<details class="fold" data-traslado-historial'+(ui.expanded["traslado_historial"]?" open":"")+' style="margin-top:.8rem"><summary><span>Historial de traslados</span> <span class="badge info">'+(historyList.length+maestroHistory.length)+' registro(s)</span><span class="chev">▾ desplegar / recoger</span></summary><div class="fold-body">'+
+  var historialHtml='<div class="card" data-traslado-section="historial"><details class="fold" data-traslado-historial'+(ui.expanded["traslado_historial"]?" open":"")+' style="margin:0"><summary><span>Historial de traslado</span> <span class="badge info">'+(historyList.length+maestroHistory.length)+' registro(s)</span><span class="chev">▾ desplegar / recoger</span></summary><div class="fold-body">'+
     '<h4 style="margin:.4rem 0">Alumnos trasladados</h4>'+(historyRows||'<p class="muted">Sin traslados de alumnos cerrados todavía.</p>')+
     '<h4 style="margin:.8rem 0 .4rem">Maestros en otro campus</h4>'+(maestroHistoryHtml||'<p class="muted">Sin maestros invitados a otro campus todavía.</p>')+
-    '</div></details>';
+    '</div></details></div>';
   var others=db.campuses.filter(function(c){return c.id!==viewCampusId();});
   var form="";
   if((u.role==="super"||u.role==="rector")&&others.length){
     var alumnos=scopedUsers("alumno");
-    form='<h3 style="margin-top:.8rem">'+(u.role==="rector"?"Traslado directo (rector)":"Solicitar traslado al rector")+'</h3>'+
+    form='<h3>'+(u.role==="rector"?"Traslado directo":"Solicitar traslado al rector")+'</h3>'+
       '<div class="row2"><div class="field"><label>Alumno</label><select id="trStudent">'+alumnos.map(function(a){return '<option value="'+esc(a.id)+'">'+esc(a.name)+' ('+esc(a.username)+')</option>';}).join("")+'</select></div>'+
       '<div class="field"><label>Campus destino</label><select id="trDest">'+others.map(function(c){return '<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>';}).join("")+'</select></div></div>'+
       '<div class="field"><label>Motivo</label><input id="trReason" placeholder="Ej. Se muda a Tijuana" /></div>'+
@@ -1944,21 +1944,22 @@ function transfersHtml(){
   }
   var assign="";
   if(u.role==="super"||u.role==="rector"){
-    assign='<h3 style="margin-top:.8rem">Maestro invitado a este campus</h3>'+
+    assign='<h3>Maestro invitado</h3><p class="muted small" style="margin-top:-.3rem">Invitar un maestro a '+esc(campusName(viewCampusId()))+' con su misma cuenta.</p>'+
       '<div class="row2"><div class="field"><label>Maestro</label><select id="caUser" disabled><option value="">Cargando maestros de todos los campus…</option></select></div>'+
       '<div class="field"><label>Rol en este campus</label><select id="caRole"><option value="maestro">Maestro</option><option value="admin">Administrador</option><option value="super">Director</option></select></div></div>'+
       '<div class="actions"><button class="btn" id="caAssign">Asignar a '+esc(campusName(viewCampusId()))+'</button></div>'+
       '<p class="muted small">No se crea otra cuenta: su mismo usuario y contraseña le sirven, y al entrar elige en qué campus trabajar.</p>';
   }
-  /* Marco 2026-12-19, orden Traslado rector: 1) solicitudes de los
-     directores como notificación con aprobar/rechazar, 2) traslado
-     directo, 3) maestro invitado, 4) historial. */
-  var solicitudesHtml = u.role==="rector"
-    ? '<h3>Solicitudes de traslado '+(pendingList.length?'<span class="badge warn">'+pendingList.length+' pendiente(s)</span>':'')+'</h3>'+
-      (pendingList.length?'<div class="alert-warn">Tienes <b>'+pendingList.length+' solicitud(es) de traslado</b> de los directores por revisar: autoriza o rechaza cada una aquí arriba.</div>':"")+
-      (rows||'<p class="muted">Sin solicitudes de traslado pendientes.</p>')
-    : '<h3>Transferencias entre campus</h3>'+(rows||'<p class="muted">Sin solicitudes de traslado pendientes.</p>');
-  return '<div class="card">'+solicitudesHtml+form+assign+historialHtml+'</div>';
+  /* Marco 2026-12-19/20, Traslado en secciones bien divididas, en
+     orden: 1) Solicitudes de traslado, 2) Traslado directo,
+     3) Maestro invitado, 4) Historial de traslado. Cada sección en
+     su propia tarjeta. */
+  var solicitudesHtml = '<div class="card" data-traslado-section="solicitudes"><h3>Solicitudes de traslado '+(pendingList.length?'<span class="badge warn">'+pendingList.length+' pendiente(s)</span>':'')+'</h3>'+
+    (u.role==="rector"&&pendingList.length?'<div class="alert-warn">Tienes <b>'+pendingList.length+' solicitud(es) de traslado</b> de los directores por revisar: autoriza o rechaza cada una aquí arriba.</div>':"")+
+    (rows||'<p class="muted">Sin solicitudes de traslado pendientes.</p>')+'</div>';
+  var directoHtml = form ? '<div class="card" data-traslado-section="directo">'+(form.indexOf("<h3>")===0?form:'<h3>'+(u.role==="rector"?"Traslado directo":"Solicitar traslado al rector")+'</h3>'+form)+'</div>' : "";
+  var invitadoHtml = assign ? '<div class="card" data-traslado-section="invitado">'+assign+'</div>' : "";
+  return solicitudesHtml+directoHtml+invitadoHtml+historialHtml;
 }
 function bindTransfers(){
   document.querySelectorAll("details.fold[data-traslado-historial]").forEach(function(d){
@@ -4161,21 +4162,36 @@ function viewClasesAdmin(){
   ];
   var yearClasses = sourceClasses.filter(function(c){ return classMatchesYear(c, selYear); });
   var totalUndated = yearClasses.filter(function(c){ return classIsUndated(c); }).length;
-  /* Marco, 2026-12-19: botones Activas / Finalizadas en Clases. */
+  /* Marco, 2026-12-19: botones Activas / Finalizadas en Clases.
+     Marco, 2026-12-20 (rector): al entrar, solo la sección Activas
+     con todas las clases activas actualmente y su campus; las
+     finalizadas y desactualizadas quedan ocultas tras el botón
+     Finalizadas, donde sí se busca por filtro de año. */
   var statusFilter = ui.clasesStatus || "todas";
   if(["todas","activa","finalizada"].indexOf(statusFilter)<0) statusFilter="todas";
-  var activasCount = yearClasses.filter(function(c){return c.status==="activa";}).length;
-  var finalizadasCount = yearClasses.filter(function(c){return c.status==="finalizada";}).length;
-  var statusBtns = [["todas","Todas ("+yearClasses.length+")"],["activa","Activas ("+activasCount+")"],["finalizada","Finalizadas ("+finalizadasCount+")"]].map(function(b){
+  if(esRector && statusFilter!=="finalizada") statusFilter="activa";
+  var rectorActivas = sourceClasses.filter(function(c){return c.status==="activa"||c.status==="propedeutico";});
+  var rectorFinalizadas = sourceClasses.filter(function(c){return c.status==="finalizada"||c.status==="desactualizada";});
+  var activasCount = esRector ? rectorActivas.length : yearClasses.filter(function(c){return c.status==="activa";}).length;
+  var finalizadasCount = esRector ? rectorFinalizadas.length : yearClasses.filter(function(c){return c.status==="finalizada";}).length;
+  var statusBtns = (esRector
+    ? [["activa","Activas ("+activasCount+")"],["finalizada","Finalizadas ("+finalizadasCount+")"]]
+    : [["todas","Todas ("+yearClasses.length+")"],["activa","Activas ("+activasCount+")"],["finalizada","Finalizadas ("+finalizadasCount+")"]]).map(function(b){
     return '<button type="button" data-clase-status="'+b[0]+'" class="'+(statusFilter===b[0]?"active":"")+'" aria-pressed="'+(statusFilter===b[0]?"true":"false")+'">'+b[1]+'</button>';
   }).join("");
-  var visibleGroups = statusFilter==="todas" ? groups : groups.filter(function(g){return g[0]===statusFilter;});
+  var visibleGroups = esRector
+    ? (statusFilter==="activa" ? [["activa","ACTIVAS"]] : [["finalizada","FINALIZADAS"],["desactualizada","DESACTUALIZADAS"]])
+    : (statusFilter==="todas" ? groups : groups.filter(function(g){return g[0]===statusFilter;}));
+  var rectorEnActivas = esRector && statusFilter==="activa";
   var html = '<h1 class="page-title">Clases</h1>'+
-    '<div class="card"><div class="field"><label>Año</label><select id="clasesYearSel">'+yearOpts+'</select><p class="hint" style="margin:.25rem 0 0">'+yearClasses.length+' clase(s) en '+selYearLabel+(totalUndated?' · '+totalUndated+' sin fecha':'')+'.</p></div>'+
+    '<div class="card">'+(rectorEnActivas
+      ? '<p class="hint" style="margin:0 0 .7rem">'+rectorActivas.length+' clase(s) activa(s) actualmente en todos los seminarios. Las finalizadas están en el botón Finalizadas.</p>'
+      : '<div class="field"><label>Año</label><select id="clasesYearSel">'+yearOpts+'</select><p class="hint" style="margin:.25rem 0 0">'+(esRector?rectorFinalizadas.filter(function(c){return classMatchesYear(c,selYear);}).length:yearClasses.length)+' clase(s) '+(esRector?"finalizada(s) o desactualizada(s) ":"")+'en '+selYearLabel+(totalUndated?' · '+totalUndated+' sin fecha':'')+'.</p></div>')+
     '<div class="tabs" role="group" aria-label="Filtrar clases por estado" style="margin:.2rem 0 .7rem">'+statusBtns+'</div>'+
     '<div class="search-wrap" style="margin-bottom:0"><input type="search" class="search-input" id="searchClasesAdmin" placeholder="Buscar clase por materia, maestro, cuatrimestre o campus…" autocomplete="off" aria-label="Buscar clase por materia, maestro, cuatrimestre o campus" /></div>'+
-    '<p class="muted" id="clasesAdminSearchEmpty" hidden style="margin:.6rem 0 0">Sin resultados para tu búsqueda en '+selYearLabel+'.</p></div>';
-  if(!yearClasses.length) html += '<div class="empty">Sin clases registradas en '+selYearLabel+'.</div>';
+    '<p class="muted" id="clasesAdminSearchEmpty" hidden style="margin:.6rem 0 0">Sin resultados para tu búsqueda '+(rectorEnActivas?"en las clases activas":"en "+selYearLabel)+'.</p></div>';
+  if(rectorEnActivas){ if(!rectorActivas.length) html += '<div class="empty">Sin clases activas actualmente.</div>'; }
+  else if(!yearClasses.length) html += '<div class="empty">Sin clases registradas en '+selYearLabel+'.</div>';
   function claseRows(list){
     return list.map(function(c){
       var s=subjectById(c.subjectId), t=userById(c.teacherId);
@@ -4196,12 +4212,21 @@ function viewClasesAdmin(){
       return String(ad).localeCompare(String(bd));
     });
   }
-  if(esRector){
-    /* Marco, 2026-12-19: clases del rector por campus, y dentro de cada
-       campus activas, finalizadas, desactualizadas y propedéutico. */
+  if(esRector && statusFilter==="activa"){
+    /* Una sola sección Activas: todas las activas de todos los
+       campus, cada renglón con su campus visible. */
+    var activasOrdenadas = rectorActivas.slice().sort(function(a,b){
+      var ca=campusName(a.campusId||"tapachula"), cb=campusName(b.campusId||"tapachula");
+      if(ca!==cb) return ca.localeCompare(cb);
+      return String(a.startDate||a.endDate||"").localeCompare(String(b.startDate||b.endDate||""));
+    });
+    html += grupoCard("ACTIVAS",activasOrdenadas);
+  } else if(esRector){
+    /* Finalizadas del rector: por campus, con filtro de año, y
+       dentro finalizadas y desactualizadas. */
     ensureCampusesClient();
     db.campuses.forEach(function(cp){
-      var delCampus=yearClasses.filter(function(c){return (c.campusId||"tapachula")===cp.id;});
+      var delCampus=yearClasses.filter(function(c){return (c.campusId||"tapachula")===cp.id&&(c.status==="finalizada"||c.status==="desactualizada");});
       html += '<div data-campus-classes><h2 style="margin:1.1rem 0 .5rem">'+esc(cp.name)+' · '+delCampus.length+' clase(s)</h2>';
       visibleGroups.forEach(function(g){
         html += grupoCard(g[1],sortedStatus(delCampus.filter(function(c){return c.status===g[0];})));
