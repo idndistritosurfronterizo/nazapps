@@ -118,6 +118,21 @@
     .bottomnav button .count{position:absolute;top:.1rem;right:calc(50% - 1.15rem);background:var(--gold);color:#ffffff;border-radius:999px;font-size:.65rem;font-weight:800;padding:.02rem .35rem}
   }
 
+  /* Calendario alumno/maestro (Marco, 2026-12-20) */
+  .cal-head{display:flex;align-items:center;gap:.5rem;margin-bottom:.7rem}
+  .cal-head h3{flex:1;text-align:center;margin:0;text-transform:capitalize}
+  .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:.3rem}
+  .cal-dow{text-align:center;font-size:.68rem;font-weight:800;color:var(--ink-soft);padding:.15rem 0;text-transform:uppercase}
+  .cal-day{position:relative;min-height:3.1rem;background:#ffffff;color:#111111;border:1px solid var(--line);border-radius:10px;padding:.3rem .15rem .55rem;font-weight:700;display:flex;flex-direction:column;align-items:center;gap:.18rem}
+  .cal-day.other{opacity:.38}
+  .cal-day.today{outline:2px solid var(--navy);outline-offset:-2px}
+  .cal-day.selected{background:var(--navy);color:#ffffff}
+  .cal-dots{display:flex;gap:.18rem;justify-content:center;min-height:.45rem}
+  .cal-dot{width:.45rem;height:.45rem;border-radius:50%;background:var(--gold)}
+  .cal-dot.clase{background:#0d9488}.cal-dot.tarea{background:var(--gold)}.cal-dot.foro{background:#2563eb}.cal-dot.vencida{background:#dc2626}
+  .cal-day.selected .cal-dot{box-shadow:0 0 0 1px #ffffff}
+  .cal-count{font-size:.62rem;font-weight:800;line-height:1}
+  @media (prefers-color-scheme: dark){.cal-day{background:#ffffff;color:#111111}.cal-day.selected{background:#ffffff;color:#111111;outline:2px solid var(--gold);outline-offset:-2px}}
   /* ---------- Content ---------- */
   .page-title{margin:.1rem 0 .25rem;font-size:1.65rem;color:var(--navy)}
   @media (prefers-color-scheme: dark){.page-title{color:var(--gold)}}
@@ -366,7 +381,7 @@ var IMPERSONATOR_KEY = "nazapps_impersonator_v5";
 var db = null;
 var session = null; // user id
 var impersonator = null; // id del administrador que entró al perfil de otro usuario con su propia contraseña
-var ui = { view:"inicio", classId:null, classTab:"unidades", editType:null, editId:null, adminTab:"materias", carnetStudent:null, attDate:null, attClass:null, attFormOpen:false, expanded:{}, statusStudent:null, alumnoFormOpen:false, maestroFormOpen:false, adminFormOpen:false, superFormOpen:false, materiaFormOpen:false, claseFormOpen:false, clasesYear:null, clasesStatus:"todas", clasesAdminYear:null, teacherYear:null, salaFormOpen:false, rectorSearch:"", rectorNewOpen:false, auditSearchOpen:false, pgResetOpen:false };
+var ui = { view:"inicio", classId:null, classTab:"unidades", editType:null, editId:null, adminTab:"materias", carnetStudent:null, attDate:null, attClass:null, attFormOpen:false, expanded:{}, statusStudent:null, alumnoFormOpen:false, maestroFormOpen:false, adminFormOpen:false, superFormOpen:false, materiaFormOpen:false, claseFormOpen:false, clasesYear:null, clasesStatus:"todas", clasesAdminYear:null, teacherYear:null, salaFormOpen:false, rectorSearch:"", rectorNewOpen:false, auditSearchOpen:false, pgResetOpen:false, calMonth:null, calDay:null };
 /* =====================================================================
    Plan de estudios oficial del Seminario A.R. Campus Tapachula:
    52 materias en 9 cuatrimestres (números romanos en los nombres).
@@ -2718,6 +2733,7 @@ var ICONS = {
   cuenta:'<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg>',
   traslado:'<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h13M13 3l4 4-4 4M20 17H7M11 13l-4 4 4 4"/></svg>',
   rescate:'<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 4l3 3M14 7l3 3"/></svg>',
+  calendario:'<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
   auditoria:'<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg>'
 };
 function navItems(){
@@ -2749,6 +2765,7 @@ function navItems(){
   if(u.role==="maestro"){
     return [
       {view:"inicio",label:"Mis clases",short:"Clases",icon:ICONS.clases},
+      {view:"calendario",label:"Calendario",short:"Calendario",icon:ICONS.calendario},
       {view:"salas",label:"Salas virtuales",short:"Salas",icon:ICONS.video},
       {view:"historial",label:"Historial",short:"Historial",icon:ICONS.historial},
       {view:"porcalificar",label:"Calificaciones",short:"Calificar",icon:ICONS.calif,count:pendingGradingCount(u.id)}
@@ -2757,6 +2774,7 @@ function navItems(){
   var n = studentNotices(u.id);
   return [
     {view:"inicio",label:"Mis clases",short:"Clases",icon:ICONS.clases},
+    {view:"calendario",label:"Calendario",short:"Calendario",icon:ICONS.calendario},
     {view:"salas",label:"Clase virtual",short:"Virtual",icon:ICONS.video},
     {view:"avisos",label:"Avisos",short:"Avisos",icon:ICONS.avisos,count:n.pendientes.length+n.rechazadas.length},
     {view:"historial",label:"Historial",short:"Historial",icon:ICONS.historial}
@@ -2823,6 +2841,7 @@ function render(){
   else if(ui.view==="historial") root.innerHTML = viewHistorial();
   else if(ui.view==="porcalificar") root.innerHTML = viewPorCalificar();
   else if(ui.view==="avisos") root.innerHTML = viewAvisos();
+  else if(ui.view==="calendario") root.innerHTML = viewCalendario();
   else if(ui.view==="salas") root.innerHTML = viewSalas();
   else if(ui.view==="clase") root.innerHTML = viewClase();
   bindView();
@@ -2843,6 +2862,7 @@ function bindView(){
   if(v==="porcalificar") bindGradingList(document);
   if(v==="avisos") document.querySelectorAll("[data-submit-for]").forEach(function(b){ b.addEventListener("click", function(){ openSubmitModal(b.getAttribute("data-submit-for")); }); });
   if(v==="clase") bindClase();
+  if(v==="calendario") bindCalendario();
   if(v==="salas") bindSalas();
   bindSalaButtons(document);
 }
@@ -3218,6 +3238,138 @@ function bindInicio(){
   document.querySelectorAll("[data-stat-tab]").forEach(function(b){ b.addEventListener("click", function(){ ui.adminTab = b.getAttribute("data-stat-tab"); ui.editType = null; ui.editId = null; go("administrar"); }); });
   var tYearSel = document.getElementById("teacherYearSel");
   if(tYearSel) tYearSel.addEventListener("change", function(){ ui.teacherYear = parseInt(tYearSel.value,10)||null; render(); });
+}
+
+/* ---------------- Calendario por mes: alumno y maestro ----------------
+   Marco, 2026-12-20: pestaña Calendario con el mes compacto, marcas
+   en los días y la lista del día. Las clases activas se reflejan de
+   su inicio a su final y desaparecen al finalizar. Al alumno solo le
+   quedan las tareas/foros pendientes: al entregar la tarea o
+   participar en el foro, la notificación se borra del calendario;
+   si vence sin entregar, queda marcada vencida. Al maestro le salen
+   sus clases activas y las tareas/foros que dejó, con fecha de entrega. */
+function calISODate(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+function calParseDay(iso){ var p=String(iso||"").slice(0,10).split("-"); if(p.length<3) return null; var d=new Date(parseInt(p[0],10),parseInt(p[1],10)-1,parseInt(p[2],10)); return isNaN(d.getTime())?null:d; }
+function calActiveClasses(u){
+  if(u.role==="maestro") return db.classes.filter(function(c){return c.teacherId===u.id && (c.status==="activa"||c.status==="propedeutico") && (c.campusId||"tapachula")===viewCampusId();});
+  return db.classes.filter(function(c){return c.studentIds.indexOf(u.id)>=0 && (c.status==="activa"||c.status==="propedeutico") && !enrollmentClosed(c,u.id);});
+}
+function calStudentPending(a,u){
+  if(a.type==="tarea"){
+    var sub=submissionOf(a.id,u.id);
+    return !sub || sub.status==="rechazada";
+  }
+  if(a.type==="pregunta") return !(a.forum||[]).some(function(m){return m.by===u.id;});
+  return false;
+}
+function calendarEvents(u){
+  var events=[], undated=[];
+  calActiveClasses(u).forEach(function(c){
+    var subj=subjectById(c.subjectId);
+    var base={cls:c,subject:subj?subj.name:"Materia",className:classNameClean(c)};
+    if(c.startDate && c.endDate && String(c.endDate)>=String(c.startDate)){
+      var d=calParseDay(c.startDate), end=calParseDay(c.endDate), guard=0;
+      while(d && end && d<=end && guard<400){
+        var iso=calISODate(d);
+        events.push(Object.assign({},base,{kind:"clase",date:iso,start:c.startDate,end:c.endDate,
+          label:iso===String(c.startDate).slice(0,10)?"Inicio de clase":(iso===String(c.endDate).slice(0,10)?"Final de clase":"Clase en curso")}));
+        d.setDate(d.getDate()+1); guard++;
+      }
+    } else {
+      undated.push(Object.assign({},base,{kind:"clase",date:"",label:"Clase activa sin fecha completa",start:c.startDate||"",end:c.endDate||""}));
+    }
+    assignmentsOf(c.id, u.role==="alumno").forEach(function(a){
+      if(a.type!=="tarea" && a.type!=="pregunta") return;
+      if(u.role==="alumno" && !calStudentPending(a,u)) return;
+      var sub=u.role==="alumno"?submissionOf(a.id,u.id):null;
+      var dueDay=a.due?String(a.due).slice(0,10):"";
+      var overdue=!!(u.role==="alumno" && a.due && new Date(a.due).getTime()<Date.now());
+      var ev=Object.assign({},base,{kind:a.type==="tarea"?"tarea":"foro",assignment:a,date:dueDay,due:a.due||"",
+        label:(a.type==="tarea"?"Entrega de tarea":"Foro"),overdue:overdue,rejected:!!(sub&&sub.status==="rechazada"),
+        draft:a.status!=="publicada"});
+      if(dueDay) events.push(ev); else undated.push(ev);
+    });
+  });
+  events.sort(function(x,y){ return String(x.date).localeCompare(String(y.date)) || String(x.kind).localeCompare(String(y.kind)); });
+  return {events:events,undated:undated};
+}
+function calEventHtml(ev,u){
+  var title=ev.kind==="clase" ? ev.subject : itemTitle(ev.assignment);
+  var badges="";
+  if(ev.kind==="clase") badges='<span class="badge info">'+esc(ev.label)+'</span>';
+  else badges='<span class="badge '+(ev.kind==="foro"?"info":"goldb")+'">'+(ev.kind==="foro"?"Foro":"Tarea")+'</span>';
+  if(ev.overdue) badges+=' <span class="badge bad">Vencida</span>';
+  if(ev.rejected) badges+=' <span class="badge bad">Rechazada por corregir</span>';
+  if(ev.draft) badges+=' <span class="badge warn">Borrador</span>';
+  var detail=ev.kind==="clase"
+    ? fmtDate(ev.start)+" — "+fmtDate(ev.end)+(ev.className?" · "+esc(ev.className):"")
+    : esc(ev.subject)+(ev.due?" · Entrega: "+fmtDateTime(ev.due):" · Sin fecha de entrega");
+  if(u.role==="maestro" && ev.assignment){
+    var subs=db.submissions.filter(function(x){return x.assignmentId===ev.assignment.id;});
+    if(ev.kind==="tarea") detail+=" · "+subs.filter(function(x){return x.status!=="rechazada";}).length+" entrega(s) de "+(ev.cls.studentIds||[]).length+" alumno(s)";
+    if(ev.kind==="foro") detail+=" · "+(ev.assignment.forum||[]).length+" participación(es)";
+  }
+  return '<div class="list-row"><div class="grow">'+badges+'<div style="margin-top:.25rem"><b>'+esc(title)+'</b></div><div class="muted small">'+detail+'</div></div>'+
+    '<button type="button" class="btn small ghost" data-open-class="'+ev.cls.id+'">Ver clase</button></div>';
+}
+function viewCalendario(){
+  var u=me();
+  if(u.role!=="alumno" && u.role!=="maestro") return '<h1 class="page-title">Calendario</h1><div class="empty">El calendario es para alumnos y maestros.</div>';
+  var now=new Date();
+  if(!ui.calMonth) ui.calMonth=now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0");
+  var mp=ui.calMonth.split("-"), year=parseInt(mp[0],10), month=parseInt(mp[1],10)-1;
+  var first=new Date(year,month,1);
+  var startOffset=(first.getDay()+6)%7; /* lunes primero */
+  var gridStart=new Date(year,month,1-startOffset);
+  var today=todayISO();
+  if(!ui.calDay || ui.calDay.slice(0,7)!==ui.calMonth) ui.calDay=today.slice(0,7)===ui.calMonth?today:ui.calMonth+"-01";
+  var data=calendarEvents(u);
+  var byDay={};
+  data.events.forEach(function(ev){ (byDay[ev.date]=byDay[ev.date]||[]).push(ev); });
+  var monthName=first.toLocaleDateString("es-MX",{month:"long",year:"numeric"});
+  var cells=["Lun","Mar","Mié","Jue","Vie","Sáb","Dom"].map(function(d){return '<div class="cal-dow">'+d+'</div>';}).join("");
+  for(var i=0;i<42;i++){
+    var d=new Date(gridStart.getFullYear(),gridStart.getMonth(),gridStart.getDate()+i);
+    var iso=calISODate(d), list=byDay[iso]||[];
+    var kinds={};
+    list.forEach(function(ev){ kinds[ev.overdue?"vencida":ev.kind]=true; });
+    var dots=Object.keys(kinds).map(function(k){return '<span class="cal-dot '+k+'"></span>';}).join("");
+    cells+='<button type="button" class="cal-day'+(d.getMonth()!==month?" other":"")+(iso===today?" today":"")+(iso===ui.calDay?" selected":"")+'" data-cal-day="'+iso+'" aria-label="'+iso+'">'+
+      '<span>'+d.getDate()+'</span><span class="cal-dots">'+dots+'</span>'+(list.length?'<span class="cal-count">'+list.length+'</span>':"")+'</button>';
+  }
+  var selected=(byDay[ui.calDay]||[]).slice().sort(function(a,b){
+    var order={tarea:0,foro:1,clase:2}; return (order[a.kind]-order[b.kind]) || String(a.due||"").localeCompare(String(b.due||""));
+  });
+  var overdue=data.events.filter(function(ev){return ev.overdue;});
+  var overdueHtml=overdue.length?'<div class="card" style="border-color:#dc2626"><h3>Vencidas por entregar ('+overdue.length+')</h3>'+
+    overdue.map(function(ev){return calEventHtml(ev,u);}).join("")+'</div>':"";
+  var undatedHtml=data.undated.length?'<div class="card"><h3>Sin fecha de entrega</h3><p class="muted small">Estas clases activas o actividades no traen fecha completa, por eso no se marcan en un día del mes.</p>'+
+    data.undated.map(function(ev){return calEventHtml(ev,u);}).join("")+'</div>':"";
+  return '<h1 class="page-title">Calendario</h1>'+campusSelectorHtml()+
+    '<p class="page-sub">'+(u.role==="alumno"?"Tus clases activas y tus tareas y foros pendientes por fecha de entrega. Al entregar o participar, desaparecen de aquí.":"Tus clases activas y las tareas y foros que dejaste, por fecha de entrega.")+'</p>'+
+    overdueHtml+
+    '<div class="card"><div class="cal-head"><button type="button" class="btn small ghost" data-cal-nav="-1" aria-label="Mes anterior">‹</button><h3>'+esc(monthName)+'</h3>'+
+    '<button type="button" class="btn small ghost" data-cal-today>Hoy</button><button type="button" class="btn small ghost" data-cal-nav="1" aria-label="Mes siguiente">›</button></div>'+
+    '<div class="cal-grid">'+cells+'</div>'+
+    '<p class="muted small" style="margin:.7rem 0 0">Marcas: clase activa, tarea, foro y vencida en rojo.</p></div>'+
+    '<div class="card"><h3>'+fmtDate(ui.calDay)+'</h3>'+
+    (selected.length?selected.map(function(ev){return calEventHtml(ev,u);}).join(""):'<p class="muted">Sin clases ni entregas pendientes este día.</p>')+'</div>'+
+    undatedHtml;
+}
+function bindCalendario(){
+  bindTransfers();
+  document.querySelectorAll("[data-cal-day]").forEach(function(b){ b.addEventListener("click",function(){
+    ui.calDay=b.getAttribute("data-cal-day"); ui.calMonth=ui.calDay.slice(0,7); render();
+  }); });
+  document.querySelectorAll("[data-cal-nav]").forEach(function(b){ b.addEventListener("click",function(){
+    var p=(ui.calMonth||todayISO().slice(0,7)).split("-");
+    var d=new Date(parseInt(p[0],10),parseInt(p[1],10)-1+parseInt(b.getAttribute("data-cal-nav"),10),1);
+    ui.calMonth=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");
+    ui.calDay=todayISO().slice(0,7)===ui.calMonth?todayISO():ui.calMonth+"-01";
+    render();
+  }); });
+  var todayBtn=document.querySelector("[data-cal-today]");
+  if(todayBtn) todayBtn.addEventListener("click",function(){ ui.calDay=todayISO(); ui.calMonth=ui.calDay.slice(0,7); render(); });
 }
 function viewHistorial(){
   var u = me();
