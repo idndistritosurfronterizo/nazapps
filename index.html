@@ -140,6 +140,15 @@
   .cal-day.sat.selected{background:var(--navy);color:#ffffff}
   .cal-sat-note{font-size:.6rem;font-weight:800;line-height:1.1}
   .cal-dot.publicada{background:#7c3aed}
+  .cal-mode{display:flex;gap:.4rem;flex-wrap:wrap;margin:0 0 .8rem}
+  .cal-mode button{border:1px solid var(--line);background:#ffffff;color:#111111;border-radius:999px;padding:.5rem 1rem;font-weight:800}
+  .cal-mode button.active{outline:2px solid var(--navy);outline-offset:-2px}
+  .sat-card{border-left:6px solid var(--gold)}
+  .sat-head{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
+  .sat-head h3{flex:1;margin:.1rem 0;text-transform:capitalize}
+  .sat-section{margin-top:.7rem}
+  .sat-section>h4{margin:.2rem 0 .1rem;font-size:.95rem;color:var(--navy)}
+  @media (prefers-color-scheme: dark){.sat-section>h4{color:var(--gold)}}
   @media (prefers-color-scheme: dark){.cal-day{background:#ffffff;color:#111111}.cal-day.selected{background:#ffffff;color:#111111;outline:2px solid var(--gold);outline-offset:-2px}}
   /* ---------- Content ---------- */
   .page-title{margin:.1rem 0 .25rem;font-size:1.65rem;color:var(--navy)}
@@ -3334,6 +3343,55 @@ function calEventHtml(ev,u){
   return '<div class="list-row"><div class="grow">'+badges+'<div style="margin-top:.25rem"><b>'+esc(title)+'</b></div><div class="muted small">'+detail+'</div></div>'+
     '<button type="button" class="btn small ghost" data-open-class="'+ev.cls.id+'">Ver clase</button></div>';
 }
+
+function calAddDays(iso,n){ var d=calParseDay(iso); if(!d) return ""; d.setDate(d.getDate()+n); return calISODate(d); }
+function calNextSaturday(iso){ var d=calParseDay(iso); if(!d) return iso; var add=(6-d.getDay()+7)%7; d.setDate(d.getDate()+add); return calISODate(d); }
+function calSaturdayLabel(iso){
+  var d=calParseDay(iso); if(!d) return fmtDate(iso);
+  return d.toLocaleDateString("es-MX",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
+}
+function calAgendaHtml(u,activeClasses,data,today){
+  var horizon=calAddDays(today,7);
+  var pending=data.events.filter(function(ev){
+    return (ev.kind==="tarea"||ev.kind==="foro") && ev.date && (ev.overdue || (ev.date>=today && ev.date<=horizon));
+  }).sort(function(a,b){ return String(a.date).localeCompare(String(b.date)) || String(a.due||"").localeCompare(String(b.due||"")); });
+  var pendingTitle=u.role==="alumno" ? "Pendientes que vencen esta semana" : "Tareas y foros que vencen esta semana";
+  var pendingHtml='<div class="card"'+(pending.some(function(ev){return ev.overdue;})?' style="border-color:#dc2626"':"")+'><h3>'+pendingTitle+' ('+pending.length+')</h3>'+
+    (pending.length?pending.map(function(ev){return calEventHtml(ev,u);}).join(""):'<p class="muted">Nada vence en los próximos 7 días.</p>')+'</div>';
+  var firstSat=calNextSaturday(today);
+  var saturdays=[];
+  for(var i=0;i<16;i++) saturdays.push(calAddDays(firstSat,i*7));
+  var cards=[];
+  saturdays.forEach(function(sat,idx){
+    var weekEnd=calAddDays(sat,6);
+    var classes=activeClasses.filter(function(c){
+      return c.startDate && c.endDate && String(c.startDate).slice(0,10)<=sat && String(c.endDate).slice(0,10)>=sat;
+    });
+    var seen={}, acts=[];
+    data.events.forEach(function(ev){
+      if(ev.kind!=="tarea" && ev.kind!=="foro") return;
+      var pubDay=ev.published?String(ev.published).slice(0,10):"";
+      var dueInWeek=ev.date>=sat && ev.date<=weekEnd;
+      var leftThatSaturday=pubDay===sat;
+      if((dueInWeek || leftThatSaturday) && !seen[ev.assignment.id]){ seen[ev.assignment.id]=true; acts.push(ev); }
+    });
+    acts.sort(function(a,b){ return String(a.date).localeCompare(String(b.date)) || String(a.due||"").localeCompare(String(b.due||"")); });
+    if(!classes.length && !acts.length) return;
+    var classRows=classes.map(function(c){
+      var subj=subjectById(c.subjectId);
+      var label=sat===String(c.startDate).slice(0,10)?"Inicio de clase":(sat===String(c.endDate).slice(0,10)?"Final de clase":"Clase de sábado");
+      return calEventHtml({kind:"clase",cls:c,subject:subj?subj.name:"Materia",className:classNameClean(c),label:label,start:c.startDate,end:c.endDate},u);
+    }).join("");
+    cards.push('<div class="card sat-card"><div class="sat-head"><h3>'+esc(calSaturdayLabel(sat))+'</h3>'+
+      (idx===0?'<span class="badge goldb">'+(sat===today?"Este sábado":"Próximo sábado")+'</span>':"")+
+      '<span class="badge info">'+classes.length+' clase(s)</span></div>'+
+      '<div class="sat-section"><h4>Clases de este sábado</h4>'+(classRows||'<p class="muted">Sin clases este sábado.</p>')+'</div>'+
+      '<div class="sat-section"><h4>Tareas y foros: cuándo se dejaron y cuándo terminan</h4>'+
+      (acts.length?acts.map(function(ev){return calEventHtml(ev,u);}).join(""):'<p class="muted">Sin tareas ni foros dejados este sábado ni entregas en esta semana.</p>')+'</div></div>');
+  });
+  var agendaHtml=cards.length?cards.join(""):'<div class="card"><h3>Próximos sábados</h3><p class="muted">No hay clases activas ni entregas en los próximos sábados.</p></div>';
+  return pendingHtml+'<h2 style="margin:.2rem 0 .8rem">Agenda de sábados</h2>'+agendaHtml;
+}
 function viewCalendario(){
   var u=me();
   if(u.role!=="alumno" && u.role!=="maestro") return '<h1 class="page-title">Calendario</h1><div class="empty">El calendario es para alumnos y maestros.</div>';
@@ -3377,11 +3435,20 @@ function viewCalendario(){
   var overdue=data.events.filter(function(ev){return ev.overdue;});
   var overdueHtml=overdue.length?'<div class="card" style="border-color:#dc2626"><h3>Vencidas por entregar ('+overdue.length+')</h3>'+
     overdue.map(function(ev){return calEventHtml(ev,u);}).join("")+'</div>':"";
-  var undatedHtml=data.undated.length?'<div class="card"><h3>Sin fecha de entrega</h3><p class="muted small">Estas clases activas o actividades no traen fecha completa, por eso no se marcan en un día del mes.</p>'+
+  var undatedHtml=data.undated.length?'<div class="card"><h3>Sin fecha de entrega</h3><p class="muted small">Estas clases activas o actividades no traen fecha completa, por eso no se marcan en un sábado ni en un día del mes.</p>'+
     data.undated.map(function(ev){return calEventHtml(ev,u);}).join("")+'</div>':"";
-  return '<h1 class="page-title">Calendario</h1>'+campusSelectorHtml()+
-    '<p class="page-sub">'+(u.role==="alumno"?"Tus clases activas y tus tareas y foros pendientes por fecha de entrega. Al entregar o participar, desaparecen de aquí.":"Tus clases activas y las tareas y foros que dejaste, por fecha de entrega.")+'</p>'+
-    tabsHtml+overdueHtml+
+  if(ui.calMode!=="mes") ui.calMode="agenda";
+  var modeHtml='<div class="cal-mode" role="tablist" aria-label="Vista del calendario">'+
+    '<button type="button" data-cal-mode="agenda" class="'+(ui.calMode==="agenda"?"active":"")+'">Agenda de sábados</button>'+
+    '<button type="button" data-cal-mode="mes" class="'+(ui.calMode==="mes"?"active":"")+'">Mes</button></div>';
+  var headHtml='<h1 class="page-title">Calendario</h1>'+campusSelectorHtml()+
+    '<p class="page-sub">'+(u.role==="alumno"?"Tus materias, tus próximos sábados y tus pendientes. Al entregar una tarea o participar en un foro, desaparece de pendientes.":"Tus materias, tus próximos sábados y las tareas y foros que dejaste, con fecha de entrega.")+'</p>'+
+    tabsHtml+modeHtml;
+  if(ui.calMode==="agenda"){
+    var agendaClasses=ui.calClass?activeClasses.filter(function(c){return c.id===ui.calClass;}):activeClasses;
+    return headHtml+calAgendaHtml(u,agendaClasses,data,today)+undatedHtml;
+  }
+  return headHtml+overdueHtml+
     '<div class="card"><div class="cal-head"><button type="button" class="btn small ghost" data-cal-nav="-1" aria-label="Mes anterior">‹</button><h3>'+esc(monthName)+'</h3>'+
     '<button type="button" class="btn small ghost" data-cal-today>Hoy</button><button type="button" class="btn small ghost" data-cal-nav="1" aria-label="Mes siguiente">›</button></div>'+
     '<div class="cal-grid">'+cells+'</div>'+
@@ -3394,6 +3461,9 @@ function bindCalendario(){
   bindTransfers();
   document.querySelectorAll("[data-cal-class]").forEach(function(b){ b.addEventListener("click",function(){
     ui.calClass=b.getAttribute("data-cal-class")||""; render();
+  }); });
+  document.querySelectorAll("[data-cal-mode]").forEach(function(b){ b.addEventListener("click",function(){
+    ui.calMode=b.getAttribute("data-cal-mode")||"agenda"; render();
   }); });
   document.querySelectorAll("[data-cal-day]").forEach(function(b){ b.addEventListener("click",function(){
     ui.calDay=b.getAttribute("data-cal-day"); ui.calMonth=ui.calDay.slice(0,7); render();
