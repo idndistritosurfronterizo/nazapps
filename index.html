@@ -3272,7 +3272,7 @@ function adminMaterias(){
     var clases = db.classes.filter(function(c){return c.subjectId===s.id;}).slice().sort(function(a,b){ return String(b.startDate||"").localeCompare(String(a.startDate||"")); });
     var n = clases.length;
     var open = !!ui.expanded["sub_"+s.id];
-    var html = '<div class="list-row"><div class="grow"><b>'+esc(s.name)+'</b> <span class="badge gray">'+esc(s.code)+'</span> <span class="badge info">'+esc(yearDisplay(s.year))+'</span> <span class="badge goldb">'+esc(s.category||"General")+'</span><div class="muted">'+n+' clase(s) · '+((s.units||[]).length)+' unidad(es) guardadas en la materia</div></div>'+
+    var html = '<div class="list-row"><div class="grow"><b>'+esc(s.name)+'</b> <span class="badge gray">'+esc(s.code)+'</span> <span class="badge info">'+esc(yearDisplay(s.year))+'</span> <span class="badge goldb">'+esc(s.category||"General")+'</span> <span class="badge info">Todos los seminarios</span><div class="muted">'+n+' clase(s) · '+((s.units||[]).length)+' unidad(es) guardadas en la materia</div></div>'+
       '<button class="btn small ghost" data-expand-subject="'+s.id+'" aria-expanded="'+(open?"true":"false")+'">'+(open?"Ocultar historial":"Ver historial")+'</button>'+
       '<button class="btn small ghost" data-edit-subject="'+s.id+'">Editar</button><button class="btn small danger" data-del-subject="'+s.id+'">Borrar</button></div>';
     if(open){
@@ -3287,7 +3287,7 @@ function adminMaterias(){
     return html;
   }).join("");
   var unitBlocks = (editing && Array.isArray(editing.units) ? editing.units : []).map(function(un){ return subjectUnitBlockHtml(un); }).join("");
-  var subFormFields = '<div class="row2"><div class="field"><label>Nombre de la materia</label><input id="subName" value="'+esc(editing?editing.name:"")+'" placeholder="Ej. Teología Pastoral" /></div>'+
+  var subFormFields = '<p class="muted">Las materias son compartidas: 52 del plan más Curso Propedéutico = 53. Si administrador, director o rector crea una materia, se aplica en todos los seminarios.</p><div class="row2"><div class="field"><label>Nombre de la materia</label><input id="subName" value="'+esc(editing?editing.name:"")+'" placeholder="Ej. Teología Pastoral" /></div>'+
     '<div class="field"><label>Clave</label><input id="subCode" value="'+esc(editing?editing.code:"")+'" placeholder="Ej. TEO-401" /></div></div>'+
     '<div class="row2"><div class="field"><label>Cuatrimestre</label><select id="subYear">'+yearOpts+'</select></div>'+
     '<div class="field"><label>Categoría</label><select id="subCategory">'+catOpts+'</select></div></div>'+
@@ -3469,8 +3469,14 @@ function adminPeople(role){
   }
   if(role==="admin"){
     var aFormOpen = editing ? true : !!ui.adminFormOpen;
-    return '<div class="card"><button type="button" class="create-toggle" data-toggle-admin-form aria-expanded="'+(aFormOpen?"true":"false")+'">'+(editing?"Editar administrador":"Nuevo administrador")+'<span class="plus" aria-hidden="true">'+(aFormOpen?"−":"+")+'</span></button>'+
-      (aFormOpen ? '<div class="create-form">'+formFields+"</div>" : "")+"</div>"+
+    /* Rector (Marco, 2026-12-19): sin opción «Nuevo administrador», porque
+       las cuentas de administrador las crea el director en su campus.
+       En rector solo quedan búsqueda y lista por campus (Editar/Borrar);
+       el formulario solo aparece al editar un administrador existente. */
+    var aCreateCard = (esRector && !editing) ? "" :
+      '<div class="card"><button type="button" class="create-toggle" data-toggle-admin-form aria-expanded="'+(aFormOpen?"true":"false")+'">'+(editing?"Editar administrador":"Nuevo administrador")+'<span class="plus" aria-hidden="true">'+(aFormOpen?"−":"+")+'</span></button>'+
+      (aFormOpen ? '<div class="create-form">'+formFields+"</div>" : "")+"</div>";
+    return aCreateCard+
       '<div class="card"><h3>Administradores registrados</h3>'+searchBoxHtml("searchAdministradores",esRector?"Buscar administrador por nombre o campus…":"Buscar administrador por nombre o usuario…")+rectorFold("administradores por campus",'<div data-search-list="administradores">'+(list||'<p class="muted">Sin registros.</p>')+'</div>')+'<p class="muted" data-search-empty hidden>Sin resultados para tu búsqueda.</p></div>';
   }
   var sFormOpen = editing ? true : !!ui.superFormOpen;
@@ -3702,8 +3708,10 @@ function bindAdministrar(){
       var subs = b.querySelector(".sub-unit-subs").value.split("\n").map(function(x){return x.trim();}).filter(Boolean);
       return { title:t, subpoints:subs };
     }).filter(Boolean);
-    if(ui.editType==="subject"){ var s=subjectById(ui.editId); s.name=name; s.code=code; s.year=year; s.category=category; delete s.program; s.units=units; toast("Materia actualizada."); }
-    else { db.subjects.push({id:uid("s"),name:name,code:code,year:year,category:category,units:units}); toast("Materia agregada."); }
+    var dup=db.subjects.find(function(x){ return x.id!==ui.editId && normName(x.name)===normName(name) && normName(yearDisplay(x.year))===normName(yearDisplay(year)); });
+    if(dup){ toast("Esa materia ya fue creada: "+dup.name+" · "+yearDisplay(dup.year)+". Ya existe para todos los seminarios, no se duplicó."); return; }
+    if(ui.editType==="subject"){ var s=subjectById(ui.editId); s.name=name; s.code=code; s.year=year; s.category=category; s.shared=true; delete s.campusId; delete s.program; s.units=units; toast("Materia actualizada para todos los seminarios."); }
+    else { db.subjects.push({id:uid("s"),name:name,code:code,year:year,category:category,units:units,shared:true}); toast("Materia agregada para todos los seminarios."); }
     ui.editType=null; ui.materiaFormOpen=false; saveDB(); render();
   });
   var subAddUnit=document.getElementById("subAddUnit");
