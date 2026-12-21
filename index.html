@@ -150,6 +150,38 @@
   .sat-section{margin-top:.7rem}
   .sat-section>h4{margin:.2rem 0 .1rem;font-size:.95rem;color:var(--navy)}
   @media (prefers-color-scheme: dark){.sat-section>h4{color:var(--gold)}}
+  /* Línea de tiempo alumno/maestro (Marco, 2026-12-20 noche):
+     celular primero, una sola columna que se lee hacia abajo. */
+  .tl-summary{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem;margin:0 0 1rem}
+  .tl-summary .stat{padding:.7rem .6rem;text-align:center}
+  .tl-summary .stat b{font-size:1.55rem}
+  .tl-summary .stat span{font-size:.78rem}
+  .tl{position:relative;margin:.2rem 0 1rem;padding-left:1.55rem}
+  .tl:before{content:"";position:absolute;left:.52rem;top:.45rem;bottom:.45rem;width:3px;border-radius:3px;background:linear-gradient(var(--gold),var(--navy))}
+  .tl-node{position:relative;margin:0 0 .85rem}
+  .tl-dot{position:absolute;left:-1.55rem;top:.95rem;width:1.1rem;height:1.1rem;border-radius:50%;background:#ffffff;border:3px solid var(--gold);box-sizing:border-box;z-index:1}
+  .tl-node.today .tl-dot{background:var(--gold);border-color:var(--navy);width:1.3rem;height:1.3rem;left:-1.65rem}
+  .tl-node.saturday .tl-dot{border-color:#0d9488}
+  .tl-node.overdue .tl-dot{border-color:#dc2626;background:#dc2626}
+  .tl-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:.85rem .9rem;box-shadow:0 2px 10px rgba(10,31,68,.05)}
+  .tl-node.today .tl-card{border:2px solid var(--gold)}
+  .tl-node.overdue .tl-card{border-color:#dc2626}
+  .tl-head{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;margin-bottom:.25rem}
+  .tl-head h3{flex:1 1 10rem;margin:0;font-size:1.02rem;text-transform:capitalize}
+  .tl-when{font-size:.78rem;font-weight:800;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.03em}
+  .tl-group{margin-top:.55rem}
+  .tl-group>h4{margin:.2rem 0 0;font-size:.88rem;color:var(--navy)}
+  @media (prefers-color-scheme: dark){.tl-group>h4{color:var(--gold)}}
+  .tl-card .list-row{padding:.55rem 0}
+  @media (max-width:640px){
+    .tl{padding-left:1.35rem}
+    .tl:before{left:.42rem}
+    .tl-dot{left:-1.35rem}
+    .tl-node.today .tl-dot{left:-1.45rem}
+    .tl-card{padding:.75rem .7rem}
+    .cal-mode button{flex:1 1 auto;padding:.55rem .45rem}
+    .cal-tabs button{flex:1 1 auto}
+  }
   @media (prefers-color-scheme: dark){.cal-day{background:#ffffff;color:#111111}.cal-day.selected{background:#ffffff;color:#111111;outline:2px solid var(--gold);outline-offset:-2px}}
   /* ---------- Content ---------- */
   .page-title{margin:.1rem 0 .25rem;font-size:1.65rem;color:var(--navy)}
@@ -3516,6 +3548,78 @@ function calAgendaHtml(u,activeClasses,data,today){
   var agendaHtml=cards.length?cards.join(""):'<div class="card"><h3>Próximos sábados</h3><p class="muted">No hay clases activas ni entregas en los próximos sábados.</p></div>';
   return pendingHtml+'<h2 style="margin:.2rem 0 .8rem">Agenda de sábados</h2>'+agendaHtml;
 }
+function calRelativeLabel(iso,today){
+  if(iso===today) return "Hoy";
+  if(iso===calAddDays(today,1)) return "Mañana";
+  var d=calParseDay(iso), t=calParseDay(today);
+  if(!d||!t) return "";
+  var days=Math.round((d-t)/86400000);
+  if(days>1 && days<=7) return "En "+days+" días";
+  if(days>7 && days<=14) return "La próxima semana";
+  return "";
+}
+function calTimelineHtml(u,activeClasses,data,today){
+  var horizon=calAddDays(today,7);
+  var pending=data.events.filter(function(ev){
+    return (ev.kind==="tarea"||ev.kind==="foro") && ev.date && (ev.overdue || (ev.date>=today && ev.date<=horizon));
+  }).sort(function(a,b){ return String(a.date).localeCompare(String(b.date)) || String(a.due||"").localeCompare(String(b.due||"")); });
+  var overdue=pending.filter(function(ev){return ev.overdue;});
+  var nextSat=calNextSaturday(today);
+  var satClasses=activeClasses.filter(function(c){
+    return c.startDate && c.endDate && String(c.startDate).slice(0,10)<=nextSat && String(c.endDate).slice(0,10)>=nextSat;
+  }).length;
+  var summary='<div class="tl-summary">'+
+    '<div class="stat"><b>'+esc(fmtDate(today).slice(0,6))+'</b><span>Hoy</span></div>'+
+    '<div class="stat"><b>'+pending.length+'</b><span>'+(u.role==="alumno"?"Pendientes esta semana":"Vencen esta semana")+'</span></div>'+
+    '<div class="stat"><b>'+satClasses+'</b><span>Clase(s) '+(nextSat===today?"este sábado":"el próximo sábado")+'</span></div></div>';
+  var pendingTitle=u.role==="alumno" ? "Pendientes que vencen esta semana" : "Tareas y foros que vencen esta semana";
+  var pendingHtml='<div class="card"'+(overdue.length?' style="border-color:#dc2626"':"")+'><h3>'+pendingTitle+' ('+pending.length+')</h3>'+
+    (pending.length?pending.map(function(ev){return calEventHtml(ev,u);}).join(""):'<p class="muted">Nada vence en los próximos 7 días.</p>')+'</div>';
+  /* Línea de tiempo: cada fecha futura con algo es un punto en la línea.
+     Los sábados traen sus clases; las tareas/foros aparecen dos veces en
+     la historia: el día en que el maestro los dejó y el día en que
+     terminan. Al entregar/participar, el alumno ya no los ve. */
+  var limit=calAddDays(today,112);
+  var byDate={};
+  data.events.forEach(function(ev){
+    if(!ev.date || ev.date<today || ev.date>limit) return;
+    (byDate[ev.date]=byDate[ev.date]||[]).push(ev);
+  });
+  if(!byDate[today]) byDate[today]=[];
+  var dates=Object.keys(byDate).sort();
+  var nodes=[];
+  if(overdue.length){
+    nodes.push('<div class="tl-node overdue"><span class="tl-dot"></span><div class="tl-card">'+
+      '<div class="tl-head"><h3>Vencidas por entregar</h3><span class="badge bad">'+overdue.length+'</span></div>'+
+      '<p class="muted small" style="margin:.1rem 0">Estas ya pasaron su fecha y siguen pendientes.</p>'+
+      overdue.map(function(ev){return calEventHtml(ev,u);}).join("")+'</div></div>');
+  }
+  dates.forEach(function(iso){
+    var list=byDate[iso].slice();
+    var d=calParseDay(iso), isSat=d && d.getDay()===6;
+    var classes=list.filter(function(ev){return ev.kind==="clase";});
+    var dues=list.filter(function(ev){return ev.kind==="tarea"||ev.kind==="foro";})
+      .sort(function(a,b){return String(a.due||"").localeCompare(String(b.due||""));});
+    var left=list.filter(function(ev){return ev.kind==="publicada";});
+    var rel=calRelativeLabel(iso,today);
+    var badges="";
+    if(iso===today) badges+='<span class="badge goldb">Hoy</span>';
+    if(isSat) badges+='<span class="badge info">'+(iso===nextSat?(iso===today?"Este sábado":"Próximo sábado"):"Sábado")+'</span>';
+    if(classes.length) badges+='<span class="badge info">'+classes.length+' clase(s)</span>';
+    if(dues.length) badges+='<span class="badge goldb">'+dues.length+' entrega(s)</span>';
+    var body="";
+    if(classes.length) body+='<div class="tl-group"><h4>Clases</h4>'+classes.map(function(ev){return calEventHtml(ev,u);}).join("")+'</div>';
+    if(dues.length) body+='<div class="tl-group"><h4>'+(u.role==="alumno"?"Termina / entrega":"Tareas y foros que terminan")+'</h4>'+dues.map(function(ev){return calEventHtml(ev,u);}).join("")+'</div>';
+    if(left.length) body+='<div class="tl-group"><h4>'+(u.role==="alumno"?"Dejada por el maestro":"Dejaste este día")+'</h4>'+left.map(function(ev){return calEventHtml(ev,u);}).join("")+'</div>';
+    if(!body) body='<p class="muted" style="margin:.2rem 0">Sin clases ni entregas hoy. Lo que sigue viene abajo en la línea.</p>';
+    nodes.push('<div class="tl-node'+(iso===today?" today":"")+(isSat?" saturday":"")+'"><span class="tl-dot"></span><div class="tl-card">'+
+      '<div class="tl-head"><h3>'+esc(calSaturdayLabel(iso))+'</h3>'+badges+'</div>'+
+      (rel && iso!==today?'<div class="tl-when">'+esc(rel)+'</div>':"")+body+'</div></div>');
+  });
+  var timeline=nodes.length?'<div class="tl">'+nodes.join("")+'</div>'
+    :'<div class="card"><h3>Línea de tiempo</h3><p class="muted">No hay clases activas ni entregas en las próximas semanas.</p></div>';
+  return summary+pendingHtml+'<h2 style="margin:.2rem 0 .8rem">Línea de tiempo</h2>'+timeline;
+}
 function viewCalendario(){
   var u=me();
   if(u.role!=="alumno" && u.role!=="maestro") return '<h1 class="page-title">Calendario</h1><div class="empty">El calendario es para alumnos y maestros.</div>';
@@ -3561,13 +3665,18 @@ function viewCalendario(){
     overdue.map(function(ev){return calEventHtml(ev,u);}).join("")+'</div>':"";
   var undatedHtml=data.undated.length?'<div class="card"><h3>Sin fecha de entrega</h3><p class="muted small">Estas clases activas o actividades no traen fecha completa, por eso no se marcan en un sábado ni en un día del mes.</p>'+
     data.undated.map(function(ev){return calEventHtml(ev,u);}).join("")+'</div>':"";
-  if(ui.calMode!=="mes") ui.calMode="agenda";
+  if(ui.calMode!=="mes" && ui.calMode!=="agenda") ui.calMode="linea";
   var modeHtml='<div class="cal-mode" role="tablist" aria-label="Vista del calendario">'+
+    '<button type="button" data-cal-mode="linea" class="'+(ui.calMode==="linea"?"active":"")+'">Línea de tiempo</button>'+
     '<button type="button" data-cal-mode="agenda" class="'+(ui.calMode==="agenda"?"active":"")+'">Agenda de sábados</button>'+
     '<button type="button" data-cal-mode="mes" class="'+(ui.calMode==="mes"?"active":"")+'">Mes</button></div>';
   var headHtml='<h1 class="page-title">Calendario</h1>'+campusSelectorHtml()+
-    '<p class="page-sub">'+(u.role==="alumno"?"Tus materias, tus próximos sábados y tus pendientes. Al entregar una tarea o participar en un foro, desaparece de pendientes.":"Tus materias, tus próximos sábados y las tareas y foros que dejaste, con fecha de entrega.")+'</p>'+
+    '<p class="page-sub">'+(u.role==="alumno"?"Tu línea de tiempo: hoy, tus próximos sábados y tus pendientes. Al entregar una tarea o participar en un foro, desaparece de pendientes.":"Tu línea de tiempo: hoy, tus próximos sábados y las tareas y foros que dejaste, con fecha de entrega.")+'</p>'+
     tabsHtml+modeHtml;
+  if(ui.calMode==="linea"){
+    var lineaClasses=ui.calClass?activeClasses.filter(function(c){return c.id===ui.calClass;}):activeClasses;
+    return headHtml+calTimelineHtml(u,lineaClasses,data,today)+undatedHtml;
+  }
   if(ui.calMode==="agenda"){
     var agendaClasses=ui.calClass?activeClasses.filter(function(c){return c.id===ui.calClass;}):activeClasses;
     return headHtml+calAgendaHtml(u,agendaClasses,data,today)+undatedHtml;
@@ -3587,7 +3696,7 @@ function bindCalendario(){
     ui.calClass=b.getAttribute("data-cal-class")||""; render();
   }); });
   document.querySelectorAll("[data-cal-mode]").forEach(function(b){ b.addEventListener("click",function(){
-    ui.calMode=b.getAttribute("data-cal-mode")||"agenda"; render();
+    ui.calMode=b.getAttribute("data-cal-mode")||"linea"; render();
   }); });
   document.querySelectorAll("[data-cal-day]").forEach(function(b){ b.addEventListener("click",function(){
     ui.calDay=b.getAttribute("data-cal-day"); ui.calMonth=ui.calDay.slice(0,7); render();
