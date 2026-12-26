@@ -91,8 +91,6 @@
   .userchip .who b{display:block;font-size:.9rem}
   .userchip .who span{font-size:.72rem;color:#c8d3e4;text-transform:capitalize}
   .logout-btn{background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:10px;padding:.4rem .7rem;font-weight:700}
-  .impersonate-bar{background:var(--warn-bg);color:var(--warn);border-bottom:1px solid var(--warn);padding:.55rem 1rem;display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;font-size:.9rem;font-weight:600}
-  .impersonate-bar .btn{margin-left:auto}
   .push-btn{display:inline-flex;align-items:center;gap:.4rem}
   .push-btn .icon{width:1.05rem;height:1.05rem}
   .push-btn.push-on{background:rgba(45,212,191,.16);border-color:rgba(45,212,191,.55);color:#99f6e4;opacity:1}
@@ -362,7 +360,7 @@
     <div id="loginError" class="login-err hidden"></div>
     <form id="loginForm">
       <div class="field"><label for="loginUser">Usuario</label><input id="loginUser" autocomplete="username" required placeholder="Escribe tu usuario" /></div>
-      <div class="field"><label for="loginPass">Contraseña</label><input id="loginPass" type="password" autocomplete="current-password" required placeholder="Escribe tu contraseña" /><p class="hint">Si eres administrador, entra al perfil de un alumno o maestro escribiendo su usuario y tu contraseña de administrador.</p></div>
+      <div class="field"><label for="loginPass">Contraseña</label><input id="loginPass" type="password" autocomplete="current-password" required placeholder="Escribe tu contraseña" /></div>
       <button class="btn gold block" type="submit" style="min-height:2.9rem;font-size:1.05rem">Entrar</button>
     </form>
     <div id="programadorRescue" class="hidden" style="margin-top:1rem;text-align:left">
@@ -394,7 +392,6 @@
       <button class="logout-btn" id="logoutBtn" type="button">Salir</button>
     </div>
   </header>
-  <div id="impersonateBar" class="impersonate-bar hidden"><span id="impersonateText"></span><button class="btn small gold" id="impersonateExit" type="button">Volver a mi cuenta</button></div>
   <div class="layout">
     <nav class="sidenav" id="sideNav" aria-label="Navegación principal"></nav>
     <main class="main" id="viewRoot"></main>
@@ -548,10 +545,8 @@ syncRole();
    ===================================================================== */
 var DB_KEY = "nazapps_db_v5";
 var SESSION_KEY = "nazapps_session_v5";
-var IMPERSONATOR_KEY = "nazapps_impersonator_v5";
 var db = null;
 var session = null; // user id
-var impersonator = null; // id del administrador que entró al perfil de otro usuario con su propia contraseña
 var ui = { view:"inicio", classId:null, classTab:"unidades", editType:null, editId:null, adminTab:"materias", carnetStudent:null, attDate:null, attClass:null, attFormOpen:false, expanded:{}, statusStudent:null, alumnoFormOpen:false, maestroFormOpen:false, adminFormOpen:false, superFormOpen:false, materiaFormOpen:false, claseFormOpen:false, clasesYear:null, clasesStatus:"todas", clasesAdminYear:null, teacherYear:null, salaFormOpen:false, rectorSearch:"", rectorNewOpen:false, rectorFocusPerson:null, auditSearchOpen:false, pgResetOpen:false, calMonth:null, calDay:null };
 /* =====================================================================
    Plan de estudios oficial del Seminario A.R. Campus Tapachula:
@@ -1603,7 +1598,7 @@ var SECURE_MODE = !/[?&]seguridad=off\b/.test(location.search || ""); /* Seminap
 var SECURE_TOKEN_KEY = "nazapps_secure_token_v1";
 function secureToken(){ try{ return sessionStorage.getItem(SECURE_TOKEN_KEY) || ""; }catch(e){ return ""; } }
 function secureTokenClaims(){ try{ var t=secureToken().split(".")[0]; if(!t) return null; t=t.replace(/-/g,"+").replace(/_/g,"/"); while(t.length%4) t+="="; return JSON.parse(decodeURIComponent(escape(atob(t)))); }catch(e){ return null; } }
-function secureTokenVigentePara(userId, impersonatorId){ var c=secureTokenClaims(); if(!c||!c.exp||c.exp*1000<Date.now()) return false; return c.sub===userId && (c.impersonator||null)===(impersonatorId||null); }
+function secureTokenVigentePara(userId){ var c=secureTokenClaims(); if(!c||!c.exp||c.exp*1000<Date.now()) return false; return c.sub===userId && !c.impersonator; }
 function secureApi(path, method, body){
   return fetch(TUNEL_WORKER_URL + path, { method: method || "GET",
     headers: { "content-type":"application/json", "authorization":"Bearer " + secureToken() },
@@ -1614,9 +1609,9 @@ function sesionSeguraVencida(){
   /* Sesión restaurada de la versión anterior (sin token firmado) o token
      vencido: no sirve para ver contraseñas. Se cierra y se pide entrar
      de nuevo para obtener sesión segura del servidor. */
-  session = null; impersonator = null; programadorAccountsCache=null; rectorExistsCache=null;
+  session = null; programadorAccountsCache=null; rectorExistsCache=null;
   programadorRevealed=null; programadorTab="rescate"; resetAuditState();
-  try{ sessionStorage.removeItem(SESSION_KEY); sessionStorage.removeItem(IMPERSONATOR_KEY); sessionStorage.removeItem(SECURE_TOKEN_KEY); }catch(e){}
+  try{ sessionStorage.removeItem(SESSION_KEY); sessionStorage.removeItem(SECURE_TOKEN_KEY); }catch(e){}
   ui.view="inicio"; ui.classId=null; render();
   var err=document.getElementById("loginError");
   if(err){ err.textContent="Vuelve a entrar con tu usuario y contraseña para activar tu sesión segura de administrador."; err.classList.remove("hidden"); }
@@ -1640,8 +1635,6 @@ function tunelWorkerUrl(){
   return TUNEL_WORKER_URL;
 }
 function tunelAdminUser(){
-  var imp = (typeof impersonator !== "undefined" && impersonator) ? userById(impersonator) : null;
-  if(imp && isCampusAdminUser(imp) && imp.role!=="rector") return imp;
   var u = me();
   /* Marco, 2026-12-19: la vinculación WhatsApp la hace el administrador
      de cada campus; el rector no la tiene en su vista. */
@@ -1907,8 +1900,7 @@ function initPushForeground(){
 }
 /* Envío de avisos: "fire and forget", nunca bloquea ni rompe el flujo.
    Cada envío lleva solo el senderId del usuario en sesión (me(); si un
-   administrador entró al perfil de otra persona, va el id de ese
-   administrador) como dato de atribución. NUNCA viaja ninguna contraseña
+   usuario en sesión) como dato de atribución. NUNCA viaja ninguna contraseña
    ni secreto: las contraseñas guardadas de los usuarios no salen de la
    app hacia el Worker de avisos. La verificación de quién puede mandar
    avisos corresponde al lado servidor del Worker, no a esta página.
@@ -1920,7 +1912,7 @@ function enviarPush(tokens, titulo, cuerpo){
     (tokens || []).forEach(function(t){ if(t && lista.indexOf(t) < 0) lista.push(t); });
     if(!lista.length) return;
     var yo = me();
-    var remitente = (typeof impersonator !== "undefined" && impersonator) ? (userById(impersonator) || yo) : yo;
+    var remitente = yo;
     fetch(PUSH_WORKER_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -3102,12 +3094,6 @@ function render(){
   document.getElementById("avatarInit").textContent = initials(u.name);
   document.getElementById("whoName").textContent = u.name;
   document.getElementById("whoRole").textContent = roleName(u.role);
-  var imp = impersonator ? userById(impersonator) : null;
-  var impBar = document.getElementById("impersonateBar");
-  if(imp && imp.id!==u.id){
-    document.getElementById("impersonateText").innerHTML = "Estás viendo la app como <b>"+esc(u.name)+"</b> ("+esc(roleName(u.role))+"). Entraste con la contraseña de administrador de <b>"+esc(imp.name)+"</b>.";
-    impBar.classList.remove("hidden");
-  } else { impBar.classList.add("hidden"); }
   var root = document.getElementById("viewRoot");
   navTrackBeforeRender(); navArmExitGuard();
   if(u.role==="programador"){
@@ -6083,26 +6069,11 @@ function confirmarEliminarSala(docId){
 }
 
 /* ---------------- Sesión / arranque ---------------- */
-function exitImpersonation(){
-  if(!impersonator) return;
-  var admin = userById(impersonator);
-  impersonator = null;
-  try{ sessionStorage.removeItem(IMPERSONATOR_KEY); }catch(e){}
-  if(!admin){ doLogout(); return; }
-  session = admin.id;
-  try{ sessionStorage.setItem(SESSION_KEY, session); }catch(e){}
-  ui.view="inicio"; ui.classId=null;
-  render();
-  initPushForeground();
-  refrescarTokenPush();
-  toast("Volviste a tu cuenta, "+admin.name+".");
-}
 function doLogout(){
   programadorAccountsCache=null; rectorExistsCache=null;
   programadorRevealed=null; programadorTab="rescate"; resetAuditState();
   session = null;
-  impersonator = null;
-  try{ sessionStorage.removeItem(SESSION_KEY); sessionStorage.removeItem(IMPERSONATOR_KEY); sessionStorage.removeItem(SECURE_TOKEN_KEY); }catch(e){}
+  try{ sessionStorage.removeItem(SESSION_KEY); sessionStorage.removeItem(SECURE_TOKEN_KEY); }catch(e){}
   ui.view="inicio"; ui.classId=null;
   document.getElementById("loginPass").value="";
   render();
@@ -6110,12 +6081,11 @@ function doLogout(){
 function init(){
   loadDB();
   try{ var s = sessionStorage.getItem(SESSION_KEY); if(s && (userById(s) || (s===PROGRAMADOR_ID && esProgramador()))) session = s; }catch(e){}
-  try{ var im = sessionStorage.getItem(IMPERSONATOR_KEY); if(session && im && userById(im) && im!==session) impersonator = im; }catch(e){}
-  if(SECURE_MODE && session && session!==PROGRAMADOR_ID && !secureTokenVigentePara(session, impersonator)){
+  if(SECURE_MODE && session && session!==PROGRAMADOR_ID && !secureTokenVigentePara(session)){
     /* Sesión de antes de Seminapps seguro: sin token firmado no puede
        ver contraseñas. Se pide entrar de nuevo una sola vez. */
-    session = null; impersonator = null;
-    try{ sessionStorage.removeItem(SESSION_KEY); sessionStorage.removeItem(IMPERSONATOR_KEY); }catch(e){}
+    session = null;
+    try{ sessionStorage.removeItem(SESSION_KEY); }catch(e){}
     setTimeout(function(){ var err=document.getElementById("loginError"); if(err){ err.textContent="Vuelve a entrar con tu usuario y contraseña para activar tu sesión segura de administrador."; err.classList.remove("hidden"); } }, 0);
   }
   document.getElementById("loginForm").addEventListener("submit", function(e){
@@ -6125,19 +6095,24 @@ function init(){
     if(SECURE_MODE){
       var errS = document.getElementById("loginError");
       secureLogin(usr, pw).then(function(d){
+        /* Sin impersonación: cada cuenta entra solo con SU contraseña.
+           Si el servidor devolviera un perfil ajeno, se rechaza. */
+        if(d.impersonator) throw new Error("Usuario o contraseña incorrectos.");
+        var normUsr=function(x){return String(x||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();};
+        if(!d.user || normUsr(d.user.username)!==normUsr(usr)) throw new Error("Usuario o contraseña incorrectos.");
         try{ sessionStorage.setItem(SECURE_TOKEN_KEY, d.token); }catch(e2){}
+        if(!secureTokenVigentePara(d.user.id)){ try{ sessionStorage.removeItem(SECURE_TOKEN_KEY); }catch(e2){} throw new Error("Usuario o contraseña incorrectos."); }
         session = d.user.id;
-        impersonator = d.impersonator ? d.impersonator.id : null;
-        try{ sessionStorage.setItem(SESSION_KEY, session); if(impersonator) sessionStorage.setItem(IMPERSONATOR_KEY, impersonator); else sessionStorage.removeItem(IMPERSONATOR_KEY); }catch(e2){}
+        try{ sessionStorage.setItem(SESSION_KEY, session); }catch(e2){}
         errS.classList.add("hidden");
         ui.view="inicio"; ui.classId=null;
         resetAuditState();
-        auditRecord("login", impersonator ? "Inicio de sesión de administrador en perfil ajeno" : "Inicio de sesión",
+        auditRecord("login", "Inicio de sesión",
           {targetLabel:d.user.name+(d.user.username?" ("+d.user.username+")":""),username:d.user.username||"",role:d.user.role||"",campusId:d.user.campusId||""});
         if(d.user.role==="programador"){ programadorAccountsCache=null; programadorAccountsError=""; programadorSearch=""; programadorListSearch=""; programadorSelected=""; programadorTab="rescate"; programadorRevealed=null; render(); toast("Bienvenido, programador. Solo herramientas de rescate y auditoría."); return; }
         render();
-        if(!impersonator){ initPushForeground(); refrescarTokenPush(); }
-        toast(impersonator ? "Entraste como administrador al perfil de "+d.user.name+"." : "Bienvenido, "+d.user.name+".");
+        initPushForeground(); refrescarTokenPush();
+        toast("Bienvenido, "+d.user.name+".");
       }).catch(function(e){
         if(usr.toLowerCase()==="programador"){
           var panel=document.getElementById("programadorRescue");
@@ -6154,23 +6129,21 @@ function init(){
       });
       return;
     }
-    var found = db.users.find(function(x){return x.username.toLowerCase()===usr.toLowerCase();});
+    var matches = db.users.filter(function(x){return x.username.toLowerCase()===usr.toLowerCase();});
+    var found = matches.length===1 ? matches[0] : null;
+    if(found && db.users.filter(function(x){return x.id===found.id;}).length!==1) found = null;
     var err = document.getElementById("loginError");
-    var asAdmin = null;
-    if(found && (!found.password || found.password!==pw)){
-      /* Acceso de administrador: el usuario es el de la persona y la contraseña
-         es la de un administrador o director; entra a su perfil. */
-      asAdmin = db.users.find(function(x){ return x.id!==found.id && isCampusAdminUser(x) && !!x.password && x.password===pw; }) || null;
-    }
-    if(!found || (!asAdmin && (!found.password || found.password!==pw))){ err.textContent = "Usuario o contraseña incorrectos. Revisa los datos e inténtalo de nuevo."; err.classList.remove("hidden"); return; }
+    /* Sin impersonación: usuario y SU contraseña deben coincidir.
+       La contraseña de un administrador/director NO abre el perfil de
+       un alumno o maestro. Cuentas distintas, aunque sean la misma persona. */
+    if(!found || !found.password || found.password!==pw){ err.textContent = "Usuario o contraseña incorrectos. Revisa los datos e inténtalo de nuevo."; err.classList.remove("hidden"); return; }
     err.classList.add("hidden");
     session = found.id;
-    impersonator = asAdmin ? asAdmin.id : null;
-    try{ sessionStorage.setItem(SESSION_KEY, session); if(impersonator) sessionStorage.setItem(IMPERSONATOR_KEY, impersonator); else sessionStorage.removeItem(IMPERSONATOR_KEY); }catch(e2){}
+    try{ sessionStorage.setItem(SESSION_KEY, session); }catch(e2){}
     ui.view="inicio"; ui.classId=null;
     render();
-    if(!impersonator){ initPushForeground(); refrescarTokenPush(); }
-    toast(asAdmin ? "Entraste como administrador al perfil de "+found.name+"." : "Bienvenido, "+found.name+".");
+    initPushForeground(); refrescarTokenPush();
+    toast("Bienvenido, "+found.name+".");
   });
   var pgCancel=document.getElementById("pgCancel");
   if(pgCancel) pgCancel.addEventListener("click", function(){
@@ -6204,9 +6177,8 @@ function init(){
     }).catch(function(e){ pgActivate.disabled=false; fail(e.message||"No se pudo activar programador. Revisa la autorización del director."); });
   });
   document.getElementById("logoutBtn").addEventListener("click", doLogout);
-  document.getElementById("impersonateExit").addEventListener("click", exitImpersonation);
   document.getElementById("pushBtn").addEventListener("click", alTocarBotonPush);
-  if(session && !impersonator){ initPushForeground(); refrescarTokenPush(); }
+  if(session){ initPushForeground(); refrescarTokenPush(); }
   document.getElementById("fabBtn").addEventListener("click", onFab);
   initCloudSync();
   initSalas();
