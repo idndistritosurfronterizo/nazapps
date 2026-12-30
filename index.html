@@ -364,56 +364,58 @@
   @media (prefers-color-scheme: dark){.avatar,.sidenav button .count,.bottomnav button .count{color:#04302a}.badge.goldb{color:var(--gold)}.btn,.btn.gold,.btn.ghost,.btn.danger{background:#ffffff;color:#111111}.btn:hover{background:#f0f3f8}}
   @media print{.topbar,.sidenav,.bottomnav,.fab,.no-print{display:none !important}.main{padding:0}.layout{min-height:0}}
 
-  /* ---------- Botones azules en todos los perfiles (Marco, 2026-12-30) ----------
-     Regla nueva que reemplaza «botones blancos, texto negro»: TODO botón
-     (acciones, pestañas, chips/filtros, menú lateral e inferior, calendario,
-     desplegables, login y tarjetas-botón) va con fondo AZUL y texto blanco.
-     El seleccionado/activo va al revés: fondo BLANCO, texto azul oscuro y
-     borde azul visible. Contraste azul #0f4fb8 / blanco > 7:1 en ambos sentidos. */
+  /* ---------- Botones blancos, seleccionado azul (Marco, 2026-12-30) ----------
+     Corrección de Marco el mismo día: al revés de la versión anterior.
+     TODO botón (acciones, pestañas, chips/filtros, menú lateral e inferior,
+     calendario, desplegables, login Entrar, selector de campus y
+     tarjetas-botón) va BLANCO con texto azul oscuro y borde azul visible.
+     El seleccionado/activo va AZUL #0f4fb8 con texto blanco.
+     Contraste azul #0f4fb8 / blanco > 7:1 en ambos sentidos. */
   :root{--btn-blue:#0f4fb8;--btn-blue-dark:#0a3a8a;--btn-blue-ink:#0a357e}
-  button,.btn,a.btn,.tabs button,.cal-tabs button,.cal-mode button,.sidenav button,.bottomnav button,.att-btns button,.create-toggle,.link-btn,.back-btn,.page-back-btn,.logout-btn,.push-btn,.fab,.search-results button,.cal-day,button.stat,.class-card,.fold>summary,input[type="submit"],input[type="button"]{
-    background:var(--btn-blue) !important;color:#ffffff !important;border:2px solid var(--btn-blue) !important;text-decoration:none !important}
+  button,.btn,a.btn,.tabs button,.cal-tabs button,.cal-mode button,.sidenav button,.bottomnav button,.att-btns button,.create-toggle,.link-btn,.back-btn,.page-back-btn,.logout-btn,.push-btn,.fab,.search-results button,.cal-day,button.stat,.class-card,.fold>summary,input[type="submit"],input[type="button"],select{
+    background:#ffffff !important;color:var(--btn-blue-ink) !important;border:2px solid var(--btn-blue) !important;text-decoration:none !important}
   button *,a.btn *,.fold>summary *{color:inherit}
-  button:hover,.btn:hover,a.btn:hover,.tabs button:hover,.cal-tabs button:hover,.cal-mode button:hover,.sidenav button:hover,.bottomnav button:hover,.att-btns button:hover,.create-toggle:hover,.search-results button:hover,.cal-day:hover,button.stat:hover,.class-card:hover,.fold>summary:hover{
-    background:var(--btn-blue-dark) !important;color:#ffffff !important;border-color:var(--btn-blue-dark) !important}
-  button:focus-visible,.btn:focus-visible,a.btn:focus-visible,.fold>summary:focus-visible{outline:3px solid #f59e0b;outline-offset:2px}
+  button:hover,.btn:hover,a.btn:hover,.tabs button:hover,.cal-tabs button:hover,.cal-mode button:hover,.sidenav button:hover,.bottomnav button:hover,.att-btns button:hover,.create-toggle:hover,.search-results button:hover,.cal-day:hover,button.stat:hover,.class-card:hover,.fold>summary:hover,select:hover{
+    background:#eaf1fd !important;color:var(--btn-blue-ink) !important;border-color:var(--btn-blue) !important}
+  button:focus-visible,.btn:focus-visible,a.btn:focus-visible,.fold>summary:focus-visible,select:focus-visible{outline:3px solid #f59e0b;outline-offset:2px}
   button:disabled,.btn:disabled{opacity:.55;cursor:default}
-  /* Seleccionado / activo: blanco con texto azul oscuro y borde azul */
+  /* Seleccionado / activo: azul con texto blanco */
   button.active,button.selected,button[aria-selected="true"],button[aria-pressed="true"],button[aria-expanded="true"],
   .tabs button.active,.cal-tabs button.active,.cal-mode button.active,.sidenav button.active,.bottomnav button.active,
   .att-btns button.on-p,.cal-day.selected,.cal-day.sat.selected,.push-btn.push-on,.fold[open]>summary,details[open]>.fold-summary{
-    background:#ffffff !important;color:var(--btn-blue-ink) !important;border:2px solid var(--btn-blue) !important;
-    box-shadow:inset 0 0 0 1px var(--btn-blue)}
-  button.active:hover,button.selected:hover,button[aria-pressed="true"]:hover,button[aria-expanded="true"]:hover,
+    background:var(--btn-blue) !important;color:#ffffff !important;border:2px solid var(--btn-blue) !important;
+    box-shadow:inset 0 0 0 1px #ffffff}
+  button.active:hover,button.selected:hover,button[aria-selected="true"]:hover,button[aria-pressed="true"]:hover,button[aria-expanded="true"]:hover,
   .tabs button.active:hover,.cal-tabs button.active:hover,.cal-mode button.active:hover,.sidenav button.active:hover,
   .bottomnav button.active:hover,.att-btns button.on-p:hover,.cal-day.selected:hover,.fold[open]>summary:hover{
-    background:#eaf1fd !important;color:var(--btn-blue-ink) !important;border-color:var(--btn-blue) !important}
-  /* Hijos de botones-tarjeta y textos secundarios legibles sobre azul */
-  button.stat b,button.stat span,.class-card h3,.class-card p,.class-card .muted,button .muted,button .small,.search-results button .sr-detail{color:#ffffff !important}
-  button.stat span,.class-card p,.class-card .muted,button .muted,.search-results button .sr-detail{color:#dbeafe !important}
-  button.active .muted,button[aria-expanded="true"] .muted,.fold[open]>summary .chev{color:var(--btn-blue-ink) !important}
-  .sidenav button .count,.bottomnav button .count{background:#ffffff !important;color:var(--btn-blue-ink) !important}
-  .sidenav button.active .count,.bottomnav button.active .count{background:var(--btn-blue) !important;color:#ffffff !important}
+    background:var(--btn-blue-dark) !important;color:#ffffff !important;border-color:var(--btn-blue-dark) !important}
+  /* Hijos de botones-tarjeta y textos secundarios legibles sobre blanco */
+  button.stat b,button.stat span,.class-card h3,.class-card p,.class-card .muted,button .muted,button .small,.search-results button .sr-detail{color:var(--btn-blue-ink) !important}
+  button.stat span,.class-card p,.class-card .muted,button .muted,.search-results button .sr-detail{color:#33527d !important}
+  button.active b,button.active span,button.active .muted,button.selected .muted,button[aria-expanded="true"] .muted,.fold[open]>summary .chev,.class-card.active h3,.class-card.active p{color:#ffffff !important}
+  button.active .muted,button.selected .muted,button[aria-expanded="true"] .muted{color:#dbeafe !important}
+  .sidenav button .count,.bottomnav button .count{background:var(--btn-blue) !important;color:#ffffff !important}
+  .sidenav button.active .count,.bottomnav button.active .count{background:#ffffff !important;color:var(--btn-blue-ink) !important}
   .create-toggle{border-radius:12px;padding:.55rem .7rem}
-  .create-toggle .plus{background:#ffffff !important;color:var(--btn-blue-ink) !important;border:2px solid #ffffff}
-  .create-toggle[aria-expanded="true"] .plus{background:var(--btn-blue) !important;color:#ffffff !important;border-color:var(--btn-blue)}
-  .topbar button{border-color:#ffffff !important}
+  .create-toggle .plus{background:var(--btn-blue) !important;color:#ffffff !important;border:2px solid var(--btn-blue)}
+  .create-toggle[aria-expanded="true"] .plus{background:#ffffff !important;color:var(--btn-blue-ink) !important;border-color:#ffffff}
+  .topbar button{border-color:var(--btn-blue) !important}
   .topbar button.active,.topbar button[aria-pressed="true"],.topbar .push-btn.push-on{border-color:#ffffff !important}
   .bottomnav{gap:.25rem}
   .cal-day.other{opacity:.55}
   .cal-day.sat{border-style:dashed !important}
   .cal-day.today{outline:3px solid #f59e0b;outline-offset:-3px}
-  .cal-day .cal-dot{background:#ffffff}
-  .cal-day.selected .cal-dot{background:var(--btn-blue);box-shadow:none}
+  .cal-day .cal-dot{background:var(--btn-blue)}
+  .cal-day.selected .cal-dot{background:#ffffff;box-shadow:none}
   .att-btns button.off-p{opacity:.55;text-decoration:line-through !important}
   .link-btn,.back-btn{border-radius:999px;padding:.45rem .9rem}
   @media (prefers-color-scheme: dark){
-    button,.btn,a.btn,.tabs button,.cal-tabs button,.cal-mode button,.sidenav button,.bottomnav button,.att-btns button,.create-toggle,.link-btn,.back-btn,.page-back-btn,.logout-btn,.push-btn,.fab,.search-results button,.cal-day,button.stat,.class-card,.fold>summary{
-      background:var(--btn-blue) !important;color:#ffffff !important;border-color:var(--btn-blue) !important}
+    button,.btn,a.btn,.tabs button,.cal-tabs button,.cal-mode button,.sidenav button,.bottomnav button,.att-btns button,.create-toggle,.link-btn,.back-btn,.page-back-btn,.logout-btn,.push-btn,.fab,.search-results button,.cal-day,button.stat,.class-card,.fold>summary,select{
+      background:#ffffff !important;color:var(--btn-blue-ink) !important;border-color:var(--btn-blue) !important}
     button.active,button.selected,button[aria-selected="true"],button[aria-pressed="true"],button[aria-expanded="true"],
     .tabs button.active,.cal-tabs button.active,.cal-mode button.active,.sidenav button.active,.bottomnav button.active,
     .att-btns button.on-p,.cal-day.selected,.cal-day.sat.selected,.push-btn.push-on,.fold[open]>summary{
-      background:#ffffff !important;color:var(--btn-blue-ink) !important;border-color:var(--btn-blue) !important}
+      background:var(--btn-blue) !important;color:#ffffff !important;border-color:var(--btn-blue) !important}
   }
 </style>
 </head>
@@ -493,11 +495,12 @@
 .cev-credit{padding:.45rem .8rem .7rem;text-align:center;font-size:.75rem;color:#555;border-top:1px solid #eef1f6}
 @media print{#cevBtn,#cevPanel{display:none!important}}
 
-/* Botones azules también en Control Escolar Virtual, sin tapar el avatar */
-#cevBtn{background:#0f4fb8 !important;border:2px solid #0f4fb8 !important}
+/* Botones blancos, seleccionado azul, también en Control Escolar Virtual, sin tapar el avatar */
+#cevBtn{background:#ffffff !important;border:2px solid #0f4fb8 !important}
 #cevBtn img{background:#ffffff;border-radius:12px}
-#cevClose,.cev-qs button,.cev-form button{background:#0f4fb8 !important;color:#ffffff !important;border:2px solid #0f4fb8 !important}
-#cevClose:hover,.cev-qs button:hover,.cev-form button:hover{background:#0a3a8a !important;color:#ffffff !important;border-color:#0a3a8a !important}
+#cevClose,.cev-qs button,.cev-form button{background:#ffffff !important;color:#0a357e !important;border:2px solid #0f4fb8 !important}
+#cevClose:hover,.cev-qs button:hover,.cev-form button:hover{background:#eaf1fd !important;color:#0a357e !important;border-color:#0f4fb8 !important}
+#cevClose:active,.cev-qs button:active,.cev-form button:active,.cev-qs button.active,.cev-form button.active{background:#0f4fb8 !important;color:#ffffff !important;border-color:#0f4fb8 !important}
 #cevClose:focus-visible,.cev-qs button:focus-visible,.cev-form button:focus-visible,#cevBtn:focus-visible{outline:3px solid #f59e0b;outline-offset:2px}
 </style>
 <button id="cevBtn" type="button" hidden aria-label="Abrir Control Escolar Virtual"><img id="cevBtnImg" alt="Control Escolar Virtual"></button>
