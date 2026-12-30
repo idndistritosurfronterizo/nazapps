@@ -363,6 +363,58 @@
   @media (prefers-color-scheme: dark){.grade-big{color:var(--gold)}}
   @media (prefers-color-scheme: dark){.avatar,.sidenav button .count,.bottomnav button .count{color:#04302a}.badge.goldb{color:var(--gold)}.btn,.btn.gold,.btn.ghost,.btn.danger{background:#ffffff;color:#111111}.btn:hover{background:#f0f3f8}}
   @media print{.topbar,.sidenav,.bottomnav,.fab,.no-print{display:none !important}.main{padding:0}.layout{min-height:0}}
+
+  /* ---------- Botones azules en todos los perfiles (Marco, 2026-12-30) ----------
+     Regla nueva que reemplaza «botones blancos, texto negro»: TODO botón
+     (acciones, pestañas, chips/filtros, menú lateral e inferior, calendario,
+     desplegables, login y tarjetas-botón) va con fondo AZUL y texto blanco.
+     El seleccionado/activo va al revés: fondo BLANCO, texto azul oscuro y
+     borde azul visible. Contraste azul #0f4fb8 / blanco > 7:1 en ambos sentidos. */
+  :root{--btn-blue:#0f4fb8;--btn-blue-dark:#0a3a8a;--btn-blue-ink:#0a357e}
+  button,.btn,a.btn,.tabs button,.cal-tabs button,.cal-mode button,.sidenav button,.bottomnav button,.att-btns button,.create-toggle,.link-btn,.back-btn,.page-back-btn,.logout-btn,.push-btn,.fab,.search-results button,.cal-day,button.stat,.class-card,.fold>summary,input[type="submit"],input[type="button"]{
+    background:var(--btn-blue) !important;color:#ffffff !important;border:2px solid var(--btn-blue) !important;text-decoration:none !important}
+  button *,a.btn *,.fold>summary *{color:inherit}
+  button:hover,.btn:hover,a.btn:hover,.tabs button:hover,.cal-tabs button:hover,.cal-mode button:hover,.sidenav button:hover,.bottomnav button:hover,.att-btns button:hover,.create-toggle:hover,.search-results button:hover,.cal-day:hover,button.stat:hover,.class-card:hover,.fold>summary:hover{
+    background:var(--btn-blue-dark) !important;color:#ffffff !important;border-color:var(--btn-blue-dark) !important}
+  button:focus-visible,.btn:focus-visible,a.btn:focus-visible,.fold>summary:focus-visible{outline:3px solid #f59e0b;outline-offset:2px}
+  button:disabled,.btn:disabled{opacity:.55;cursor:default}
+  /* Seleccionado / activo: blanco con texto azul oscuro y borde azul */
+  button.active,button.selected,button[aria-selected="true"],button[aria-pressed="true"],button[aria-expanded="true"],
+  .tabs button.active,.cal-tabs button.active,.cal-mode button.active,.sidenav button.active,.bottomnav button.active,
+  .att-btns button.on-p,.cal-day.selected,.cal-day.sat.selected,.push-btn.push-on,.fold[open]>summary,details[open]>.fold-summary{
+    background:#ffffff !important;color:var(--btn-blue-ink) !important;border:2px solid var(--btn-blue) !important;
+    box-shadow:inset 0 0 0 1px var(--btn-blue)}
+  button.active:hover,button.selected:hover,button[aria-pressed="true"]:hover,button[aria-expanded="true"]:hover,
+  .tabs button.active:hover,.cal-tabs button.active:hover,.cal-mode button.active:hover,.sidenav button.active:hover,
+  .bottomnav button.active:hover,.att-btns button.on-p:hover,.cal-day.selected:hover,.fold[open]>summary:hover{
+    background:#eaf1fd !important;color:var(--btn-blue-ink) !important;border-color:var(--btn-blue) !important}
+  /* Hijos de botones-tarjeta y textos secundarios legibles sobre azul */
+  button.stat b,button.stat span,.class-card h3,.class-card p,.class-card .muted,button .muted,button .small,.search-results button .sr-detail{color:#ffffff !important}
+  button.stat span,.class-card p,.class-card .muted,button .muted,.search-results button .sr-detail{color:#dbeafe !important}
+  button.active .muted,button[aria-expanded="true"] .muted,.fold[open]>summary .chev{color:var(--btn-blue-ink) !important}
+  .sidenav button .count,.bottomnav button .count{background:#ffffff !important;color:var(--btn-blue-ink) !important}
+  .sidenav button.active .count,.bottomnav button.active .count{background:var(--btn-blue) !important;color:#ffffff !important}
+  .create-toggle{border-radius:12px;padding:.55rem .7rem}
+  .create-toggle .plus{background:#ffffff !important;color:var(--btn-blue-ink) !important;border:2px solid #ffffff}
+  .create-toggle[aria-expanded="true"] .plus{background:var(--btn-blue) !important;color:#ffffff !important;border-color:var(--btn-blue)}
+  .topbar button{border-color:#ffffff !important}
+  .topbar button.active,.topbar button[aria-pressed="true"],.topbar .push-btn.push-on{border-color:#ffffff !important}
+  .bottomnav{gap:.25rem}
+  .cal-day.other{opacity:.55}
+  .cal-day.sat{border-style:dashed !important}
+  .cal-day.today{outline:3px solid #f59e0b;outline-offset:-3px}
+  .cal-day .cal-dot{background:#ffffff}
+  .cal-day.selected .cal-dot{background:var(--btn-blue);box-shadow:none}
+  .att-btns button.off-p{opacity:.55;text-decoration:line-through !important}
+  .link-btn,.back-btn{border-radius:999px;padding:.45rem .9rem}
+  @media (prefers-color-scheme: dark){
+    button,.btn,a.btn,.tabs button,.cal-tabs button,.cal-mode button,.sidenav button,.bottomnav button,.att-btns button,.create-toggle,.link-btn,.back-btn,.page-back-btn,.logout-btn,.push-btn,.fab,.search-results button,.cal-day,button.stat,.class-card,.fold>summary{
+      background:var(--btn-blue) !important;color:#ffffff !important;border-color:var(--btn-blue) !important}
+    button.active,button.selected,button[aria-selected="true"],button[aria-pressed="true"],button[aria-expanded="true"],
+    .tabs button.active,.cal-tabs button.active,.cal-mode button.active,.sidenav button.active,.bottomnav button.active,
+    .att-btns button.on-p,.cal-day.selected,.cal-day.sat.selected,.push-btn.push-on,.fold[open]>summary{
+      background:#ffffff !important;color:var(--btn-blue-ink) !important;border-color:var(--btn-blue) !important}
+  }
 </style>
 </head>
 <body>
@@ -440,6 +492,13 @@
 .cev-form button{background:#ffffff;color:#111111;border:1px solid #cfd8e6;border-radius:999px;padding:.65rem 1rem;font-weight:800;cursor:pointer}
 .cev-credit{padding:.45rem .8rem .7rem;text-align:center;font-size:.75rem;color:#555;border-top:1px solid #eef1f6}
 @media print{#cevBtn,#cevPanel{display:none!important}}
+
+/* Botones azules también en Control Escolar Virtual, sin tapar el avatar */
+#cevBtn{background:#0f4fb8 !important;border:2px solid #0f4fb8 !important}
+#cevBtn img{background:#ffffff;border-radius:12px}
+#cevClose,.cev-qs button,.cev-form button{background:#0f4fb8 !important;color:#ffffff !important;border:2px solid #0f4fb8 !important}
+#cevClose:hover,.cev-qs button:hover,.cev-form button:hover{background:#0a3a8a !important;color:#ffffff !important;border-color:#0a3a8a !important}
+#cevClose:focus-visible,.cev-qs button:focus-visible,.cev-form button:focus-visible,#cevBtn:focus-visible{outline:3px solid #f59e0b;outline-offset:2px}
 </style>
 <button id="cevBtn" type="button" hidden aria-label="Abrir Control Escolar Virtual"><img id="cevBtnImg" alt="Control Escolar Virtual"></button>
 <section id="cevPanel" hidden aria-label="Control Escolar Virtual">
@@ -654,18 +713,18 @@ function yearOptionsAll(sel){
 }
 var CURRICULUM = [
   {id:"s_prop_000",name:"Curso Propedéutico",code:"PRO-000",term:0,category:"General"},
-  {id:"s_bib_101",name:"Introducción al Estudio de la Biblia",code:"BIB-101",term:1,category:"Biblia"},
-  {id:"s_bib_102",name:"Antiguo Testamento I",code:"BIB-102",term:1,category:"Biblia"},
-  {id:"s_bib_103",name:"Nuevo Testamento I",code:"BIB-103",term:1,category:"Biblia"},
-  {id:"s_teo_104",name:"Bases Bíblicas y Teológicas del Ministerio",code:"TEO-104",term:1,category:"Teología"},
-  {id:"s_min_105",name:"Organización y Política de la Iglesia del Nazareno",code:"MIN-105",term:1,category:"Ministerio"},
-  {id:"s_min_106",name:"Formación y Liderazgo Espiritual",code:"MIN-106",term:1,category:"Ministerio"},
-  {id:"s_min_201",name:"Educación Cristiana",code:"MIN-201",term:2,category:"Ministerio"},
-  {id:"s_bib_202",name:"Antiguo Testamento II",code:"BIB-202",term:2,category:"Biblia"},
+  {id:"s_bib_101",name:"Introducción al Estudio de la Biblia",code:"LIC001",term:1,category:"Biblia"},
+  {id:"s_bib_102",name:"Antiguo Testamento I",code:"LIC003",term:1,category:"Biblia"},
+  {id:"s_bib_103",name:"Nuevo Testamento I",code:"LIC004",term:1,category:"Biblia"},
+  {id:"s_teo_104",name:"Bases Bíblicas y Teológicas del Ministerio",code:"LIC002",term:1,category:"Teología"},
+  {id:"s_min_105",name:"Organización y Política de la Iglesia del Nazareno",code:"LIC005",term:1,category:"Ministerio"},
+  {id:"s_min_106",name:"Formación y Liderazgo Espiritual",code:"LIC006",term:1,category:"Ministerio"},
+  {id:"s_min_201",name:"Educación Cristiana",code:"LIC007",term:2,category:"Ministerio"},
+  {id:"s_bib_202",name:"Antiguo Testamento II",code:"LIC008",term:2,category:"Biblia"},
   {id:"s_bib_203",name:"Nuevo Testamento II",code:"BIB-203",term:2,category:"Biblia"},
-  {id:"s_min_204",name:"Prácticas Ministeriales Supervisadas I",code:"MIN-204",term:2,category:"Ministerio"},
+  {id:"s_min_204",name:"Prácticas Ministeriales Supervisadas I",code:"LIC010",term:2,category:"Ministerio"},
   {id:"s_min_205",name:"Administración y Gestión de Recursos Eclesiásticos",code:"MIN-205",term:2,category:"Ministerio"},
-  {id:"s_teo_206",name:"Ética Cristiana",code:"TEO-206",term:2,category:"Teología"},
+  {id:"s_teo_206",name:"Ética Cristiana",code:"LIC012",term:2,category:"Teología"},
   {id:"s_his_301",name:"Historia e Identidad de la Iglesia del Nazareno",code:"HIS-301",term:3,category:"Historia"},
   {id:"s_teo",key:"teo",name:"Teología Sistemática I",code:"TEO-302",term:3,category:"Teología"},
   {id:"s_min_303",name:"La Iglesia es Misión",code:"MIN-303",term:3,category:"Ministerio"},
@@ -704,7 +763,7 @@ var CURRICULUM = [
   {id:"s_len_902",name:"Hebreo II",code:"LEN-902",term:9,category:"Lenguas bíblicas"},
   {id:"s_teo_903",name:"Teología Latinoamericana",code:"TEO-903",term:9,category:"Teología"},
   {id:"s_min_904",name:"Fundación de Nuevas Iglesias",code:"MIN-904",term:9,category:"Ministerio"},
-  {id:"s_min_905",name:"Gestión y Relaciones Públicas para la Iglesia",code:"MIN-905",term:9,category:"Ministerio"},
+  {id:"s_min_905",name:"Gestión y Relaciones Públicas para la Iglesia",code:"LIC051",term:9,category:"Ministerio"},
   {id:"s_gen_906",name:"Seminario de Tesis",code:"GEN-906",term:9,category:"General"}
 ];
 function normName(s){ return String(s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g," ").trim(); }
@@ -767,8 +826,8 @@ function migrateCurriculum(){
   var changed = false;
   if(!Array.isArray(db.alerts)){ db.alerts = []; changed = true; }
   if(!Array.isArray(db.gradeRequests)){ db.gradeRequests = []; changed = true; }
-  if(db.curriculumV===2) return changed;
-  if(db.curriculumV!==1){
+  if(db.curriculumV>=3) return changed;
+  if(db.curriculumV<2 && db.curriculumV!==1){
     var byNorm = {};
     db.subjects.forEach(function(s){ byNorm[normName(s.name)] = s; });
     CURRICULUM.forEach(function(cs){
@@ -791,6 +850,7 @@ function migrateCurriculum(){
     });
     if(db.subjects.length!==before) changed = true;
   }
+  if(db.curriculumV<2){
   /* v2: Curso Propedéutico (antes de todo, sin cuatrimestre) y las unidades
      guardadas de cada materia (plantilla de la materia). La materia solo
      lleva cuatrimestre: el grupo/programa va en el alumno, no en la materia.
@@ -807,7 +867,18 @@ function migrateCurriculum(){
     if(!Array.isArray(s.units)){ s.units = []; changed = true; }
   });
   db.subjects.sort(function(a,b){ var d = subjectTermNum(a)-subjectTermNum(b); if(d) return d; return String(a.code||"").localeCompare(String(b.code||"")); });
-  db.curriculumV = 2;
+  }
+  /* v3 (Marco, 2026-12-30): códigos LIC confirmados de Senamex para
+     11 materias. Se aplica por id (s_* intactos, sin borrar datos ni
+     tocar las demás materias) al cargar/adoptar la base viva; el
+     cambio se persiste por la sincronización normal a Firestore
+     (colección naz2_subjects + meta curriculumV=3). */
+  var licCodes = {s_bib_101:"LIC001",s_teo_104:"LIC002",s_bib_102:"LIC003",s_bib_103:"LIC004",s_min_105:"LIC005",s_min_106:"LIC006",s_min_201:"LIC007",s_bib_202:"LIC008",s_min_204:"LIC010",s_teo_206:"LIC012",s_min_905:"LIC051"};
+  db.subjects.forEach(function(s){
+    if(licCodes[s.id] && s.code!==licCodes[s.id]){ s.code = licCodes[s.id]; changed = true; }
+  });
+  db.subjects.sort(function(a,b){ var d = subjectTermNum(a)-subjectTermNum(b); if(d) return d; return String(a.code||"").localeCompare(String(b.code||"")); });
+  db.curriculumV = 3;
   return true;
 }
 /* ---------------- Alta del Grupo 1 (cuatrimestres 1 a 3) desde Classroom ----------------
@@ -1465,14 +1536,14 @@ function buildDbFromRecords(colData, meta){
 }
 function adoptDb(newDb){
   db = ensureCampusesClient(sanitizePasswords(newDb));
-  migrateCurriculum();
+  var migChanged = migrateCurriculum();
   var g1Changed = migrateGrupo1();
   refreshStudentTerms();
   persistLocal();
   auditResetBaseline();
   if(session && session!==PROGRAMADOR_ID && !userById(session)){ session = null; try{ sessionStorage.removeItem(SESSION_KEY); }catch(e){} }
   render();
-  return g1Changed;
+  return migChanged;
 }
 /* Cambio de un solo registro llegado de otro dispositivo (o de la
    puerta vía documento legado ya repartido): se aplica solo ese
@@ -1609,7 +1680,10 @@ function initCloudSync(){
           syncLegacySeenUpdatedAt = legacy.updatedAt;
           pushCloud(true);
         } else {
-          adoptDb(recDb);
+          /* Si la migración (códigos LIC v3) cambió materias al adoptar
+             la base viva, se persiste por el sync normal: diffOps
+             compara contra la foto previa y sube solo lo cambiado. */
+          if(adoptDb(recDb)) pushCloud();
         }
         syncMeta.hash = dbFingerprint(JSON.stringify(db));
         saveSyncMeta();
@@ -2135,7 +2209,7 @@ function enrollmentClosed(c,studentId){ return (c.enrollmentClosures||[]).some(f
 function campusSelectorHtml(){
   var mine=myCampuses(); if(mine.length<2) return "";
   return '<div class="card"><h3>¿En qué campus vas a trabajar hoy?</h3><div class="actions">'+
-    mine.map(function(a){ return '<button class="btn '+(a.campusId===viewCampusId()?"gold":"ghost")+'" data-work-campus="'+esc(a.campusId)+'">'+esc(campusName(a.campusId))+' · '+esc(roleName(a.role))+'</button>'; }).join("")+
+    mine.map(function(a){ return '<button class="btn '+(a.campusId===viewCampusId()?"gold active":"ghost")+'" aria-pressed="'+(a.campusId===viewCampusId()?"true":"false")+'" data-work-campus="'+esc(a.campusId)+'">'+esc(campusName(a.campusId))+' · '+esc(roleName(a.role))+'</button>'; }).join("")+
     '</div><p class="muted small">Solo ves las clases del campus elegido. Tu misma cuenta sirve en todos tus campus.</p></div>';
 }
 function transfersHtml(part){
@@ -2288,7 +2362,7 @@ function viewTraslado(){
   var selector="";
   if(isRectorUser(u)){
     selector='<div class="card"><h3>Campus de origen / trabajo</h3><div class="actions">'+
-      db.campuses.map(function(cp){ return '<button class="btn '+(cp.id===viewCampusId()?"gold":"ghost")+'" data-work-campus="'+esc(cp.id)+'">'+esc(cp.name)+'</button>'; }).join("")+
+      db.campuses.map(function(cp){ return '<button class="btn '+(cp.id===viewCampusId()?"gold active":"ghost")+'" aria-pressed="'+(cp.id===viewCampusId()?"true":"false")+'" data-work-campus="'+esc(cp.id)+'">'+esc(cp.name)+'</button>'; }).join("")+
       '</div><p class="muted small">El traslado se solicita desde el campus elegido; el rector autoriza y el director destino acepta.</p></div>';
   } else {
     selector=campusSelectorHtml();
@@ -4400,6 +4474,7 @@ function adminClases(){
   var clsFormFields = '<div class="row2"><div class="field"><label>Materia</label><select id="clsSubject">'+subjOpts+'</select></div>'+
     '<div class="field"><label>Maestro asignado</label><select id="clsTeacher">'+teachOpts+"</select></div></div>"+
     '<div class="field"><label>Estado</label><select id="clsStatus"><option value="activa"'+(editing&&editing.status==="activa"?" selected":"")+'>Activa</option><option value="finalizada"'+(editing&&editing.status==="finalizada"?" selected":"")+'>Finalizada</option><option value="desactualizada"'+(editing&&editing.status==="desactualizada"?" selected":"")+'>Desactualizada</option><option value="propedeutico"'+(editing&&editing.status==="propedeutico"?" selected":"")+">Propedéutico</option></select></div>"+
+    (editing ? "" : '<div class="field"><label>Número de clase</label><input type="text" inputmode="numeric" autocomplete="off" id="clsNumeroClase" placeholder="Ej. 66607" /><p class="hint">Número consecutivo de la clase en Senamex (opcional).</p></div>')+
     '<div class="row2"><div class="field"><label>Fecha de inicio</label><input type="date" id="clsStart" value="'+esc(editing?editing.startDate:todayISO())+'" /></div>'+
     '<div class="field"><label>Fecha final</label><input type="date" id="clsEnd" value="'+esc(editing?editing.endDate:todayISO())+'" /></div></div>'+
     '<div class="field"><label>Alumnos asignados a la clase</label><div style="margin-bottom:.45rem"><button type="button" class="btn small" id="clsSelectAll">Seleccionar todos los habilitados</button></div><div id="clsStudentsBox" style="border:1px solid var(--line);border-radius:10px;padding:.25rem .6rem">'+studChecks+"</div></div>"+
@@ -4582,6 +4657,9 @@ function bindAdministrar(){
     var data = { subjectId:document.getElementById("clsSubject").value, teacherId:document.getElementById("clsTeacher").value,
       name:(prevCls && prevCls.name) || "", status:document.getElementById("clsStatus").value,
       startDate:document.getElementById("clsStart").value, endDate:document.getElementById("clsEnd").value, studentIds:[] };
+    /* Número de clase: SOLO al crear. Al editar no se incluye en data,
+       así Object.assign conserva el valor guardado sin mostrarlo. */
+    if(!prevCls){ var numeroClaseEl = document.getElementById("clsNumeroClase"); data.numeroClase = numeroClaseEl ? String(numeroClaseEl.value||"").trim() : ""; }
     if(!data.subjectId || !data.teacherId){ toast("Falta la materia o el maestro asignado: revisa el formulario antes de guardar."); return; }
     var subj = subjectById(data.subjectId);
     var sNum = subjectTermNum(subj);
