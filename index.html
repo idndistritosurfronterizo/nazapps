@@ -486,7 +486,7 @@
 @media(min-width:821px){#cevBtn{bottom:1.6rem}}
 #cevPanel{position:fixed;right:1rem;left:auto;bottom:13.4rem;z-index:56;width:min(24rem,calc(100vw - 2rem));max-height:min(70dvh,38rem);display:flex;flex-direction:column;background:#ffffff;color:#111111;border:1px solid #d8dee8;border-radius:18px;box-shadow:0 18px 45px rgba(0,0,0,.28);overflow:hidden}
 @media(min-width:821px){#cevPanel{bottom:9.4rem}}
-#cevPanel[hidden],#cevBtn[hidden]{display:none!important}
+#cevPanel[hidden],#cevBtn[hidden]{display:none!important} #cevBtn.cev-left{left:.6rem;right:auto} #cevPanel.cev-left{left:1rem;right:auto}
 .cev-head{display:flex;gap:.7rem;align-items:center;padding:.8rem;border-bottom:1px solid #e5e9f0}
 .cev-head img{width:3rem;height:4.6rem;border-radius:12px;object-fit:contain;object-position:center;border:1px solid #d8dee8;background:#ffffff}
 .cev-head b{display:block;font-size:1.02rem}.cev-head span{font-size:.82rem;color:#444}
@@ -644,7 +644,7 @@ function answer(q){
  var r=(!app||app.classList.contains("hidden"))?null:(map[label]||null);
  if(r!==role){role=r;panel.hidden=true;renderHelp();}
  if(role){
-   btn.hidden=false;
+   btn.hidden=false; var cevLeft=(role==="maestro"||role==="alumno"); btn.classList.toggle("cev-left",cevLeft); panel.classList.toggle("cev-left",cevLeft);
    var src=IMG[role==="super"?"director":role];
    var bi=document.getElementById("cevBtnImg"),hi=document.getElementById("cevHeadImg"),rl=document.getElementById("cevRole");
    if(bi.getAttribute("src")!==src)bi.src=src;
@@ -792,9 +792,19 @@ function subjectTermNum(s){
   var idx = TERM_LABELS.indexOf(s.year||"");
   return idx>0 ? idx : 0;
 }
+/* Cuentas duplicadas conocidas: misma persona, dos cuentas. No se borra
+   ni se duplica nada: todas las secciones leen clases/calificaciones de
+   ambas. Daniel Renan Gonzalez Hernandez (acceso) = Daniel Renán de la
+   Cruz Jiménez (10 clases Grupo 1). */
+var ALUMNO_ALIAS={
+  "u_g1_danielrenangonzalezhernandez":"u_g2026_danielrenandelacruzjimenez",
+  "u_g2026_danielrenandelacruzjimenez":"u_g1_danielrenangonzalezhernandez"
+};
+function alumnoIds(id){ var ids=[id]; if(ALUMNO_ALIAS[id]) ids.push(ALUMNO_ALIAS[id]); return ids; }
+function classHasAlumno(c,id){ var ids=alumnoIds(id); return (c.studentIds||[]).some(function(x){return ids.indexOf(x)>=0;}); }
 function studentTermInfo(studentId){
   var doneIds = {};
-  db.classes.forEach(function(c){ if(c.status==="finalizada" && c.studentIds.indexOf(studentId)>=0) doneIds[c.subjectId]=true; });
+  db.classes.forEach(function(c){ if(c.status==="finalizada" && classHasAlumno(c,studentId)) doneIds[c.subjectId]=true; });
   var byNorm = {};
   db.subjects.forEach(function(s){ byNorm[normName(s.name)] = s.id; });
   /* Cuatrimestre fijado a mano (termFixed): la administración puede fijar el
@@ -838,7 +848,7 @@ function refreshStudentTerms(){
   CURRICULUM.forEach(function(e){ (porTerm[e.term]=porTerm[e.term]||[]).push(e); });
   db.users.forEach(function(u){
     if(u.role!=="alumno") return;
-    var doneIds=doneBy[u.id]||{};
+    var doneIds={}; alumnoIds(u.id).forEach(function(id){ Object.assign(doneIds,doneBy[id]||{}); });
     var fixed=parseInt(u.termFixed,10)||0; if(fixed<0)fixed=0; if(fixed>9)fixed=9;
     var num=10;
     for(var n=1;n<=9;n++){
@@ -2305,7 +2315,7 @@ function scopedUsers(role){ return db.users.filter(function(u){ if(u.role==="pro
   var a=campusAssignmentsOf(u).find(function(x){return x.campusId===viewCampusId();});
   return a && a.role===role;
 }); }
-function enrollmentClosed(c,studentId){ return (c.enrollmentClosures||[]).some(function(x){return x.studentId===studentId;}); }
+function enrollmentClosed(c,studentId){ var ids=alumnoIds(studentId); return (c.enrollmentClosures||[]).some(function(x){return ids.indexOf(x.studentId)>=0;}); }
 function campusSelectorHtml(){
   var mine=myCampuses(); if(mine.length<2) return "";
   return '<div class="card"><h3>¿En qué campus vas a trabajar hoy?</h3><div class="actions">'+
@@ -2880,7 +2890,7 @@ function pendingGradeRequest(classId, studentId){
   return (db.gradeRequests||[]).find(function(r){ return r.classId===classId && r.studentId===studentId && r.status==="pendiente"; }) || null;
 }
 function authorizedManualGrade(classId, studentId){
-  var ok = (db.gradeRequests||[]).filter(function(r){ return r.classId===classId && r.studentId===studentId && r.status==="autorizada"; });
+  var _ids=alumnoIds(studentId); var ok = (db.gradeRequests||[]).filter(function(r){ return r.classId===classId && _ids.indexOf(r.studentId)>=0 && r.status==="autorizada"; });
   if(!ok.length) return null;
   var g = Number(ok[ok.length-1].grade);
   return isNaN(g) ? null : Math.min(MAX_POINTS, Math.max(0, g));
@@ -3012,7 +3022,7 @@ function pendingGradingCount(teacherId){
   return db.submissions.filter(function(s){ var a=assignmentById(s.assignmentId); return a && myClasses.indexOf(a.classId)>=0 && s.status==="entregada"; }).length;
 }
 function studentNotices(studentId){
-  var myClasses = db.classes.filter(function(c){return c.studentIds.indexOf(studentId)>=0 && c.status==="activa";});
+  var myClasses = db.classes.filter(function(c){return classHasAlumno(c,studentId) && c.status==="activa";});
   var pend=[], del=[], rej=[], grad=[];
   myClasses.forEach(function(c){
     assignmentsOf(c.id,true).forEach(function(a){
@@ -3706,7 +3716,7 @@ function viewInicio(){
       '<p class="muted" style="margin-top:1rem">Usa el botón <b>+</b> para crear rápido una tarea, un foro o un material.</p>';
   }
   // alumno
-  var myActive = db.classes.filter(function(c){return c.studentIds.indexOf(u.id)>=0 && c.status==="activa" && !enrollmentClosed(c,u.id);});
+  var myActive = db.classes.filter(function(c){return classHasAlumno(c,u.id) && c.status==="activa" && !enrollmentClosed(c,u.id);});
   var n = studentNotices(u.id);
   var myAttAlerts = myActive.map(function(c){ var ab=absencesOf(c.id,u.id); var subj=subjectById(c.subjectId); return {ab:ab, subject:subj?subj.name:""}; }).filter(function(x){return x.ab>=1;});
   var myAttHtml = myAttAlerts.map(function(al){
@@ -3779,7 +3789,7 @@ function calISODate(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padSta
 function calParseDay(iso){ var p=String(iso||"").slice(0,10).split("-"); if(p.length<3) return null; var d=new Date(parseInt(p[0],10),parseInt(p[1],10)-1,parseInt(p[2],10)); return isNaN(d.getTime())?null:d; }
 function calActiveClasses(u){
   if(u.role==="maestro") return db.classes.filter(function(c){return c.teacherId===u.id && (c.status==="activa"||c.status==="propedeutico") && (c.campusId||"tapachula")===viewCampusId();});
-  return db.classes.filter(function(c){return c.studentIds.indexOf(u.id)>=0 && (c.status==="activa"||c.status==="propedeutico") && !enrollmentClosed(c,u.id);});
+  return db.classes.filter(function(c){return classHasAlumno(c,u.id) && (c.status==="activa"||c.status==="propedeutico") && !enrollmentClosed(c,u.id);});
 }
 function calStudentPending(a,u){
   if(a.type==="tarea"){
@@ -4107,15 +4117,6 @@ function programaClassMatches(c,m){
   var classNames=[cs&&cs.name,cs&&cs.nombre,c.subjectName,c.materia].map(programaNameKey).filter(Boolean);
   return names.some(function(x){return classNames.indexOf(x)>=0;});
 }
-/* Cuentas duplicadas conocidas: la cuenta de acceso y la cuenta con
-   clases son la misma persona. No se borra ni se duplica nada: el
-   Programa lee clases/calificaciones de ambas. Daniel Renan Gonzalez
-   Hernandez (acceso, sin clases) = Daniel Renán de la Cruz Jiménez
-   (10 clases Grupo 1). */
-var ALUMNO_ALIAS={
-  "u_g1_danielrenangonzalezhernandez":"u_g2026_danielrenandelacruzjimenez",
-  "u_g2026_danielrenandelacruzjimenez":"u_g1_danielrenangonzalezhernandez"
-};
 function programaBodyHtml(stu){
   var prog=programaNombre(stu.program), max=programaMax(stu.program);
   var stuIds=[stu.id]; if(ALUMNO_ALIAS[stu.id]) stuIds.push(ALUMNO_ALIAS[stu.id]);
@@ -4230,7 +4231,7 @@ function viewHistorial(){
   var u = me();
   var list = [];
   if(u.role==="maestro") list = db.classes.filter(function(c){return c.teacherId===u.id && c.status==="finalizada";});
-  else if(u.role==="alumno") list = db.classes.filter(function(c){return c.studentIds.indexOf(u.id)>=0 && (c.status==="finalizada" || enrollmentClosed(c,u.id));});
+  else if(u.role==="alumno") list = db.classes.filter(function(c){return classHasAlumno(c,u.id) && (c.status==="finalizada" || enrollmentClosed(c,u.id));});
   else list = scopedClasses().filter(function(c){return c.status==="finalizada";});
   var rows = list.map(function(c){
     var s=subjectById(c.subjectId);
@@ -4470,7 +4471,7 @@ function adminPeople(role){
     var campusHead="";
     if(esRector && entryCampus!==lastCampus){ lastCampus=entryCampus; campusHead='<h4 style="margin:.9rem 0 .2rem">'+esc(campusName(entryCampus))+'</h4>'; }
     var n = role==="maestro" ? db.classes.filter(function(c){return c.teacherId===p.id;}).length+" clase(s)"
-          : role==="alumno" ? db.classes.filter(function(c){return c.studentIds.indexOf(p.id)>=0;}).length+" clase(s)"
+          : role==="alumno" ? db.classes.filter(function(c){return classHasAlumno(c,p.id);}).length+" clase(s)"
           : "Cuenta de acceso · "+roleName(role);
     var detail;
     if(esRector && role!=="super" && role!=="rector"){
@@ -4495,7 +4496,7 @@ function adminPeople(role){
       expandBtn = '<button class="btn small ghost" data-expand-user="'+p.id+'" aria-expanded="'+(openU?"true":"false")+'">'+btnLabel+'</button>' +
         (role==="alumno" ? ' <button class="btn small" data-carnet-open="'+p.id+'">Carnet</button>' : ''); /* Marco 2026-12-20 */
       if(openU){
-        var myClasses = db.classes.filter(function(c){ return role==="maestro" ? c.teacherId===p.id : c.studentIds.indexOf(p.id)>=0; }).slice().sort(function(a,b){ return String(b.startDate||"").localeCompare(String(a.startDate||"")); });
+        var myClasses = db.classes.filter(function(c){ return role==="maestro" ? c.teacherId===p.id : classHasAlumno(c,p.id); }).slice().sort(function(a,b){ return String(b.startDate||"").localeCompare(String(a.startDate||"")); });
         if(!myClasses.length) expandHtml = '<div class="subject-history"><p class="muted" style="margin:.45rem 0">'+(role==="maestro" ? "Este maestro todavía no ha impartido ninguna clase." : "Este alumno todavía no lleva ninguna materia.")+"</p></div>";
         else expandHtml = '<div class="subject-history">'+myClasses.map(function(c){
           var s = subjectById(c.subjectId);
@@ -4597,7 +4598,7 @@ function adminEstatus(){
   var html = "";
   var sel = ui.statusStudent ? userById(ui.statusStudent) : null;
   if(sel){
-    var myClasses = db.classes.filter(function(c){return c.studentIds.indexOf(sel.id)>=0;});
+    var myClasses = db.classes.filter(function(c){return classHasAlumno(c,sel.id);});
     var rows = myClasses.map(function(c){
       var s=subjectById(c.subjectId), t=userById(c.teacherId), g=finalGrade(c.id,sel.id);
       return "<tr><td data-label='Materia'><b>"+esc(s?s.name:"")+"</b>"+(classNameClean(c)?"<br><span class='muted small'>"+esc(classNameClean(c))+"</span>":"")+"</td><td data-label='Maestro'>"+esc(t?t.name:"—")+"</td><td class='num' data-label='Calificación'><b>"+(g==null?"—":g)+"</b></td></tr>";
@@ -4616,7 +4617,7 @@ function adminEstatus(){
   groups.forEach(function(g){
     var inGroup = students.filter(function(s){return (s.status||"Activo")===g;});
     var rowsHtml = inGroup.map(function(s){
-      var n = db.classes.filter(function(c){return c.studentIds.indexOf(s.id)>=0;}).length;
+      var n = db.classes.filter(function(c){return classHasAlumno(c,s.id);}).length;
       return '<div class="list-row person-row"><div class="person-head"><div class="avatar" style="width:2.1rem;height:2.1rem;font-size:.8rem">'+initials(s.name)+'</div><div class="grow"><b class="person-name">'+esc(s.name)+'</b><div class="muted person-detail">Usuario: '+esc(s.username)+" · "+n+' materia(s) · '+esc(s.church||"")+'<br>Cuatrimestre: '+esc(studentTermInfo(s.id).label)+'</div></div></div><div class="person-actions"><button class="btn small" data-student-detail="'+s.id+'">Ver materias</button></div></div>';
     }).join("");
     var plural = {"Activo":"Activos","Inactivo":"Inactivos","Licencia":"En licencia","Graduado":"Graduados"}[g];
@@ -5371,7 +5372,7 @@ function viewCarnet(){
     optsHtml+"</select></div></div>";
   if(sel){
     var st = userById(sel);
-    var myClasses = db.classes.filter(function(c){return c.studentIds.indexOf(sel)>=0;});
+    var myClasses = db.classes.filter(function(c){return classHasAlumno(c,sel);});
     var rows = myClasses.map(function(c){
       var s=subjectById(c.subjectId), t=userById(c.teacherId), g=finalGrade(c.id,sel);
       return "<tr><td data-label='Materia'><b>"+esc(s?s.name:"")+"</b></td><td data-label='Maestro'>"+esc(t?t.name:"—")+"</td><td class='num' data-label='Calificación'><b>"+(g==null?"—":g)+"</b></td></tr>";
@@ -5403,7 +5404,7 @@ function bindCarnet(){
 }
 function carnetData(studentId){
   var st = userById(studentId); if(!st) return null;
-  var myClasses = db.classes.filter(function(c){return c.studentIds.indexOf(studentId)>=0;});
+  var myClasses = db.classes.filter(function(c){return classHasAlumno(c,studentId);});
   var rows = myClasses.map(function(c){
     var s=subjectById(c.subjectId), t=userById(c.teacherId), g=finalGrade(c.id,studentId);
     return {subject:s?s.name:"", className:classNameClean(c), code:s?s.code:"", teacher:t?t.name:"", grade:g};
@@ -5468,7 +5469,7 @@ function downloadXLS(filename, tableHtml, titleRows){
 }
 function exportCarnet(studentId){
   var st = userById(studentId); if(!st) return;
-  var myClasses = db.classes.filter(function(c){return c.studentIds.indexOf(studentId)>=0;});
+  var myClasses = db.classes.filter(function(c){return classHasAlumno(c,studentId);});
   var rows = myClasses.map(function(c){
     var s=subjectById(c.subjectId), t=userById(c.teacherId), g=finalGrade(c.id,studentId);
     return "<tr><td>"+esc(s?s.name:"")+"</td><td>"+esc(classNameClean(c))+"</td><td>"+esc(t?t.name:"")+"</td><td>"+(g==null?"—":g)+"</td></tr>";
@@ -6245,7 +6246,7 @@ function openCreateAssignmentModal(editId){
 }
 function openSubmitModal(preselectAssignmentId){
   var u = me();
-  var classes = db.classes.filter(function(c){return c.studentIds.indexOf(u.id)>=0 && c.status==="activa";});
+  var classes = db.classes.filter(function(c){return classHasAlumno(c,u.id) && c.status==="activa";});
   if(!classes.length){ toast("No tienes clases activas."); return; }
   var startClass = classes[0];
   if(preselectAssignmentId){ var pa = assignmentById(preselectAssignmentId); if(pa) startClass = classById(pa.classId) || startClass; }
@@ -6354,7 +6355,7 @@ function salasForUser(){
   var list = currentSalas();
   if(u.role === "maestro") return list.filter(function(s){ return s.maestroId === u.id; });
   if(u.role === "alumno"){
-    var myClassIds = db.classes.filter(function(c){ return c.studentIds.indexOf(u.id) >= 0; }).map(function(c){ return c.id; });
+    var myClassIds = db.classes.filter(function(c){ return classHasAlumno(c,u.id); }).map(function(c){ return c.id; });
     return list.filter(function(s){ return !s.claseId || myClassIds.indexOf(s.claseId) >= 0; });
   }
   return list;
