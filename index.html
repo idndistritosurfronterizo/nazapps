@@ -1390,8 +1390,17 @@ var syncLastPushedWriteId = "";
 var syncDocRef = null; /* documento legado nazapps/estado (adaptador puerta segura) */
 var syncMetaRef = null;
 var syncReady = false;
-var syncInitialPromise = null, syncInitialResolve = null;
-function syncInitialDone(){ if(syncInitialResolve){ var r=syncInitialResolve; syncInitialResolve=null; r(); } }
+var syncInitialState = "pending"; /* pending | ready | failed: el login nunca valida antes de ready */
+var syncInitialPromise = new Promise(function(res){ window.__syncInitialResolve=res; });
+function syncInitialDone(ok){
+  syncInitialState = ok ? "ready" : "failed";
+  if(window.__syncInitialResolve){ var r=window.__syncInitialResolve; window.__syncInitialResolve=null; r(syncInitialState); }
+}
+function syncInitialReset(){
+  if(syncInitialState === "ready") return;
+  syncInitialState = "pending";
+  syncInitialPromise = new Promise(function(res){ window.__syncInitialResolve=res; });
+}
 var syncLastSynced = null; /* foto {entidad:{clave:huella}} de lo confirmado en registros */
 var syncPushInFlight = false;
 var syncPushQueued = false;
@@ -1626,6 +1635,7 @@ function armFirebaseRetry(){
   window.addEventListener("online", retryFirebaseInit);
 }
 function retryFirebaseInit(){
+  syncInitialReset();
   loadFirebaseScripts(function(){
     initCloudSync();
     initSalas();
@@ -1646,14 +1656,20 @@ function loadFirebaseScripts(done){
     var s = document.createElement("script");
     s.src = urls[i]; i++;
     s.onload = next;
-    s.onerror = function(){};
+    s.onerror = next;
     document.head.appendChild(s);
   })();
 }
 function initCloudSync(){
-  if(!syncInitialPromise) syncInitialPromise = new Promise(function(res){ syncInitialResolve=res; });
   loadSyncMeta();
-  if(typeof firebase === "undefined" || !firebase.firestore){ armFirebaseRetry(); syncInitialDone(); return; }
+  if(typeof firebase === "undefined" || !firebase.firestore){
+    armFirebaseRetry();
+    loadFirebaseScripts(function(){
+      if(typeof firebase !== "undefined" && firebase.firestore) initCloudSync();
+      else syncInitialDone(false);
+    });
+    return;
+  }
   if(syncReady || syncFs) return;
   try{
     if(!firebase.apps.length) firebase.initializeApp(FS_CONFIG);
@@ -1715,12 +1731,12 @@ function initCloudSync(){
         saveSyncMeta();
       }
       attachRecordListeners();
-      syncInitialDone();
+      syncInitialDone(true);
       window.addEventListener("online", function(){ pushCloud(); });
       document.addEventListener("visibilitychange", function(){ if(document.hidden && syncPushTimer) pushCloud(); });
       window.addEventListener("pagehide", function(){ if(syncPushTimer) pushCloud(); });
-    }, function(){ syncFs = null; armFirebaseRetry(); syncInitialDone(); });
-  }catch(e){ syncFs = null; armFirebaseRetry(); syncInitialDone(); }
+    }, function(){ syncFs = null; armFirebaseRetry(); syncInitialDone(false); });
+  }catch(e){ syncFs = null; armFirebaseRetry(); syncInitialDone(false); }
 }
 
 /* ---------------- Notificaciones push (Firebase Cloud Messaging) ----------------
@@ -1788,7 +1804,7 @@ function secureLogin(usr, pw){
   return fetch(TUNEL_WORKER_URL + "/api/auth/login", { method:"POST",
     headers:{ "content-type":"application/json" },
     body: JSON.stringify({ username: usr, password: pw })
-  }).then(function(r){ return r.json().then(function(d){ if(!r.ok || d.ok===false){ var e=new Error(d.message || d.code || ("HTTP "+r.status)); e.code=d.code||""; throw e; } return d; }); });
+  }).then(function(r){ return r.json().then(function(d){ if(!r.ok || d.ok===false){ var e=new Error(d.message || d.code || ("HTTP "+r.status)); e.code=d.code||""; e.status=r.status; throw e; } return d; }); });
 }
 
 var TUNEL_TTL_HORAS = 72; /* vencimiento del link de un solo uso (máx. del Worker) */
@@ -6264,16 +6280,31 @@ function init(){
     e.preventDefault();
     var usr = document.getElementById("loginUser").value.trim();
     var pw = document.getElementById("loginPass").value;
-    if(syncInitialPromise && !syncReady && !window.__syncWaitDone){
+    if(syncInitialState !== "ready"){
       var errW = document.getElementById("loginError");
       var btnW = e.target.querySelector("button[type=submit]");
+      if(window.__loginWaiting) return;
+      if(navigator.onLine === false){
+        if(errW){ errW.textContent="Sin internet. Revisa tu conexión e inténtalo de nuevo."; errW.classList.remove("hidden"); }
+        return;
+      }
+      window.__loginWaiting=true;
       if(errW){ errW.textContent="Cargando datos, un momento…"; errW.classList.remove("hidden"); }
       if(btnW) btnW.disabled=true;
-      window.__syncWaitDone=true;
-      Promise.race([syncInitialPromise, new Promise(function(res){ setTimeout(res, 10000); })]).then(function(){
+      if(syncInitialState === "failed"){ syncInitialReset(); initCloudSync(); }
+      var waitTimeout = new Promise(function(res){ setTimeout(function(){ res("timeout"); }, 30000); });
+      Promise.race([syncInitialPromise, waitTimeout]).then(function(state){
+        window.__loginWaiting=false;
         if(btnW) btnW.disabled=false;
-        if(errW) errW.classList.add("hidden");
-        document.getElementById("loginForm").requestSubmit();
+        if(state === "ready" && syncReady){
+          if(errW) errW.classList.add("hidden");
+          document.getElementById("loginForm").requestSubmit();
+        } else if(errW){
+          errW.textContent = (navigator.onLine === false)
+            ? "Sin internet. Revisa tu conexión e inténtalo de nuevo."
+            : "No se pudieron cargar los datos. Revisa tu conexión a internet e inténtalo de nuevo.";
+          errW.classList.remove("hidden");
+        }
       });
       return;
     }
@@ -6307,8 +6338,12 @@ function init(){
             : "Si olvidaste la contraseña de programador, un director puede restablecerla aquí al momento con su usuario y contraseña. La anterior dejará de servir y quedará registrado. No hay tarjeta en el Panel del director.";
           if(panel) panel.classList.remove("hidden");
           errS.textContent = (e && e.code==="programador_no_activado") ? "La cuenta programador todavía no está activada." : "Usuario o contraseña incorrectos. Revisa los datos e inténtalo de nuevo.";
+        } else if(e && (e.status===401 || e.code==="login_invalid")){
+          errS.textContent = "Usuario o contraseña incorrectos. Revisa los datos e inténtalo de nuevo.";
+        } else if(navigator.onLine === false){
+          errS.textContent = "Sin internet. Revisa tu conexión e inténtalo de nuevo.";
         } else {
-          errS.textContent = "No se pudo entrar. Revisa tu usuario y contraseña, o tu conexión a internet.";
+          errS.textContent = "No se pudo entrar por un problema de conexión o del servidor. Inténtalo de nuevo.";
         }
         errS.classList.remove("hidden");
       });
