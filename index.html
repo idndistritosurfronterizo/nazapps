@@ -4392,10 +4392,12 @@ var ROLE_PLURAL = {alumno:"Alumnos", maestro:"Maestros", admin:"Administradores"
    NO se escribe en el HTML del renglón) y botón «Ver»/«Ocultar» que lo
    muestra solo al tocarlo, buscándolo en ese momento. Al volver a
    renderizar la vista, regresa a puntitos. */
+var revealedPasswords={};
 function passwordHtml(p){
   if(!p || (!p.password && !p.hasPassword)) return "<b>sin asignar</b>";
-  return '<span class="pass-wrap"><b class="pass-value" aria-label="Contraseña oculta">••••••••</b>'+
-    '<button type="button" class="btn pass-toggle" data-pass-toggle="'+esc(p.id)+'" aria-pressed="false" aria-label="Ver contraseña de '+esc(p.name)+'">Ver</button></span>';
+  var shown=Object.prototype.hasOwnProperty.call(revealedPasswords,p.id);
+  return '<span class="pass-wrap"><b class="pass-value"'+(shown?'':' aria-label="Contraseña oculta"')+'>'+(shown?esc(revealedPasswords[p.id]):"••••••••")+'</b>'+
+    '<button type="button" class="btn pass-toggle" data-pass-toggle="'+esc(p.id)+'" aria-pressed="'+(shown?"true":"false")+'" aria-label="'+(shown?"Ocultar":"Ver")+' contraseña de '+esc(p.name)+'">'+(shown?"Ocultar":"Ver")+'</button></span>';
 }
 function bindPasswordToggles(){
   document.querySelectorAll("[data-pass-toggle]").forEach(function(b){
@@ -4408,15 +4410,20 @@ function bindPasswordToggles(){
       if(show && SECURE_MODE){
         /* Paso 3: la contraseña no vive en esta pantalla; se pide al
            servidor al momento y queda auditoría de quién la vio. */
-        val.textContent = "…";
+        revealedPasswords[p.id]="…"; val.textContent = "…";
         secureApi("/api/auth/reveal-password", "POST", { userId: p.id, username: p.username || "" }).then(function(d){
-          val.textContent = d.password || "sin asignar";
-        }).catch(function(e){ val.textContent = "••••••••"; b.textContent="Ver"; b.setAttribute("aria-pressed","false");
+          revealedPasswords[p.id]=d.password || "sin asignar";
+          val.textContent = revealedPasswords[p.id];
+        }).catch(function(e){ delete revealedPasswords[p.id]; val.textContent = "••••••••"; b.textContent="Ver"; b.setAttribute("aria-pressed","false");
           if(!secureToken() || e.code==="forbidden" || e.code==="bad_session"){ toast("Tu sesión segura no está activa. Vuelve a entrar como administrador."); sesionSeguraVencida(); }
           else if(e.code==="password_not_assigned") toast("Esa cuenta no tiene contraseña asignada todavía.");
           else toast("No se pudo ver la contraseña. Revisa tu conexión e inténtalo de nuevo."); });
+      } else if(show) {
+        revealedPasswords[p.id]=p.password||"";
+        val.textContent = revealedPasswords[p.id];
       } else {
-        val.textContent = show ? (p.password||"") : "••••••••";
+        delete revealedPasswords[p.id];
+        val.textContent = "••••••••";
       }
       if(show) val.removeAttribute("aria-label"); else val.setAttribute("aria-label","Contraseña oculta");
       b.textContent = show ? "Ocultar" : "Ver";
