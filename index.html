@@ -1443,6 +1443,15 @@ function diffOps(fromSnap, targetDb){
   });
   return ops;
 }
+/* Anti-sobrescritura (2026-12-30): un documento legado viejo no debe
+   borrar registros en masa. Si adoptarlo implicaría muchos borrados,
+   mandan las colecciones y el legado se reescribe desde ellas. */
+function legadoBorraEnMasa(fromSnap, targetDb){
+  var ops = diffOps(fromSnap, targetDb), borrados = 0, total = 0;
+  SYNC_ENTITIES.forEach(function(ent){ total += Object.keys((fromSnap && fromSnap[ent]) || {}).length; });
+  ops.forEach(function(op){ if(op.type === "delete") borrados++; });
+  return borrados >= 5 || (total > 0 && borrados > total * 0.05);
+}
 function wrapperFor(op, writeId, nowIso){
   var rec = op.rec || {};
   return {
@@ -1600,6 +1609,7 @@ function attachRecordListeners(){
     if(!remoteDb || !remoteDb.users) return;
     if(!diffOps(snapshotOf(db), remoteDb).length){ syncLegacySeenUpdatedAt = remote.updatedAt || syncLegacySeenUpdatedAt; return; }
     syncLegacySeenUpdatedAt = remote.updatedAt || syncLegacySeenUpdatedAt;
+    if(legadoBorraEnMasa(snapshotOf(db), remoteDb)){ pushCloud(true); return; }
     adoptDb(remoteDb);
     syncMeta.hash = dbFingerprint(JSON.stringify(db));
     saveSyncMeta();
@@ -1676,10 +1686,19 @@ function initCloudSync(){
         var recDb = buildDbFromRecords(colData, meta);
         syncLastSynced = snapshotOf(recDb);
         syncLegacySeenUpdatedAt = (meta && meta.legacyUpdatedAt) || "";
-        if(legacyDb && legacy.updatedAt > syncLegacySeenUpdatedAt && diffOps(syncLastSynced, legacyDb).length){
+        var colMaxUpdatedAt = "";
+        SYNC_ENTITIES.forEach(function(ent){ (colData[ent] || []).forEach(function(w){ if(w && w.updatedAt && w.updatedAt > colMaxUpdatedAt) colMaxUpdatedAt = w.updatedAt; }); });
+        if(legacyDb && legacy.updatedAt > syncLegacySeenUpdatedAt && diffOps(syncLastSynced, legacyDb).length && !legadoBorraEnMasa(syncLastSynced, legacyDb) && !(colMaxUpdatedAt > legacy.updatedAt)){
           /* La puerta o una versión anterior escribió después del
              último reparto: manda el documento legado y se reparte. */
           adoptDb(legacyDb);
+          syncLegacySeenUpdatedAt = legacy.updatedAt;
+          pushCloud(true);
+        } else if(legacyDb && legacy.updatedAt > syncLegacySeenUpdatedAt && diffOps(syncLastSynced, legacyDb).length){
+          /* Conflicto: el legado borraría en masa o las colecciones
+             son más recientes. Mandan las colecciones y el legado se
+             reescribe desde ellas. */
+          adoptDb(recDb);
           syncLegacySeenUpdatedAt = legacy.updatedAt;
           pushCloud(true);
         } else {
