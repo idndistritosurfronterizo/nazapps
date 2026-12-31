@@ -423,6 +423,8 @@
       background:var(--btn-blue) !important;color:#ffffff !important;border-color:var(--btn-blue) !important}
   }
 .login-card>.login-logo{order:1}.login-card>.login-inst{order:2}.login-card>#loginError{order:3}.login-card>#loginForm{order:4}.login-card>#programadorRescue{order:5}
+/* Rendimiento: el navegador no pinta tarjetas fuera de pantalla */
+.card,.list-row,.programa-row{content-visibility:auto;contain-intrinsic-size:auto 72px}
 </style>
 </head>
 <body>
@@ -824,7 +826,29 @@ function studentTermInfo(studentId){
 }
 function refreshStudentTerms(){
   if(!db || !db.users) return;
-  db.users.forEach(function(u){ if(u.role==="alumno") u.term = studentTermInfo(u.id).label; });
+  /* Una sola pasada: antes studentTermInfo() barría clases y materias
+     por cada alumno (75 alumnos x todo) en cada render. */
+  var byNorm={}; (db.subjects||[]).forEach(function(x){ byNorm[normName(x.name)]=x.id; });
+  var doneBy={};
+  (db.classes||[]).forEach(function(c){
+    if(c.status!=="finalizada") return;
+    (c.studentIds||[]).forEach(function(id){ (doneBy[id]=doneBy[id]||{})[c.subjectId]=true; });
+  });
+  var porTerm={};
+  CURRICULUM.forEach(function(e){ (porTerm[e.term]=porTerm[e.term]||[]).push(e); });
+  db.users.forEach(function(u){
+    if(u.role!=="alumno") return;
+    var doneIds=doneBy[u.id]||{};
+    var fixed=parseInt(u.termFixed,10)||0; if(fixed<0)fixed=0; if(fixed>9)fixed=9;
+    var num=10;
+    for(var n=1;n<=9;n++){
+      var entries=porTerm[n]||[], done=0;
+      entries.forEach(function(e){ var sid=byNorm[normName(e.name)]; if(sid&&doneIds[sid])done++; });
+      var eff=n<fixed?entries.length:done;
+      if(eff<entries.length){ num=n; break; }
+    }
+    u.term=num<=9?termLabel(num):"Plan completo";
+  });
 }
 function isAuthorizedForSubject(studentId, subjectId){
   return (db.alerts||[]).some(function(a){ return a.studentId===studentId && a.subjectId===subjectId && a.status==="autorizada"; });
@@ -1585,30 +1609,49 @@ function adoptDb(newDb){
 /* Cambio de un solo registro llegado de otro dispositivo (o de la
    puerta vía documento legado ya repartido): se aplica solo ese
    registro, sin bajar ni repintar todo el paquete. */
-function applyRecordChange(ent, key, wrapper){
+function applyRecordChange(ent, key, wrapper, defer){
   if(!db[ent]) db[ent] = [];
+  if(wrapper && syncLastSynced && syncLastSynced[ent] && syncLastSynced[ent][key]===dbFingerprint(wrapper.data)) return false;
   var keys = recKeysFor(db[ent]);
   var idx = keys[key] ? keys[key].orden : -1;
-  if(!wrapper){ /* borrado */
-    if(idx >= 0) db[ent].splice(idx, 1);
+  if(!wrapper){
+    if(idx < 0) return false;
+    db[ent].splice(idx, 1);
   } else {
     var rec = null;
     try{ rec = JSON.parse(wrapper.data); }catch(e){}
-    if(!rec) return;
+    if(!rec) return false;
     if(idx >= 0) db[ent][idx] = rec;
     else db[ent].splice(Math.min(wrapper.orden || db[ent].length, db[ent].length), 0, rec);
   }
   if(!syncLastSynced) syncLastSynced = snapshotOf(db);
   else {
+    if(!syncLastSynced[ent]) syncLastSynced[ent]={};
     if(wrapper) syncLastSynced[ent][key] = dbFingerprint(wrapper.data);
     else delete syncLastSynced[ent][key];
   }
-  refreshStudentTerms();
-  persistLocal();
-  auditResetBaseline();
-  syncMeta.hash = dbFingerprint(JSON.stringify(db));
-  saveSyncMeta();
-  render();
+  if(defer) return true;
+  scheduleSyncFlush();
+  return true;
+}
+/* Rendimiento: los listeners entregan TODOS los registros al conectar
+   y cada cambio repintaba, guardaba en localStorage y clonaba la base
+   para auditoría. Ahora se agrupan en lote y se repinta una sola vez. */
+var syncFlushTimer=null, syncFlushPending=false;
+function scheduleSyncFlush(){
+  syncFlushPending=true;
+  if(syncFlushTimer) return;
+  syncFlushTimer=setTimeout(function(){
+    syncFlushTimer=null;
+    if(!syncFlushPending) return;
+    syncFlushPending=false;
+    refreshStudentTerms();
+    persistLocal();
+    auditResetBaseline();
+    syncMeta.hash = dbFingerprint(JSON.stringify(db));
+    saveSyncMeta();
+    if(session) render();
+  },250);
 }
 function attachRecordListeners(){
   SYNC_ENTITIES.forEach(function(ent){
@@ -1616,8 +1659,8 @@ function attachRecordListeners(){
       snap.docChanges().forEach(function(ch){
         var w = ch.doc.data();
         if(w && w.writeId && syncOwnWriteIds[w.writeId]) return; /* nuestro propio guardado */
-        if(ch.type === "removed") applyRecordChange(ent, ch.doc.id, null);
-        else applyRecordChange(ent, ch.doc.id, w);
+        var cambio = ch.type === "removed" ? applyRecordChange(ent, ch.doc.id, null, true) : applyRecordChange(ent, ch.doc.id, w, true);
+        if(cambio) scheduleSyncFlush();
       });
     }, function(){});
   });
@@ -3258,6 +3301,7 @@ function bindPageBack(){
     b.addEventListener("click",function(){ if(!navGoBack()) toast("Ya estás en la primera página de Seminapps."); });
   });
 }
+var navRenderCache="";
 function renderNav(){
   var items = navItems();
   var active = me().role==="programador" ? "pg-"+programadorTab : (ui.view==="clase" ? (me().role==="maestro"||me().role==="alumno" ? "inicio":"clases") : ui.view);
@@ -3266,8 +3310,11 @@ function renderNav(){
       return '<button type="button" data-nav="'+it.view+'" class="'+(active===it.view?"active":"")+'">'+it.icon+"<span>"+(useShort?(it.short||it.label):it.label)+"</span>"+(it.count?'<span class="count">'+it.count+"</span>":"")+"</button>";
     }).join("");
   }
-  document.getElementById("sideNav").innerHTML = navHtml(false);
-  document.getElementById("bottomNav").innerHTML = navHtml(true);
+  var sideHtml=navHtml(false), bottomHtml=navHtml(true), navKey=sideHtml+"|"+bottomHtml;
+  if(navKey===navRenderCache){ var fab0=document.getElementById("fabBtn"); if(me()&&(me().role==="maestro"||me().role==="alumno"))fab0.classList.remove("hidden"); else fab0.classList.add("hidden"); return; }
+  navRenderCache=navKey;
+  document.getElementById("sideNav").innerHTML = sideHtml;
+  document.getElementById("bottomNav").innerHTML = bottomHtml;
   ["sideNav","bottomNav"].forEach(function(id){
     document.getElementById(id).querySelectorAll("[data-nav]").forEach(function(b){
       b.addEventListener("click", function(){
@@ -3301,27 +3348,27 @@ function render(){
     document.getElementById("fabBtn").classList.add("hidden");
     root.innerHTML = navBackBarHtml()+viewProgramador(); bindPageBack(); bindProgramador(); return;
   }
-  refreshStudentTerms();
   updatePushButton();
   if(u.role==="rector" && (ui.view==="autorizaciones"||ui.view==="alumnos-estatus")) ui.view="inicio";
   renderNav();
-  if(ui.view==="inicio") root.innerHTML = viewInicio();
-  else if(ui.view==="administrar") root.innerHTML = viewAdministrar();
-  else if(ui.view==="alumnos-estatus") root.innerHTML = viewAlumnosEstatus();
-  else if(ui.view==="autorizaciones") root.innerHTML = viewAutorizaciones();
-  else if(ui.view==="clases") root.innerHTML = viewClasesAdmin();
-  else if(ui.view==="traslado") root.innerHTML = viewTraslado();
-  else if(ui.view==="auditoria") root.innerHTML = viewAuditoria();
-  else if(ui.view==="carnet") root.innerHTML = viewCarnet();
-  else if(ui.view==="historial") root.innerHTML = viewHistorial();
-  else if(ui.view==="programa") root.innerHTML = viewProgramaEstudio();
-  else if(ui.view==="porcalificar") root.innerHTML = viewPorCalificar();
-  else if(ui.view==="avisos") root.innerHTML = viewAvisos();
-  else if(ui.view==="calendario") root.innerHTML = viewCalendario();
-  else if(ui.view==="salas") root.innerHTML = viewSalas();
-  else if(ui.view==="clase") root.innerHTML = viewClase();
+  var viewHtml = "";
+  if(ui.view==="inicio") viewHtml = viewInicio();
+  else if(ui.view==="administrar") viewHtml = viewAdministrar();
+  else if(ui.view==="alumnos-estatus") viewHtml = viewAlumnosEstatus();
+  else if(ui.view==="autorizaciones") viewHtml = viewAutorizaciones();
+  else if(ui.view==="clases") viewHtml = viewClasesAdmin();
+  else if(ui.view==="traslado") viewHtml = viewTraslado();
+  else if(ui.view==="auditoria") viewHtml = viewAuditoria();
+  else if(ui.view==="carnet") viewHtml = viewCarnet();
+  else if(ui.view==="historial") viewHtml = viewHistorial();
+  else if(ui.view==="programa") viewHtml = viewProgramaEstudio();
+  else if(ui.view==="porcalificar") viewHtml = viewPorCalificar();
+  else if(ui.view==="avisos") viewHtml = viewAvisos();
+  else if(ui.view==="calendario") viewHtml = viewCalendario();
+  else if(ui.view==="salas") viewHtml = viewSalas();
+  else if(ui.view==="clase") viewHtml = viewClase();
   var syncBanner = syncInitialState==="pending" ? '<p class="muted small" style="margin:.4rem 0">Cargando datos en segundo plano… espera a que termine para editar.</p>' : (syncInitialState==="failed" ? '<p class="muted small" style="margin:.4rem 0">No se pudieron cargar los datos. Revisa tu conexión y recarga la página.</p>' : "");
-  root.innerHTML = navBackBarHtml()+syncBanner+root.innerHTML;
+  root.innerHTML = navBackBarHtml()+syncBanner+viewHtml;
   bindPageBack();
   bindView();
 }
@@ -4060,8 +4107,18 @@ function programaClassMatches(c,m){
   var classNames=[cs&&cs.name,cs&&cs.nombre,c.subjectName,c.materia].map(programaNameKey).filter(Boolean);
   return names.some(function(x){return classNames.indexOf(x)>=0;});
 }
+/* Cuentas duplicadas conocidas: la cuenta de acceso y la cuenta con
+   clases son la misma persona. No se borra ni se duplica nada: el
+   Programa lee clases/calificaciones de ambas. Daniel Renan Gonzalez
+   Hernandez (acceso, sin clases) = Daniel Renán de la Cruz Jiménez
+   (10 clases Grupo 1). */
+var ALUMNO_ALIAS={
+  "u_g1_danielrenangonzalezhernandez":"u_g2026_danielrenandelacruzjimenez",
+  "u_g2026_danielrenandelacruzjimenez":"u_g1_danielrenangonzalezhernandez"
+};
 function programaBodyHtml(stu){
   var prog=programaNombre(stu.program), max=programaMax(stu.program);
+  var stuIds=[stu.id]; if(ALUMNO_ALIAS[stu.id]) stuIds.push(ALUMNO_ALIAS[stu.id]);
   /* Índices de una sola pasada: sin finalGrade() ni barridos por materia,
      para que cambiar de alumno no congele la pantalla. */
   var subjById={}, byCode={}, byName={};
@@ -4072,13 +4129,13 @@ function programaBodyHtml(stu){
   });
   var gradeByClass={};
   (db.gradeRequests||[]).forEach(function(r){
-    if(r.studentId===stu.id && r.classId && r.status==="autorizada"){
+    if(stuIds.indexOf(r.studentId)>=0 && r.classId && r.status==="autorizada"){
       var g=Number(r.grade); if(!isNaN(g)) gradeByClass[r.classId]=Math.min(100,Math.max(0,g));
     }
   });
   var porMateria={};
   db.classes.forEach(function(c){
-    if((c.studentIds||[]).indexOf(stu.id)<0 && !(c.id in gradeByClass)) return;
+    if(!(c.studentIds||[]).some(function(id){return stuIds.indexOf(id)>=0;}) && !(c.id in gradeByClass)) return;
     var cs=subjById[c.subjectId], m=cs||null;
     if(!m){
       var codes=[c.code,c.codigo,c.codigoLic,c.subjectCode].map(programaCode);
