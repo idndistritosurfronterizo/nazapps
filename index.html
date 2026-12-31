@@ -6169,14 +6169,18 @@ function noticeItem(item, kind){
   if(kind==="pend") right = '<button class="btn small gold" data-submit-for="'+a.id+'">Entregar</button>';
   if(kind==="rej") right = '<button class="btn small gold" data-submit-for="'+a.id+'">Corregir</button>';
   if(kind==="grad" && sub) right = '<span class="grade-big">'+sub.grade+'</span>';
-  if(kind==="exam") return '<div class="list-row"><div class="grow"><b>'+esc(a.title||"Examen")+'</b><div class="muted">'+esc(s?s.name:"")+'</div><div class="muted small">Fecha del examen: <b>'+fmtDate(a.examDate||a.due)+'</b></div></div></div>';
+  if(kind==="exam"){ var graded = sub && sub.status==="calificada" && sub.grade!=null;
+    return '<div class="list-row"><div class="grow"><b>'+esc(a.title||"Examen")+'</b><div class="muted">'+esc(s?s.name:"")+'</div><div class="muted small">'+(graded ? "Calificada"+(sub.comment?": \u201c"+esc(sub.comment)+"\u201d":"") : "Fecha del examen: <b>"+fmtDate(a.examDate||a.due)+"</b>")+'</div></div>'+(graded ? '<span class="grade-big">'+sub.grade+'</span>' : "")+'</div>'; }
   return '<div class="list-row"><div class="grow"><b>'+esc(itemTitle(a))+'</b><div class="muted">'+esc(s?s.name:"")+" · "+esc(unitById(a.unitId)?unitById(a.unitId).title:"")+'</div>'+
     '<div class="muted small">'+(kind==="pend" ? "Entrega límite: "+fmtDateTime(a.due) : kind==="del" ? "Entregada el "+fmtDate(sub.date)+(isLateSubmission(sub,a)?" · <b>Entregada tarde</b>":"") : kind==="rej" ? "Rechazada"+(sub.comment?": “"+esc(sub.comment)+"”":"") : "Calificada"+(sub.comment?": “"+esc(sub.comment)+"”":""))+'</div></div>'+right+"</div>";
 }
 function viewAvisos(){
   var u = me(); var n = studentNotices(u.id);
   function group(title, items, kind, emptyMsg){
-    return '<div class="card"><h3>'+title+' ('+items.length+')</h3>'+(items.length ? items.map(function(it){return noticeItem(it,kind);}).join("") : '<p class="muted">'+emptyMsg+"</p>")+"</div>";
+    /* Marco 2026-12-31: el (n) de Exámenes cuenta solo los que aún no
+       tienen calificación; ya calificado, se quita el conteo. */
+    var count = kind==="exam" ? items.filter(function(it){ return !(it.sub && it.sub.status==="calificada" && it.sub.grade!=null); }).length : items.length;
+    return '<div class="card"><h3>'+title+(count ? ' ('+count+')' : '')+'</h3>'+(items.length ? items.map(function(it){return noticeItem(it,kind);}).join("") : '<p class="muted">'+emptyMsg+"</p>")+"</div>";
   }
   return '<h1 class="page-title">Avisos</h1><p class="page-sub">El estado de todas tus tareas en tus clases activas.</p>'+
     group("Exámenes", n.examenes||[], "exam", "Sin exámenes programados.")+
