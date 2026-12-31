@@ -481,8 +481,8 @@
 
 <!-- ===== Control Escolar Virtual (Marco, 2026-12-25) ===== -->
 <style>
-#cevBtn{position:fixed;right:.6rem;left:auto;bottom:5.6rem;z-index:55;width:4.6rem;height:7.2rem;border-radius:18px;border:2px solid #ffffff;background:#ffffff;box-shadow:0 8px 22px rgba(0,0,0,.25);padding:.25rem;overflow:hidden;cursor:pointer}
-#cevBtn img{width:100%;height:100%;object-fit:contain;object-position:center;display:block}
+#cevBtn{position:fixed;right:.6rem;left:auto;bottom:5.6rem;touch-action:none;cursor:grab;z-index:55;width:4.6rem;height:7.2rem;border-radius:18px;border:2px solid #ffffff;background:#ffffff;box-shadow:0 8px 22px rgba(0,0,0,.25);padding:.25rem;overflow:hidden;cursor:pointer}
+#cevBtn img{width:100%;height:100%;object-fit:contain;object-position:center;display:block;pointer-events:none;-webkit-user-drag:none;user-select:none}
 @media(min-width:821px){#cevBtn{bottom:1.6rem}}
 #cevPanel{position:fixed;right:1rem;left:auto;bottom:13.4rem;z-index:56;width:min(28rem,calc(100vw - 1.5rem));max-height:min(80dvh,44rem);display:flex;flex-direction:column;background:#ffffff;color:#111111;border:1px solid #d8dee8;border-radius:18px;box-shadow:0 18px 45px rgba(0,0,0,.28);overflow:hidden}
 @media(min-width:821px){#cevPanel{bottom:9.4rem}}
@@ -497,6 +497,7 @@
 .cev-form{display:flex;gap:.5rem;padding:.7rem;border-top:1px solid #e5e9f0}
 .cev-form input{flex:1;min-width:0;border:1px solid #cfd8e6;border-radius:999px;padding:.65rem .85rem;font-size:1rem;color:#111111;background:#ffffff}
 .cev-form button{background:#ffffff;color:#111111;border:1px solid #cfd8e6;border-radius:999px;padding:.65rem 1rem;font-weight:800;cursor:pointer}
+.cev-actions{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.55rem}.cev-actions button{background:#ffffff;color:#0a357e;border:2px solid #0f4fb8;border-radius:999px;padding:.45rem .85rem;font-weight:800;cursor:pointer;font-size:.9rem}.cev-actions button:active{background:#0f4fb8;color:#ffffff}.cev-actions button:disabled{opacity:.5;cursor:default}
 .cev-credit{padding:.45rem .8rem .7rem;text-align:center;font-size:.75rem;color:#555;border-top:1px solid #eef1f6}
 @media print{#cevBtn,#cevPanel{display:none!important}}
 
@@ -508,7 +509,7 @@
 #cevClose:active,.cev-form button:active,.cev-form button.active{background:#0f4fb8 !important;color:#ffffff !important;border-color:#0f4fb8 !important}
 #cevClose:focus-visible,.cev-form button:focus-visible,#cevBtn:focus-visible{outline:3px solid #f59e0b;outline-offset:2px}
 </style>
-<button id="cevBtn" type="button" hidden aria-label="Abrir Control Escolar Virtual"><img id="cevBtnImg" alt="Control Escolar Virtual"></button>
+<button id="cevBtn" type="button" hidden aria-label="Abrir Control Escolar Virtual. Arrástrame para moverme si tapo algo" title="Tócame para ayuda · Arrástrame para moverme"><img id="cevBtnImg" alt="Control Escolar Virtual"></button>
 <section id="cevPanel" hidden aria-label="Control Escolar Virtual">
   <div class="cev-head"><img id="cevHeadImg" alt="Control Escolar Virtual"><div><b>Control Escolar Virtual</b><span id="cevRole">Ayuda de Seminapps</span></div><button id="cevClose" type="button" aria-label="Cerrar">×</button></div>
   <div id="cevBody"></div>
@@ -609,15 +610,30 @@ var role=null;
 function norm(s){return String(s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");}
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
 function addMsg(text,me){var d=document.createElement("div");d.className="cev-msg"+(me?" me":"");d.textContent=text;body.appendChild(d);body.scrollTop=body.scrollHeight;}
-var lastTopic=null;
+var lastTopic=null,lastQuestion="",awaitingHelpMsg=false;
+var POS_KEY="cev_pos_v1",customPos=null;
+try{var _p=JSON.parse(localStorage.getItem(POS_KEY)||"null");if(_p&&typeof _p.x==="number"&&typeof _p.y==="number")customPos=_p;}catch(e){}
+function clampPos(){if(!customPos)return;var w=btn.offsetWidth||74,h=btn.offsetHeight||115;customPos.x=Math.max(4,Math.min(window.innerWidth-w-4,customPos.x));customPos.y=Math.max(4,Math.min(window.innerHeight-h-4,customPos.y));}
+function applyPos(){if(!customPos)return;clampPos();btn.style.left=customPos.x+"px";btn.style.top=customPos.y+"px";btn.style.right="auto";btn.style.bottom="auto";positionPanel();}
+function positionPanel(){if(!customPos||panel.hidden)return;var bw=btn.offsetWidth||74,bh=btn.offsetHeight||115,pw=Math.min(448,window.innerWidth-24);var left=Math.max(8,Math.min(window.innerWidth-pw-8,customPos.x+bw-pw));panel.style.left=left+"px";panel.style.right="auto";panel.style.width=pw+"px";var ph=panel.offsetHeight||400;var top=customPos.y-ph-10;if(top<8)top=Math.min(window.innerHeight-ph-8,customPos.y+bh+10);panel.style.top=Math.max(8,top)+"px";panel.style.bottom="auto";}
+window.addEventListener("resize",function(){applyPos();});
+var drag=null,suppressClick=false;
+btn.addEventListener("pointerdown",function(e){drag={id:e.pointerId,sx:e.clientX,sy:e.clientY,ox:btn.getBoundingClientRect().left,oy:btn.getBoundingClientRect().top,moved:false};try{btn.setPointerCapture(e.pointerId);}catch(err){}});
+btn.addEventListener("pointermove",function(e){if(!drag||e.pointerId!==drag.id)return;var dx=e.clientX-drag.sx,dy=e.clientY-drag.sy;if(!drag.moved&&Math.hypot(dx,dy)<7)return;drag.moved=true;customPos={x:drag.ox+dx,y:drag.oy+dy};applyPos();e.preventDefault();});
+function endDrag(e){if(!drag||e.pointerId!==drag.id)return;if(drag.moved){suppressClick=true;clampPos();try{localStorage.setItem(POS_KEY,JSON.stringify(customPos));}catch(err){}positionPanel();setTimeout(function(){suppressClick=false;},350);}drag=null;}
+btn.addEventListener("pointerup",endDrag);btn.addEventListener("pointercancel",endDrag);
+function askSolved(){var d=document.createElement("div");d.className="cev-msg";var t=document.createElement("div");t.textContent="¿Respondí lo que buscabas?";d.appendChild(t);var ac=document.createElement("div");ac.className="cev-actions";var si=document.createElement("button");si.type="button";si.textContent="Sí, gracias";var no=document.createElement("button");no.type="button";no.textContent="No, enviar mensaje";si.addEventListener("click",function(){si.disabled=true;no.disabled=true;addMsg("Qué bueno. Aquí estoy para lo que necesites.",false);});no.addEventListener("click",function(){si.disabled=true;no.disabled=true;startHelpMsg();});ac.appendChild(si);ac.appendChild(no);d.appendChild(ac);body.appendChild(d);body.scrollTop=body.scrollHeight;}
+function startHelpMsg(){awaitingHelpMsg=true;addMsg("Con gusto. Escríbeme tu duda o solicitud y la envío al administrador y al programador.",false);var inp=document.getElementById("cevInput");inp.placeholder="Escribe tu mensaje…";inp.focus();}
+function sendHelpMsg(text){awaitingHelpMsg=false;document.getElementById("cevInput").placeholder="Pregunta aquí…";try{var u=(typeof me==="function")?me():null;if(!Array.isArray(db.helpMessages))db.helpMessages=[];db.helpMessages.push({id:uid("hm"),fromId:u?u.id:"",fromName:u?u.name:"Usuario",fromRole:u?u.role:role,campusId:u?(u.campusId||"tapachula"):"tapachula",topic:lastTopic?lastTopic[0]:"",question:lastQuestion||"",text:text,createdAt:new Date().toISOString(),status:"pendiente",readByAdmin:false,readByProgramador:false});saveDB();addMsg("Listo, tu mensaje llegó al administrador y al programador. Te atenderán en cuanto lo vean.",false);}catch(e){addMsg("No pude enviar el mensaje en este momento. Revisa tu conexión e inténtalo de nuevo.",false);}}
 function renderHelp(){
  body.innerHTML=""; lastTopic=null; if(!role||!DATA[role])return;
  addMsg(DATA[role].hello,false);
  addMsg("Temas que te puedo explicar:\n"+DATA[role].qa.map(function(p,i){return (i+1)+". "+p[0];}).join("\n")+"\n\nEscríbeme el tema o tu pregunta, por ejemplo «¿para qué sirve?» después de un tema y te sigo explicando ese mismo.",false);
 }
 function answer(q){
+ var _n=norm(q);if(/(enviar|mandar|dejar) (un )?mensaje|mensaje al (administrador|programador)|hablar con el (administrador|programador)|no me sirvio|no respondiste|no es lo que buscaba/.test(_n)){startHelpMsg();return;}
  var STOP={como:1,donde:1,cuando:1,para:1,quiero:1,puedo:1,hago:1,hacer:1,una:1,uno:1,los:1,las:1,del:1,con:1,por:1,que:1,esta:1,este:1,esto:1,mis:1,tu:1,me:1,se:1,en:1,de:1,la:1,el:1,al:1,un:1,y:1,o:1,a:1};
- var n=norm(q); var num=parseInt(n,10); if(!isNaN(num)&&String(num)===n.trim()&&DATA[role].qa[num-1]){lastTopic=DATA[role].qa[num-1];addMsg(lastTopic[1],false);return;} var words=n.split(/[^a-z0-9]+/).filter(function(w){return w.length>2&&!STOP[w];});
+ var n=norm(q); var num=parseInt(n,10); if(!isNaN(num)&&String(num)===n.trim()&&DATA[role].qa[num-1]){lastTopic=DATA[role].qa[num-1];addMsg(lastTopic[1],false);askSolved();return;} var words=n.split(/[^a-z0-9]+/).filter(function(w){return w.length>2&&!STOP[w];});
  function stemHit(w,k){if(w===k)return 3;var i=0;while(i<w.length&&i<k.length&&w[i]===k[i])i++;return i>=5?2:0;}
  var best=null,score=0;
  DATA[role].qa.forEach(function(pair){
@@ -639,11 +655,11 @@ function answer(q){
  });
  var follow=/^(y )?(para que sirve|pera para que sirve|para que|pera|y eso|eso para que|y luego|y despues|explicame( mas)?|mas|si|ok|va|como se hace|donde esta|cuando es)[?.! ]*$/.test(n.trim())||words.length===0;
  if(follow&&lastTopic){
-   if(/para que|pera/.test(n)){var mm=lastTopic[1].match(/Para qué sirve: ([^\n]+)/);addMsg("De «"+lastTopic[0]+"»: "+(mm?mm[1]:lastTopic[1]),false);return;}
-   addMsg("Seguimos con «"+lastTopic[0]+"»:\n\n"+lastTopic[1],false);return;
+   if(/para que|pera/.test(n)){var mm=lastTopic[1].match(/Para qué sirve: ([^\n]+)/);addMsg("De «"+lastTopic[0]+"»: "+(mm?mm[1]:lastTopic[1]),false);askSolved();return;}
+   addMsg("Seguimos con «"+lastTopic[0]+"»:\n\n"+lastTopic[1],false);askSolved();return;
  }
- if(best&&score>0){lastTopic=best;addMsg(best[1],false);return;}
- addMsg("Te ayudo con gusto. Puedo explicarte estos temas:\n"+DATA[role].qa.map(function(p,i){return (i+1)+". "+p[0];}).join("\n")+"\n\nEscríbeme el número, el tema o tu pregunta completa, por ejemplo «¿para qué sirve Activar notificaciones?» o «¿cómo califico una tarea?».",false);
+ if(best&&score>0){lastTopic=best;addMsg(best[1],false);askSolved();return;}
+ addMsg("Te ayudo con gusto. Puedo explicarte estos temas:\n"+DATA[role].qa.map(function(p,i){return (i+1)+". "+p[0];}).join("\n")+"\n\nEscríbeme el número, el tema o tu pregunta completa, por ejemplo «¿para qué sirve Activar notificaciones?» o «¿cómo califico una tarea?». Y si no encuentras lo que buscas, dime «enviar mensaje» y lo mando al administrador y al programador.",false);askSolved();
 }function syncRole(){
  var app=document.getElementById("appView"),who=document.getElementById("whoRole");
  var label=who?who.textContent.trim():"";
@@ -651,7 +667,7 @@ function answer(q){
  var r=(!app||app.classList.contains("hidden"))?null:(map[label]||null);
  if(r!==role){role=r;panel.hidden=true;renderHelp();}
  if(role){
-   btn.hidden=false; var cevLeft=(role==="maestro"||role==="alumno"); btn.classList.toggle("cev-left",cevLeft); panel.classList.toggle("cev-left",cevLeft);
+   btn.hidden=false; var cevLeft=(role==="maestro"||role==="alumno"); btn.classList.toggle("cev-left",cevLeft); panel.classList.toggle("cev-left",cevLeft); if(customPos)applyPos();
    var src=IMG[role==="super"?"director":role];
    var bi=document.getElementById("cevBtnImg"),hi=document.getElementById("cevHeadImg"),rl=document.getElementById("cevRole");
    if(bi.getAttribute("src")!==src)bi.src=src;
@@ -659,11 +675,11 @@ function answer(q){
    var rt="Ayuda para "+DATA[role].label; if(rl.textContent!==rt)rl.textContent=rt;
  }else{btn.hidden=true;panel.hidden=true;}
 }
-btn.addEventListener("click",function(){panel.hidden=!panel.hidden;if(!panel.hidden&&!body.children.length)renderHelp();});
+btn.addEventListener("click",function(){if(suppressClick)return;panel.hidden=!panel.hidden;if(!panel.hidden){if(!body.children.length)renderHelp();positionPanel();}});
 document.getElementById("cevClose").addEventListener("click",function(){panel.hidden=true;});
 document.getElementById("cevForm").addEventListener("submit",function(e){
  e.preventDefault();var inp=document.getElementById("cevInput"),q=inp.value.trim();if(!q||!role)return;
- inp.value="";addMsg(q,true);answer(q);
+ inp.value="";addMsg(q,true);if(awaitingHelpMsg){sendHelpMsg(q);return;}lastQuestion=q;answer(q);
 });
 new MutationObserver(syncRole).observe(document.body,{subtree:true,attributes:true,attributeFilter:["class"],childList:true,characterData:true});
 syncRole();
@@ -1180,7 +1196,7 @@ function seed(){
     C.teo.studentIds.forEach(function(sid,j){ rec[sid] = ((i+j)%6===2) ? "ausente" : "presente"; });
     ATT.push({id:"att_t"+i,classId:C.teo.id,date:d,records:rec});
   });
-  return { campuses:[{id:"tapachula",name:"Campus Tapachula",city:"Tapachula",logo:""}], users:Object.values(U), subjects:Object.values(S), classes:Object.values(C), units:UN, assignments:AS, submissions:SUB, attendance:ATT, alerts:[], gradeRequests:[], transfers:[], curriculumV:1 };
+  return { campuses:[{id:"tapachula",name:"Campus Tapachula",city:"Tapachula",logo:""}], users:Object.values(U), subjects:Object.values(S), classes:Object.values(C), units:UN, assignments:AS, submissions:SUB, attendance:ATT, alerts:[], gradeRequests:[], transfers:[], helpMessages:[], curriculumV:1 };
 }
 function sanitizePasswords(target){ (target&&target.users||[]).forEach(function(u){ if(u.password){ u.hasPassword=true; u.password=""; } }); return target; }
 function persistLocal(){ sanitizePasswords(db); try{ localStorage.setItem(DB_KEY, JSON.stringify(db)); }catch(e){ toast("No se pudo guardar en este navegador."); } }
@@ -1431,7 +1447,7 @@ function auditReportSaveDiff(){
    Modo prueba: abrir con ?prueba=paso2 usa colecciones naz2prueba_*
    y el documento estado_prueba_paso2, sin tocar producción. */
 var SYNC_META_KEY = "nazapps_syncmeta_v5";
-var SYNC_ENTITIES = ["campuses","users","subjects","classes","units","assignments","submissions","attendance","alerts","gradeRequests","transfers"];
+var SYNC_ENTITIES = ["campuses","users","subjects","classes","units","assignments","submissions","attendance","alerts","gradeRequests","transfers","helpMessages"];
 var SYNC_CAMPUS_ID = "tapachula"; /* campus actual; cada seminario nuevo tendrá el suyo */
 var syncPrueba = /[?&]prueba=paso2\b/.test(location.search || "");
 var SYNC_PREFIX = syncPrueba ? "naz2prueba_" : "naz2_";
@@ -2286,6 +2302,7 @@ function ensureCampusesClient(target){
   (target.users||[]).forEach(function(u){ if(!u.campusId) u.campusId = u.role==="rector" ? "nacional" : "tapachula"; });
   (target.classes||[]).forEach(function(c){ if(!c.campusId) c.campusId = "tapachula"; });
   if(!Array.isArray(target.transfers)) target.transfers = [];
+  if(!Array.isArray(target.helpMessages)) target.helpMessages = [];
   return target;
 }
 function isRectorUser(u){ return !!u && u.role==="rector"; }
@@ -3178,6 +3195,7 @@ function navItems(){
   if(u.role==="programador") return [
     {view:"pg-rescate",label:"Rescate",short:"Rescate",icon:ICONS.rescate},
     {view:"pg-auditoria",label:"Auditoría",short:"Auditoría",icon:ICONS.auditoria},
+    {view:"pg-mensajes",label:"Mensajes",short:"Mensajes",icon:ICONS.avisos,count:helpPendingCount()},
     {view:"pg-crear-rector",label:"Crear un rector",short:"Rector",icon:ICONS.cuenta}
   ];
   if(isCampusAdminUser(u)){
@@ -3191,6 +3209,7 @@ function navItems(){
       items.push({view:"autorizaciones",label:"Autorizaciones",short:"Autorizar",icon:ICONS.avisos,count:pendingAlertsCount()+pendingGradeRequestsCount()});
       items.push({view:"alumnos-estatus",label:"Alumnos por estatus",short:"Estatus",icon:ICONS.cuenta});
     }
+    if(u.role==="admin") items.push({view:"mensajes",label:"Mensajes",short:"Mensajes",icon:ICONS.avisos,count:helpPendingCount()});
     items.push({view:"clases",label:"Clases",short:"Clases",icon:ICONS.clases});
     items.push({view:"traslado",label:"Traslado",short:"Traslado",icon:ICONS.traslado}); /* Marco 2026-12-20 foto rector celular: Traslado visible también en barra inferior */
     if(u.role==="super"||u.role==="rector") items.push({view:"auditoria",label:"Auditoría",short:"Auditoría",icon:ICONS.auditoria}); /* Auditoría visible en celular rector/director */
@@ -3376,6 +3395,7 @@ function render(){
   else if(ui.view==="administrar") viewHtml = viewAdministrar();
   else if(ui.view==="alumnos-estatus") viewHtml = viewAlumnosEstatus();
   else if(ui.view==="autorizaciones") viewHtml = viewAutorizaciones();
+  else if(ui.view==="mensajes") viewHtml = viewMensajesAyuda();
   else if(ui.view==="clases") viewHtml = viewClasesAdmin();
   else if(ui.view==="traslado") viewHtml = viewTraslado();
   else if(ui.view==="auditoria") viewHtml = viewAuditoria();
@@ -3401,6 +3421,7 @@ function bindView(){
   if(v==="administrar") bindAdministrar();
   if(v==="alumnos-estatus") bindAlumnosEstatus();
   if(v==="autorizaciones") bindAutorizaciones();
+  if(v==="mensajes") bindMensajesAyuda();
   if(v==="clases") bindClasesAdmin();
   if(v==="traslado") bindTraslado();
   if(v==="auditoria") bindAuditoria();
@@ -3442,7 +3463,67 @@ var rectorExistsCache=null, rectorExistsLoading=false;
 var programadorAccountsCache=null, programadorAccountsLoading=false, programadorAccountsError="", programadorSearch="", programadorListSearch="", programadorSelected="";
 var programadorTab="rescate", programadorRevealed=null, programadorRevealLoading="";
 function programadorCampusOf(a){ return a.campus||a.campusName||a.campusId||"Sin campus"; }
+
+/* Mensajes desde Control Escolar Virtual (Marco, 2026-12-31): cuando la
+   ayuda no responde lo buscado, el usuario envía su duda o solicitud y
+   llega al administrador de su campus y al programador. */
+function helpMessagesVisible(){
+  var u=me(); if(!u) return [];
+  var list=(db.helpMessages||[]).slice().reverse();
+  if(u.role==="programador") return list;
+  if(u.role==="admin") return list.filter(function(m){ return !m.campusId || m.campusId===campusOf(u); });
+  return [];
+}
+function helpPendingCount(){
+  var u=me(); if(!u) return 0;
+  return helpMessagesVisible().filter(function(m){
+    return u.role==="programador" ? !m.readByProgramador : !m.readByAdmin;
+  }).length;
+}
+function viewMensajesAyuda(){
+  var u=me(); var list=helpMessagesVisible();
+  var pend=list.filter(function(m){ return m.status!=="atendido"; }).length;
+  var rows=list.map(function(m){
+    var leido = u.role==="programador" ? m.readByProgramador : m.readByAdmin;
+    var fecha=""; try{ fecha=new Date(m.createdAt).toLocaleString("es-MX",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"}); }catch(e){}
+    return '<div class="card"><div class="list-row"><div class="grow"><b>'+esc(m.fromName||"Usuario")+'</b> '+
+      '<span class="badge">'+esc(roleName(m.fromRole||""))+'</span> '+
+      (m.status==="atendido"?'<span class="badge">Atendido</span>':'<span class="badge">Pendiente</span>')+
+      (leido?"":' <span class="badge">Nuevo</span>')+
+      '<div class="muted small">'+esc(campusName(m.campusId||"tapachula"))+(fecha?" · "+esc(fecha):"")+(m.topic?" · Tema: "+esc(m.topic):"")+'</div>'+
+      (m.question?'<p class="muted small" style="margin:.4rem 0 0">Preguntó: «'+esc(m.question)+'»</p>':"")+
+      '<p style="margin:.4rem 0 0;white-space:pre-line">'+esc(m.text||"")+'</p>'+
+      '<div class="muted small" style="margin-top:.4rem">Leído por administrador: '+(m.readByAdmin?"sí":"no")+' · Leído por programador: '+(m.readByProgramador?"sí":"no")+'</div>'+
+      '</div></div><div class="actions">'+
+      (leido?"":'<button class="btn small" data-help-read="'+esc(m.id)+'">Marcar leído</button>')+
+      (m.status==="atendido"
+        ? '<button class="btn small ghost" data-help-reopen="'+esc(m.id)+'">Reabrir</button>'
+        : '<button class="btn small gold" data-help-done="'+esc(m.id)+'">Marcar atendido</button>')+
+      '</div></div>';
+  }).join("");
+  return '<h1 class="page-title">Mensajes</h1>'+
+    '<p class="page-sub">Dudas y solicitudes que los usuarios envían desde el Control Escolar Virtual. Llegan al administrador y al programador. Pendientes: '+pend+' de '+list.length+'.</p>'+
+    (rows||'<div class="card"><p class="muted">Todavía no hay mensajes. Cuando un usuario pida ayuda y no encuentre respuesta, su mensaje aparecerá aquí.</p></div>');
+}
+function bindMensajesAyuda(){
+  function find(id){ return (db.helpMessages||[]).find(function(m){ return m.id===id; }); }
+  document.querySelectorAll("[data-help-read]").forEach(function(b){ b.addEventListener("click",function(){
+    var m=find(b.getAttribute("data-help-read")); if(!m) return;
+    if(me().role==="programador") m.readByProgramador=true; else m.readByAdmin=true;
+    saveDB(); render();
+  }); });
+  document.querySelectorAll("[data-help-done]").forEach(function(b){ b.addEventListener("click",function(){
+    var m=find(b.getAttribute("data-help-done")); if(!m) return;
+    m.status="atendido"; m.readByAdmin=m.readByAdmin||me().role==="admin"; m.readByProgramador=m.readByProgramador||me().role==="programador";
+    saveDB(); render(); toast("Mensaje marcado como atendido.");
+  }); });
+  document.querySelectorAll("[data-help-reopen]").forEach(function(b){ b.addEventListener("click",function(){
+    var m=find(b.getAttribute("data-help-reopen")); if(!m) return;
+    m.status="pendiente"; saveDB(); render();
+  }); });
+}
 function viewProgramador(){
+  if(programadorTab==="mensajes") return viewMensajesAyuda();
   if(programadorTab==="auditoria"){
     return '<h1 class="page-title">Auditoría</h1>'+
       '<p class="page-sub">Auditoría de movimientos de todos los campus, organizada por campus, año y mes, con buscador y filtros.</p>'+
@@ -3539,6 +3620,7 @@ function bindProgramador(){
       programadorAccountsCache=null; render();
     }).catch(function(e){ pgCR.disabled=false; if(e.code==="bad_session"||e.status===401){ toast(e.message); sesionSeguraVencida(); } else toast(e.message||"No se pudo crear el rector."); });
   });
+  if(programadorTab==="mensajes"){ bindMensajesAyuda(); return; }
   if(programadorTab==="auditoria"){ bindAuditPanel(); return; }
   if(programadorTab==="crear-rector"){ return; }
   if(programadorAccountsCache===null && !programadorAccountsLoading){
