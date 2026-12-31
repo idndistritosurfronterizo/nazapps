@@ -21,6 +21,7 @@
 <meta name="twitter:description" content="Gestión escolar multi-seminario: alumnos, maestros, calificaciones y tareas." />
 <meta name="twitter:image" content="https://idndistritosurfronterizo.github.io/nazapps/seminapps-tarjeta.png" />
 
+<link rel="preconnect" href="https://nazapps-puerta-segura.idndistritosurfronterizo.workers.dev" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
@@ -1394,6 +1395,7 @@ var syncInitialState = "pending"; /* pending | ready | failed: el login nunca va
 var syncInitialPromise = new Promise(function(res){ window.__syncInitialResolve=res; });
 function syncInitialDone(ok){
   syncInitialState = ok ? "ready" : "failed";
+  if(!ok && typeof session!=="undefined" && session && typeof render==="function"){ try{ render(); }catch(e){} }
   if(window.__syncInitialResolve){ var r=window.__syncInitialResolve; window.__syncInitialResolve=null; r(syncInitialState); }
 }
 function syncInitialReset(){
@@ -2198,7 +2200,8 @@ function unitById(id){ return db.units.find(function(u){return u.id===id;}); }
 function assignmentById(id){ return db.assignments.find(function(a){return a.id===id;}); }
 var PROGRAMADOR_ID="__programador__";
 function esProgramador(){ var c=secureTokenClaims(); return !!(c && c.sub===PROGRAMADOR_ID && c.role==="programador" && c.exp && c.exp*1000>Date.now()); }
-function me(){ if(esProgramador()) return {id:PROGRAMADOR_ID,name:"Programador",username:"programador",role:"programador",campusId:"nacional",status:"Activo"}; return session ? userById(session) : null; }
+var sessionUserCache=null; /* perfil devuelto por la puerta segura: permite entrar sin esperar la descarga completa de la base */
+function me(){ if(esProgramador()) return {id:PROGRAMADOR_ID,name:"Programador",username:"programador",role:"programador",campusId:"nacional",status:"Activo"}; if(!session) return null; return userById(session) || (sessionUserCache && sessionUserCache.id===session ? sessionUserCache : null); }
 function roleName(r){ return {"rector":"Rector","super":"Director",admin:"Administrador",maestro:"Maestro",alumno:"Alumno",programador:"Programador"}[r]||r; }
 /* ---- Multi-seminario (2026-12-18): roles visibles Alumno, Maestro,
    Administrador (de campus), Director (de campus, rol interno "super")
@@ -3303,7 +3306,8 @@ function render(){
   else if(ui.view==="calendario") root.innerHTML = viewCalendario();
   else if(ui.view==="salas") root.innerHTML = viewSalas();
   else if(ui.view==="clase") root.innerHTML = viewClase();
-  root.innerHTML = navBackBarHtml()+root.innerHTML;
+  var syncBanner = syncInitialState==="pending" ? '<p class="muted small" style="margin:.4rem 0">Cargando datos en segundo plano… espera a que termine para editar.</p>' : (syncInitialState==="failed" ? '<p class="muted small" style="margin:.4rem 0">No se pudieron cargar los datos. Revisa tu conexión y recarga la página.</p>' : "");
+  root.innerHTML = navBackBarHtml()+syncBanner+root.innerHTML;
   bindPageBack();
   bindView();
 }
@@ -6260,12 +6264,14 @@ function confirmarEliminarSala(docId){
 function doLogout(){
   programadorAccountsCache=null; rectorExistsCache=null;
   programadorRevealed=null; programadorTab="rescate"; resetAuditState();
-  session = null;
+  session = null; sessionUserCache = null;
   try{ sessionStorage.removeItem(SESSION_KEY); sessionStorage.removeItem(SECURE_TOKEN_KEY); }catch(e){}
   ui.view="inicio"; ui.classId=null;
   document.getElementById("loginPass").value="";
   render();
 }
+var cloudSyncStarted=false;
+function startCloudSyncOnce(){ if(cloudSyncStarted && syncInitialState!=="failed") return; if(syncInitialState==="failed") syncInitialReset(); cloudSyncStarted=true; initCloudSync(); initSalas(); }
 function init(){
   loadDB();
   try{ var s = sessionStorage.getItem(SESSION_KEY); if(s && (userById(s) || (s===PROGRAMADOR_ID && esProgramador()))) session = s; }catch(e){}
@@ -6280,7 +6286,7 @@ function init(){
     e.preventDefault();
     var usr = document.getElementById("loginUser").value.trim();
     var pw = document.getElementById("loginPass").value;
-    if(syncInitialState !== "ready"){
+    if(!SECURE_MODE && syncInitialState !== "ready"){ /* modo seguro: la puerta valida en el Worker, sin esperar la base completa */
       var errW = document.getElementById("loginError");
       var btnW = e.target.querySelector("button[type=submit]");
       if(window.__loginWaiting) return;
@@ -6310,6 +6316,8 @@ function init(){
     }
     if(SECURE_MODE){
       var errS = document.getElementById("loginError");
+      var btnS = e.target.querySelector("button[type=submit]");
+      if(btnS){ btnS.disabled=true; btnS.textContent="Entrando…"; }
       secureLogin(usr, pw).then(function(d){
         /* Sin impersonación: cada cuenta entra solo con SU contraseña.
            Si el servidor devolviera un perfil ajeno, se rechaza. */
@@ -6318,8 +6326,10 @@ function init(){
         if(!d.user || normUsr(d.user.username)!==normUsr(usr)) throw new Error("Usuario o contraseña incorrectos.");
         try{ sessionStorage.setItem(SECURE_TOKEN_KEY, d.token); }catch(e2){}
         if(!secureTokenVigentePara(d.user.id)){ try{ sessionStorage.removeItem(SECURE_TOKEN_KEY); }catch(e2){} throw new Error("Usuario o contraseña incorrectos."); }
-        session = d.user.id;
+        session = d.user.id; sessionUserCache = d.user;
         try{ sessionStorage.setItem(SESSION_KEY, session); }catch(e2){}
+        if(btnS){ btnS.disabled=false; btnS.textContent="Entrar"; }
+        startCloudSyncOnce(); /* la base completa carga en segundo plano, ya dentro */
         errS.classList.add("hidden");
         ui.view="inicio"; ui.classId=null;
         resetAuditState();
@@ -6330,6 +6340,7 @@ function init(){
         initPushForeground(); refrescarTokenPush();
         toast("Bienvenido, "+d.user.name+".");
       }).catch(function(e){
+        if(btnS){ btnS.disabled=false; btnS.textContent="Entrar"; }
         if(usr.toLowerCase()==="programador"){
           var panel=document.getElementById("programadorRescue");
           var txt=document.getElementById("programadorRescueText");
@@ -6401,8 +6412,11 @@ function init(){
   if(session){ initPushForeground(); refrescarTokenPush(); }
   document.getElementById("fabBtn").addEventListener("click", onFab);
   render();
-  /* Login primero: la sincronización carga detrás sin bloquear el primer pintado. */
-  requestAnimationFrame(function(){ setTimeout(function(){ initCloudSync(); initSalas(); },0); });
+  /* Login primero de raíz: en modo seguro sin sesión NO se descarga la
+     base completa; la puerta segura valida usuario/contraseña en el
+     Worker y la sincronización arranca ya dentro, en segundo plano.
+     Con sesión restaurada o modo no seguro, sincroniza como antes. */
+  if(session || !SECURE_MODE) requestAnimationFrame(function(){ setTimeout(startCloudSyncOnce,0); });
 }
 document.addEventListener("DOMContentLoaded", init);
 </script>
