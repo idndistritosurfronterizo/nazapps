@@ -4029,6 +4029,101 @@ function programaNombre(p){
   return "Licenciatura";
 }
 function programaMax(p){ return PROGRAM_MAX[p] || PROGRAM_MAX[programaNombre(p)] || 9; }
+function programaNorm(s){
+  return String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"")
+    .toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+}
+function programaCode(s){ return programaNorm(s).replace(/ /g,""); }
+var PROGRAMA_ALIAS={
+  "cuidado pastoral de crisis":"cuidado y asesoramiento pastoral",
+  "metodos de evangelismo":"metodos para evangelismo",
+  "fundamentos de plantacion de iglesias":"fundacion de nuevas iglesias",
+  "gestion ministerial":"gestion y relaciones publicas para la iglesia",
+  "gestion y relaciones publicas para la iglesia cristiana":"gestion y relaciones publicas para la iglesia",
+  "introduccion a la biblia":"introduccion al estudio de la biblia",
+  "organizacion de la iglesia":"organizacion y politica de la iglesia del nazareno",
+  "bases biblicas teologicas":"bases biblicas y teologicas del ministerio",
+  "practica ministerial i":"practicas ministeriales supervisadas i",
+  "practica ministerial supervisada i":"practicas ministeriales supervisadas i",
+  "practica ministerial supervisada iii":"practicas ministeriales supervisadas iii",
+  "historia del pensamiento cristiano ii":"historia del pensamiento cristiano"
+};
+function programaNameKey(s){ var k=programaNorm(s); return PROGRAMA_ALIAS[k]||k; }
+function programaClassMatches(c,m){
+  if(!c||!m) return false;
+  if(c.subjectId===m.id) return true;
+  var cs=subjectById(c.subjectId);
+  var codes=[m.code,m.codigo,m.codigoLic,m.licCode].map(programaCode).filter(Boolean);
+  var classCodes=[cs&&cs.code,cs&&cs.codigo,cs&&cs.codigoLic,c.code,c.codigo,c.codigoLic,c.subjectCode].map(programaCode).filter(Boolean);
+  if(codes.some(function(x){return classCodes.indexOf(x)>=0;})) return true;
+  var names=[m.name,m.nombre].map(programaNameKey).filter(Boolean);
+  var classNames=[cs&&cs.name,cs&&cs.nombre,c.subjectName,c.materia].map(programaNameKey).filter(Boolean);
+  return names.some(function(x){return classNames.indexOf(x)>=0;});
+}
+function programaBodyHtml(stu){
+  var prog=programaNombre(stu.program), max=programaMax(stu.program);
+  /* Índices de una sola pasada: sin finalGrade() ni barridos por materia,
+     para que cambiar de alumno no congele la pantalla. */
+  var subjById={}, byCode={}, byName={};
+  db.subjects.forEach(function(m){
+    subjById[m.id]=m;
+    [m.code,m.codigo,m.codigoLic,m.licCode].forEach(function(x){ var k=programaCode(x); if(k&&!byCode[k]) byCode[k]=m; });
+    [m.name,m.nombre].forEach(function(x){ var k=programaNameKey(x); if(k&&!byName[k]) byName[k]=m; });
+  });
+  var gradeByClass={};
+  (db.gradeRequests||[]).forEach(function(r){
+    if(r.studentId===stu.id && r.classId && r.status==="autorizada"){
+      var g=Number(r.grade); if(!isNaN(g)) gradeByClass[r.classId]=Math.min(100,Math.max(0,g));
+    }
+  });
+  var porMateria={};
+  db.classes.forEach(function(c){
+    if((c.studentIds||[]).indexOf(stu.id)<0 && !(c.id in gradeByClass)) return;
+    var cs=subjById[c.subjectId], m=cs||null;
+    if(!m){
+      var codes=[c.code,c.codigo,c.codigoLic,c.subjectCode].map(programaCode);
+      for(var i=0;i<codes.length&&!m;i++) if(codes[i]) m=byCode[codes[i]];
+    }
+    if(!m){
+      var names=[c.subjectName,c.materia].map(programaNameKey);
+      for(var j=0;j<names.length&&!m;j++) if(names[j]) m=byName[names[j]];
+    }
+    /* La clase puede apuntar a una materia duplicada con otro id:
+       se resuelve a la del plan por código y luego por nombre. */
+    if(cs){
+      var canon=byCode[programaCode(cs.code)]||byName[programaNameKey(cs.name)];
+      if(canon) m=canon;
+    }
+    if(!m) return;
+    (porMateria[m.id]=porMateria[m.id]||[]).push(c);
+  });
+  var matsPorTerm={};
+  db.subjects.forEach(function(m){ var n=subjectTermNum(m); (matsPorTerm[n]=matsPorTerm[n]||[]).push(m); });
+  var total=0, cursadas=0, secciones="";
+  for(var n=0;n<=max;n++){
+    var mats=(matsPorTerm[n]||[]).slice().sort(function(a,b){return String(a.name).localeCompare(String(b.name),"es");});
+    if(!mats.length) continue;
+    var rows=mats.map(function(m){
+      var cs=porMateria[m.id]||[];
+      var fin=null, activa=null;
+      cs.forEach(function(c){
+        if(c.status==="finalizada"||enrollmentClosed(c,stu.id)){
+          if(!fin||String(c.endDate||"")>String(fin.endDate||"")) fin=c;
+        } else if(c.status==="activa") activa=c;
+      });
+      var g=fin&&fin.id in gradeByClass?gradeByClass[fin.id]:null;
+      if(n>0){ total++; if(fin) cursadas++; }
+      var cls=fin?(g!=null&&g<70?" reprobada":" cursada"):(activa?" encurso":"");
+      var estado=fin?('<span class="badge '+(g!=null&&g<70?"bad":"ok")+'">Cursada</span>'):(activa?'<span class="badge info">En curso</span>':'<span class="badge gray">Pendiente</span>');
+      return '<div class="programa-row'+cls+'"><div class="grow"><b>'+esc(m.name)+'</b>'+
+        (m.code?' <span class="muted small">'+esc(m.code)+'</span>':"")+
+        '<div>'+estado+'</div></div>'+
+        '<div class="programa-grade">'+(fin?(g==null?"—":g):"")+'</div></div>';
+    }).join("");
+    secciones+='<div class="card"><h3>'+(n===0?"Propedéutico":termLabel(n))+'</h3>'+rows+'</div>';
+  }
+  return '<p class="page-sub" id="programaSub">'+esc(stu.name)+' · '+esc(prog)+' · '+cursadas+' de '+total+' materias cursadas.</p>'+secciones;
+}
 function viewProgramaEstudio(){
   var u=me(); if(!u) return "";
   var esAdmin=isCampusAdminUser(u);
@@ -4052,36 +4147,27 @@ function viewProgramaEstudio(){
       '</select></div></div>';
   }
   if(!stu) return '<h1 class="page-title">Programa de estudio</h1>'+selector+'<div class="card"><p class="muted">No hay alumno para mostrar.</p></div>';
-  var prog=programaNombre(stu.program), max=programaMax(stu.program);
-  var clases=db.classes.filter(function(c){return (c.studentIds||[]).indexOf(stu.id)>=0;});
-  var total=0, cursadas=0, secciones="";
-  for(var n=0;n<=max;n++){
-    var mats=db.subjects.filter(function(x){return subjectTermNum(x)===n;})
-      .slice().sort(function(a,b){return String(a.name).localeCompare(String(b.name),"es");});
-    if(!mats.length) continue;
-    var rows=mats.map(function(m){
-      var cs=clases.filter(function(c){return c.subjectId===m.id;});
-      var fin=cs.filter(function(c){return c.status==="finalizada"||enrollmentClosed(c,stu.id);})
-        .sort(function(a,b){return String(b.endDate||"").localeCompare(String(a.endDate||""));})[0];
-      var activa=cs.find(function(c){return c.status==="activa";});
-      var g=fin?finalGrade(fin.id,stu.id):null;
-      if(n>0){ total++; if(fin) cursadas++; }
-      var cls=fin?(g!=null&&g<70?" reprobada":" cursada"):(activa?" encurso":"");
-      var estado=fin?('<span class="badge '+(g!=null&&g<70?"bad":"ok")+'">Cursada</span>'):(activa?'<span class="badge info">En curso</span>':'<span class="badge gray">Pendiente</span>');
-      return '<div class="programa-row'+cls+'"><div class="grow"><b>'+esc(m.name)+'</b>'+
-        (m.code?' <span class="muted small">'+esc(m.code)+'</span>':"")+
-        '<div>'+estado+'</div></div>'+
-        '<div class="programa-grade">'+(fin?(g==null?"—":g):"")+'</div></div>';
-    }).join("");
-    secciones+='<div class="card"><h3>'+(n===0?"Propedéutico":termLabel(n))+'</h3>'+rows+'</div>';
-  }
-  return '<h1 class="page-title">Programa de estudio</h1>'+
-    '<p class="page-sub">'+esc(stu.name)+' · '+esc(prog)+' · '+cursadas+' de '+total+' materias cursadas.</p>'+
-    selector+secciones;
+  return '<h1 class="page-title">Programa de estudio</h1>'+selector+
+    '<div id="programaBody">'+programaBodyHtml(stu)+'</div>';
 }
+var programaRenderPendiente=false;
 function bindProgramaEstudio(){
   var sel=document.getElementById("programaStudentSel");
-  if(sel) sel.addEventListener("change",function(){ ui.programaStudent=sel.value||null; render(); });
+  if(!sel||sel.dataset.bound) return;
+  sel.dataset.bound="1";
+  sel.addEventListener("change",function(){
+    ui.programaStudent=sel.value||null;
+    if(programaRenderPendiente) return;
+    programaRenderPendiente=true;
+    /* Solo se repinta el programa: sin render() completo, sin
+       refreshStudentTerms y sin tocar sincronización. */
+    requestAnimationFrame(function(){
+      programaRenderPendiente=false;
+      var body=document.getElementById("programaBody");
+      var stu=db.users.find(function(x){return x.id===ui.programaStudent;});
+      if(body&&stu) body.innerHTML=programaBodyHtml(stu);
+    });
+  });
 }
 function viewHistorial(){
   var u = me();
